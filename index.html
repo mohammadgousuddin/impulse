@@ -3,28 +3,24 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>The Bridge — Impulse</title>
+<title>Impulse · The Bridge</title>
+<meta name="description" content="Impulse · The Bridge: a reflection tool on love, arranged and assisted marriage. Walk it as a 3D world or answer it as questions.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,300;0,400;0,600;1,300;1,400&family=Inter:wght@300;400;500&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,300;0,400;0,600;1,300;1,400;1,600&family=Inter:wght@300;400;500;600&display=swap" rel="stylesheet">
 <style>
-/* ═══════════════════════════════════════════════════════════════
-   IMPULSE · THE BRIDGE — stylesheet
-   Two themes, both meeting WCAG AA contrast for body text.
-   Light ("parchment") is the default: it reads in daylight, on a
-   phone, and for anyone whose screen is not colour-calibrated.
-   Dark ("midnight") keeps the original cinematic mood.
-   ═══════════════════════════════════════════════════════════════ */
+/* ═══ Impulse · The Bridge — one page, two views. The 3D world is the default;
+   the classic questions view is one click away. Each view's styles are scoped
+   to html.m3d or html.m2d so they never meet. ═══ */
 
-:root,
-[data-theme="light"]{
-  --bg:#faf5f0; --bg2:#f2e9e1;
+/* ── the classic questions view ── */
+:root,[data-theme="light"]{--bg:#faf5f0; --bg2:#f2e9e1;
   --surface:#ffffff; --panel:rgba(255,255,255,.78);
-  --ink:#2b1f2c;            /* 14.2:1 on --bg */
-  --mut:#574455;            /*  8.3:1 on --bg */
-  --dim:#6a5668;            /*  6.0:1 on --bg */
-  --accent:#8c5612;         /* text-safe bronze, 6.1:1 */
-  --accent-g:#c08a3e;       /* graphic gold — bars, lines, glow */
+  --ink:#2b1f2c;            
+  --mut:#574455;            
+  --dim:#6a5668;            
+  --accent:#8c5612;         
+  --accent-g:#c08a3e;       
   --rose-ink:#a32d52;  --rose:#d9496f;
   --ind-ink:#4b3a96;   --ind:#6a56a8;
   --teal-ink:#1f655e;  --teal:#3f8f88;
@@ -34,16 +30,14 @@
   --track:rgba(43,31,44,.13);
   --shadow:0 10px 36px -22px rgba(60,35,45,.55);
   --serif:'Cormorant Garamond',Georgia,'Times New Roman',serif;
-  --sans:'Inter',-apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif;
-}
-[data-theme="dark"]{
-  --bg:#0d0814; --bg2:#160e1f;
+  --sans:'Inter',-apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif;}
+[data-theme="dark"]{--bg:#0d0814; --bg2:#160e1f;
   --surface:rgba(255,255,255,.07); --panel:rgba(255,255,255,.06);
-  --ink:#f6efe9;            /* 16.1:1 on --bg */
-  --mut:#cbb8c6;            /*  9.5:1 on --bg */
-  --dim:#ad99aa;            /*  6.6:1 on --bg — was #6d5b68 at 2.9:1 */
+  --ink:#f6efe9;            
+  --mut:#cbb8c6;            
+  --dim:#ad99aa;            
 
-  --accent:#eac17e;         /*  9.6:1 on --bg */
+  --accent:#eac17e;         
   --accent-g:#d9a860;
   --rose-ink:#f59bb0;  --rose:#e0577a;
   --ind-ink:#c3b4f3;   --ind:#9d86e8;
@@ -52,320 +46,491 @@
   --line:rgba(234,193,126,.26);
   --border:rgba(255,255,255,.13);
   --track:rgba(255,255,255,.14);
-  --shadow:0 18px 50px -30px rgba(0,0,0,.9);
-}
-
-*{box-sizing:border-box;margin:0;padding:0}
-html,body{height:100%}
-html{-webkit-text-size-adjust:100%}
-body{
-  background:var(--bg); color:var(--ink); font-family:var(--sans); font-weight:400;
+  --shadow:0 18px 50px -30px rgba(0,0,0,.9);}
+html.m2d *{box-sizing:border-box;margin:0;padding:0}
+html.m2d,html.m2d body{height:100%}
+html.m2d{-webkit-text-size-adjust:100%}
+html.m2d body{background:var(--bg); color:var(--ink); font-family:var(--sans); font-weight:400;
   min-height:100%; overflow-x:hidden; -webkit-font-smoothing:antialiased;
   font-size:17px; line-height:1.6;
-  transition:background .5s ease, color .5s ease;
-}
-
-/* ── the living background ─────────────────────── */
-#bg{position:fixed;inset:0;z-index:0;display:block}
-#tint{position:fixed;inset:0;z-index:1;pointer-events:none;transition:background 2.4s ease;
+  transition:background .5s ease, color .5s ease;}
+html.m2d #bg{position:fixed;inset:0;z-index:0;display:block}
+html.m2d #tint{position:fixed;inset:0;z-index:1;pointer-events:none;transition:background 2.4s ease;
   background:radial-gradient(1200px 800px at 20% -10%, rgba(122,35,56,.22), transparent 60%),
              radial-gradient(900px 700px at 90% 110%, rgba(106,86,168,.2), transparent 60%)}
-[data-theme="light"] #tint{opacity:.30}
-#vig{position:fixed;inset:0;z-index:2;pointer-events:none;
+html.m2d[data-theme="light"] #tint{opacity:.30}
+html.m2d #vig{position:fixed;inset:0;z-index:2;pointer-events:none;
   background:radial-gradient(120% 90% at 50% 45%, transparent 55%, rgba(4,2,8,.72) 100%);
   animation:breathe 7s ease-in-out infinite}
-[data-theme="light"] #vig{
-  background:radial-gradient(130% 95% at 50% 45%, transparent 62%, rgba(120,88,70,.10) 100%);
+html.m2d[data-theme="light"] #vig{background:radial-gradient(130% 95% at 50% 45%, transparent 62%, rgba(120,88,70,.10) 100%);
   animation:none}
 @keyframes breathe{0%,100%{opacity:.9}50%{opacity:1}}
-body::after{ /* film grain */
-  content:''; position:fixed; inset:0; pointer-events:none; opacity:.04; z-index:98;
-  background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='120' height='120'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.85' numOctaves='3'/%3E%3C/filter%3E%3Crect width='120' height='120' filter='url(%23n)'/%3E%3C/svg%3E");
-}
-[data-theme="light"] body::after{opacity:.018}
-
-/* ── theme toggle ──────────────────────────────── */
-#themeBtn{position:fixed;top:14px;right:14px;z-index:60;
+html.m2d body::after{content:''; position:fixed; inset:0; pointer-events:none; opacity:.04; z-index:98;
+  background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='120' height='120'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.85' numOctaves='3'/%3E%3C/filter%3E%3Crect width='120' height='120' filter='url(%23n)'/%3E%3C/svg%3E");}
+html.m2d[data-theme="light"] body::after{opacity:.018}
+html.m2d #themeBtn{position:fixed;top:14px;right:14px;z-index:60;
   display:inline-flex;align-items:center;gap:8px;
   min-height:44px;padding:10px 16px;cursor:pointer;
   background:var(--surface);color:var(--ink);
   border:1px solid var(--border);border-radius:40px;
   font-family:var(--sans);font-size:.8rem;font-weight:500;letter-spacing:.04em;
   box-shadow:var(--shadow);transition:.25s}
-#themeBtn:hover{border-color:var(--accent);color:var(--accent)}
-#themeBtn span{font-size:1rem;line-height:1}
-@media(max-width:600px){#themeBtn{top:10px;right:10px;padding:10px 13px;font-size:.74rem}}
-
-/* ── thread rail ───────────────────────────────── */
-#rail{position:fixed;left:0;top:0;bottom:0;width:56px;display:flex;align-items:center;
+html.m2d #themeBtn:hover{border-color:var(--accent);color:var(--accent)}
+html.m2d #themeBtn span{font-size:1rem;line-height:1}
+@media(max-width:600px){
+html.m2d #themeBtn{top:10px;right:10px;padding:10px 13px;font-size:.74rem}
+}
+html.m2d #rail{position:fixed;left:0;top:0;bottom:0;width:56px;display:flex;align-items:center;
   justify-content:center;gap:7px;z-index:20;opacity:0;transition:opacity 1.2s}
-#rail.on{opacity:1}
-.thread{width:3px;height:38vh;background:var(--track);border-radius:3px;position:relative;overflow:hidden}
-.thread i{position:absolute;left:0;right:0;bottom:0;height:50%;border-radius:3px;
+html.m2d #rail.on{opacity:1}
+html.m2d .thread{width:3px;height:38vh;background:var(--track);border-radius:3px;position:relative;overflow:hidden}
+html.m2d .thread i{position:absolute;left:0;right:0;bottom:0;height:50%;border-radius:3px;
   transition:height 1.1s cubic-bezier(.2,.7,.2,1), background .8s}
-@media(max-width:980px){#rail{display:none}}
-
-/* ── stage ─────────────────────────────────────── */
-#stage{max-width:720px;margin:0 auto;padding:6vh 28px 150px;position:relative;z-index:5}
-@media(max-width:600px){#stage{padding:28px 20px 130px}}
-.fade{animation:fade .85s cubic-bezier(.2,.7,.2,1) both}
+@media(max-width:980px){
+html.m2d #rail{display:none}
+}
+html.m2d #stage{max-width:720px;margin:0 auto;padding:6vh 28px 150px;position:relative;z-index:5}
+@media(max-width:600px){
+html.m2d #stage{padding:28px 20px 130px}
+}
+html.m2d .fade{animation:fade .85s cubic-bezier(.2,.7,.2,1) both}
 @keyframes fade{from{opacity:0;transform:translateY(16px)}to{opacity:1;transform:none}}
-.slow{animation:fade 1.4s cubic-bezier(.2,.7,.2,1) both}
-.rv{opacity:0;animation:fade 1s cubic-bezier(.2,.7,.2,1) forwards}
-
-/* ── type ──────────────────────────────────────── */
-h1{font-family:var(--serif);font-weight:600;font-size:clamp(3rem,10vw,5.2rem);
+html.m2d .slow{animation:fade 1.4s cubic-bezier(.2,.7,.2,1) both}
+html.m2d .rv{opacity:0;animation:fade 1s cubic-bezier(.2,.7,.2,1) forwards}
+html.m2d h1{font-family:var(--serif);font-weight:600;font-size:clamp(3rem,10vw,5.2rem);
   line-height:1;letter-spacing:-.015em;color:var(--ink)}
-h2{font-family:var(--serif);font-weight:600;font-size:clamp(1.9rem,5.4vw,2.8rem);
+html.m2d h2{font-family:var(--serif);font-weight:600;font-size:clamp(1.9rem,5.4vw,2.8rem);
   line-height:1.2;color:var(--ink)}
-h3{font-family:var(--serif);font-weight:600;font-size:clamp(1.35rem,4vw,1.6rem);
+html.m2d h3{font-family:var(--serif);font-weight:600;font-size:clamp(1.35rem,4vw,1.6rem);
   line-height:1.35;letter-spacing:.005em;color:var(--ink)}
-.kicker{font-family:var(--sans);font-size:.76rem;font-weight:600;letter-spacing:.2em;
+html.m2d .kicker{font-family:var(--sans);font-size:.76rem;font-weight:600;letter-spacing:.2em;
   text-transform:uppercase;color:var(--accent);margin-bottom:20px}
-.lead{font-family:var(--serif);font-size:clamp(1.22rem,3.6vw,1.4rem);line-height:1.65;
+html.m2d .lead{font-family:var(--serif);font-size:clamp(1.22rem,3.6vw,1.4rem);line-height:1.65;
   color:var(--ink);font-weight:400}
-.muted{color:var(--mut);font-size:1rem;line-height:1.75}
-em{font-style:italic;color:var(--accent);font-weight:500}
-.rule{height:1px;background:linear-gradient(90deg,var(--line),transparent);margin:30px 0}
-.scene{font-family:var(--serif);font-style:italic;font-weight:400;
+html.m2d .muted{color:var(--mut);font-size:1rem;line-height:1.75}
+html.m2d em{font-style:italic;color:var(--accent);font-weight:500}
+html.m2d .rule{height:1px;background:linear-gradient(90deg,var(--line),transparent);margin:30px 0}
+html.m2d .scene{font-family:var(--serif);font-style:italic;font-weight:400;
   font-size:clamp(1.05rem,3.2vw,1.14rem);
   color:var(--mut);line-height:1.65;margin-bottom:20px;padding-left:16px;
   border-left:3px solid var(--line)}
-
-/* ── chapter interstitial ──────────────────────── */
-.chnum{font-family:var(--serif);font-weight:600;font-size:clamp(5.5rem,20vw,11rem);line-height:.85;
+html.m2d .chnum{font-family:var(--serif);font-weight:600;font-size:clamp(5.5rem,20vw,11rem);line-height:.85;
   color:transparent;-webkit-text-stroke:1.5px var(--line);
   user-select:none;margin-bottom:-10px}
-
-/* ── buttons ───────────────────────────────────── */
-.btn{display:inline-block;font-family:var(--sans);font-size:.86rem;font-weight:600;
+html.m2d .btn{display:inline-block;font-family:var(--sans);font-size:.86rem;font-weight:600;
   letter-spacing:.12em;text-transform:uppercase;color:var(--bg);
   background:var(--accent);border:1px solid var(--accent);
   min-height:52px;padding:16px 34px;cursor:pointer;
   transition:.28s;border-radius:4px;box-shadow:var(--shadow)}
-.btn:hover{filter:brightness(1.12);transform:translateY(-1px)}
-.btn:active{transform:translateY(0)}
-.btn.ghost{color:var(--ink);background:transparent;border-color:var(--border);box-shadow:none}
-.btn.ghost:hover{border-color:var(--accent);color:var(--accent);filter:none}
-.btn[disabled]{opacity:.4;cursor:not-allowed;filter:none;transform:none}
-@media(max-width:600px){.btn{width:100%;text-align:center;padding:16px 20px}}
-
-/* ── options ───────────────────────────────────── */
-.opts{display:flex;flex-direction:column;gap:12px;margin-top:30px}
-.opt{position:relative;text-align:left;width:100%;
+html.m2d .btn:hover{filter:brightness(1.12);transform:translateY(-1px)}
+html.m2d .btn:active{transform:translateY(0)}
+html.m2d .btn.ghost{color:var(--ink);background:transparent;border-color:var(--border);box-shadow:none}
+html.m2d .btn.ghost:hover{border-color:var(--accent);color:var(--accent);filter:none}
+html.m2d .btn[disabled]{opacity:.4;cursor:not-allowed;filter:none;transform:none}
+@media(max-width:600px){
+html.m2d .btn{width:100%;text-align:center;padding:16px 20px}
+}
+html.m2d .opts{display:flex;flex-direction:column;gap:12px;margin-top:30px}
+html.m2d .opt{position:relative;text-align:left;width:100%;
   background:var(--surface);border:1.5px solid var(--border);
   border-left:4px solid var(--line);color:var(--ink);font-family:var(--serif);
   font-size:clamp(1.12rem,3.4vw,1.2rem);line-height:1.55;font-weight:400;
   min-height:56px;padding:18px 20px 18px 22px;cursor:pointer;
   transition:.22s cubic-bezier(.2,.7,.2,1);border-radius:6px;box-shadow:var(--shadow)}
 @media(hover:hover){
-  .opt:hover{border-color:var(--accent);border-left-color:var(--accent);
+html.m2d .opt:hover{border-color:var(--accent);border-left-color:var(--accent);
     transform:translateX(5px)}
 }
-.opt.sel{border-color:var(--accent);border-left-color:var(--accent);
+html.m2d .opt.sel{border-color:var(--accent);border-left-color:var(--accent);
   background:color-mix(in srgb, var(--accent) 12%, var(--surface))}
-
-/* ── mirror ────────────────────────────────────── */
-.mirror{margin-top:26px;background:var(--surface);border:1.5px solid var(--border);
+html.m2d .mirror{margin-top:26px;background:var(--surface);border:1.5px solid var(--border);
   padding:24px 22px;border-radius:8px;box-shadow:var(--shadow)}
-@media(max-width:600px){.mirror{padding:20px 16px}}
-.mrow{margin-bottom:26px}
-.mrow:last-of-type{margin-bottom:0}
-.mlab{font-size:.76rem;font-weight:600;letter-spacing:.14em;text-transform:uppercase;
+@media(max-width:600px){
+html.m2d .mirror{padding:20px 16px}
+}
+html.m2d .mrow{margin-bottom:26px}
+html.m2d .mrow:last-of-type{margin-bottom:0}
+html.m2d .mlab{font-size:.76rem;font-weight:600;letter-spacing:.14em;text-transform:uppercase;
   margin-bottom:12px;display:flex;justify-content:space-between;
   align-items:baseline;gap:10px;flex-wrap:wrap}
-.mlab .who{color:var(--accent)}
-.mrow.b .mlab .who{color:var(--ind-ink)}
-.mlab .val{font-family:var(--serif);font-size:1.08rem;font-weight:600;
+html.m2d .mlab .who{color:var(--accent)}
+html.m2d .mrow.b .mlab .who{color:var(--ind-ink)}
+html.m2d .mlab .val{font-family:var(--serif);font-size:1.08rem;font-weight:600;
   letter-spacing:0;text-transform:none;color:var(--mut)}
-
-input[type=range]{-webkit-appearance:none;appearance:none;width:100%;height:30px;
+html.m2d input[type=range]{-webkit-appearance:none;appearance:none;width:100%;height:30px;
   background:transparent;outline:none;cursor:pointer;display:block;margin:0}
-input[type=range]::-webkit-slider-runnable-track{height:6px;border-radius:3px;background:var(--track)}
-input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:28px;height:28px;
+html.m2d input[type=range]::-webkit-slider-runnable-track{height:6px;border-radius:3px;background:var(--track)}
+html.m2d input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:28px;height:28px;
   margin-top:-11px;border-radius:50%;background:var(--accent-g);
   border:3px solid var(--bg);box-shadow:0 2px 10px rgba(0,0,0,.3);cursor:pointer;transition:.15s}
-input[type=range]::-webkit-slider-thumb:hover{transform:scale(1.1)}
-input[type=range]::-moz-range-track{height:6px;border-radius:3px;background:var(--track)}
-input[type=range]::-moz-range-thumb{width:28px;height:28px;border:3px solid var(--bg);
+html.m2d input[type=range]::-webkit-slider-thumb:hover{transform:scale(1.1)}
+html.m2d input[type=range]::-moz-range-track{height:6px;border-radius:3px;background:var(--track)}
+html.m2d input[type=range]::-moz-range-thumb{width:28px;height:28px;border:3px solid var(--bg);
   border-radius:50%;background:var(--accent-g);box-shadow:0 2px 10px rgba(0,0,0,.3);cursor:pointer}
-.mrow.b input[type=range]::-webkit-slider-thumb{background:var(--ind)}
-.mrow.b input[type=range]::-moz-range-thumb{background:var(--ind)}
-input[type=range]:focus-visible::-webkit-slider-thumb{outline:3px solid var(--accent);outline-offset:3px}
-
-.ends{display:flex;justify-content:space-between;gap:14px;margin-top:8px;
+html.m2d .mrow.b input[type=range]::-webkit-slider-thumb{background:var(--ind)}
+html.m2d .mrow.b input[type=range]::-moz-range-thumb{background:var(--ind)}
+html.m2d input[type=range]:focus-visible::-webkit-slider-thumb{outline:3px solid var(--accent);outline-offset:3px}
+html.m2d .ends{display:flex;justify-content:space-between;gap:14px;margin-top:8px;
   font-size:.84rem;font-weight:500;color:var(--mut);line-height:1.4}
-
-/* the gap visual — two souls on one line */
-.gapviz{position:relative;height:50px;margin:26px 8px 6px}
-.gapviz .base{position:absolute;top:24px;left:0;right:0;height:3px;
+html.m2d .gapviz{position:relative;height:50px;margin:26px 8px 6px}
+html.m2d .gapviz .base{position:absolute;top:24px;left:0;right:0;height:3px;
   border-radius:3px;background:var(--track)}
-.gapviz .span{position:absolute;top:22px;height:7px;border-radius:5px;
+html.m2d .gapviz .span{position:absolute;top:22px;height:7px;border-radius:5px;
   background:linear-gradient(90deg,var(--accent-g),var(--ind));
   transition:left .25s,width .25s}
-.gapviz .dot{position:absolute;top:15px;width:19px;height:19px;border-radius:50%;
+html.m2d .gapviz .dot{position:absolute;top:15px;width:19px;height:19px;border-radius:50%;
   border:3px solid var(--bg);transition:left .25s}
-.gapviz .da{background:var(--accent-g)}
-.gapviz .db{background:var(--ind)}
-.delta{margin-top:18px;padding-top:16px;border-top:1px solid var(--border);
+html.m2d .gapviz .da{background:var(--accent-g)}
+html.m2d .gapviz .db{background:var(--ind)}
+html.m2d .delta{margin-top:18px;padding-top:16px;border-top:1px solid var(--border);
   font-size:.92rem;color:var(--mut);line-height:1.6;
   display:flex;justify-content:space-between;align-items:center;gap:16px;flex-wrap:nowrap}
-.delta span{flex:1 1 auto;min-width:0}
-.delta b{font-family:var(--serif);font-size:1.6rem;font-weight:700;color:var(--accent);
+html.m2d .delta span{flex:1 1 auto;min-width:0}
+html.m2d .delta b{font-family:var(--serif);font-size:1.6rem;font-weight:700;color:var(--accent);
   flex:0 0 auto;line-height:1;
   min-width:46px;text-align:center;padding:6px 10px;border-radius:8px;
   background:color-mix(in srgb, var(--accent-g) 16%, var(--surface));
   border:1.5px solid var(--line)}
-
-/* ── progress / chapter mark ───────────────────── */
-#prog{position:fixed;left:0;bottom:0;width:100%;height:4px;background:var(--track);z-index:30}
-#prog i{display:block;height:100%;width:0;background:linear-gradient(90deg,var(--wine),var(--accent-g));
+html.m2d #prog{position:fixed;left:0;bottom:0;width:100%;height:4px;background:var(--track);z-index:30}
+html.m2d #prog i{display:block;height:100%;width:0;background:linear-gradient(90deg,var(--wine),var(--accent-g));
   transition:width .8s cubic-bezier(.2,.7,.2,1)}
-#chapmark{position:fixed;right:16px;bottom:14px;font-size:.72rem;font-weight:600;
+html.m2d #chapmark{position:fixed;right:16px;bottom:14px;font-size:.72rem;font-weight:600;
   letter-spacing:.14em;text-transform:uppercase;color:var(--mut);z-index:30;
   background:var(--surface);padding:5px 11px;border-radius:20px;border:1px solid var(--border)}
-
-/* ── inputs ────────────────────────────────────── */
-.field{margin-bottom:26px}
-.field label{display:block;font-size:.78rem;font-weight:600;letter-spacing:.14em;
+html.m2d .field{margin-bottom:26px}
+html.m2d .field label{display:block;font-size:.78rem;font-weight:600;letter-spacing:.14em;
   text-transform:uppercase;color:var(--accent);margin-bottom:10px}
-.field input[type=text]{width:100%;background:var(--surface);
+html.m2d .field input[type=text]{width:100%;background:var(--surface);
   border:1.5px solid var(--border);border-radius:6px;color:var(--ink);
   font-family:var(--serif);font-size:1.3rem;font-weight:500;
   min-height:54px;padding:12px 14px;outline:none;transition:.25s}
-.field input[type=text]:focus{border-color:var(--accent);
+html.m2d .field input[type=text]:focus{border-color:var(--accent);
   box-shadow:0 0 0 3px color-mix(in srgb, var(--accent) 22%, transparent)}
-.chips{display:flex;flex-wrap:wrap;gap:10px}
-.chip{background:var(--surface);border:1.5px solid var(--border);color:var(--ink);
+html.m2d .chips{display:flex;flex-wrap:wrap;gap:10px}
+html.m2d .chip{background:var(--surface);border:1.5px solid var(--border);color:var(--ink);
   font-family:var(--sans);font-size:.92rem;font-weight:500;
   min-height:46px;padding:11px 20px;cursor:pointer;
   transition:.25s;border-radius:40px;display:inline-flex;align-items:center}
-.chip:hover{border-color:var(--accent);color:var(--accent)}
-.chip.sel{background:var(--accent);border-color:var(--accent);color:var(--bg);font-weight:600}
-
-/* ── report ────────────────────────────────────── */
-.card{background:var(--surface);border:1.5px solid var(--border);
+html.m2d .chip:hover{border-color:var(--accent);color:var(--accent)}
+html.m2d .chip.sel{background:var(--accent);border-color:var(--accent);color:var(--bg);font-weight:600}
+html.m2d .card{background:var(--surface);border:1.5px solid var(--border);
   padding:28px 26px;border-radius:8px;margin-bottom:16px;box-shadow:var(--shadow)}
-@media(max-width:600px){.card{padding:22px 17px}}
-.card .tag{font-size:.76rem;font-weight:700;letter-spacing:.16em;text-transform:uppercase;
+@media(max-width:600px){
+html.m2d .card{padding:22px 17px}
+}
+html.m2d .card .tag{font-size:.76rem;font-weight:700;letter-spacing:.16em;text-transform:uppercase;
   color:var(--accent);margin-bottom:14px}
-.card p{font-family:var(--serif);font-size:clamp(1.1rem,3.3vw,1.18rem);
+html.m2d .card p{font-family:var(--serif);font-size:clamp(1.1rem,3.3vw,1.18rem);
   line-height:1.68;color:var(--ink);margin-bottom:14px}
-.card p:last-child{margin-bottom:0}
-.card.warn{border-color:var(--rose-ink);
+html.m2d .card p:last-child{margin-bottom:0}
+html.m2d .card.warn{border-color:var(--rose-ink);
   background:color-mix(in srgb, var(--rose) 9%, var(--surface))}
-.card.warn .tag{color:var(--rose-ink)}
-.card.good{border-color:var(--teal-ink);
+html.m2d .card.warn .tag{color:var(--rose-ink)}
+html.m2d .card.good{border-color:var(--teal-ink);
   background:color-mix(in srgb, var(--teal) 9%, var(--surface))}
-.card.good .tag{color:var(--teal-ink)}
-
-.seal{width:120px;height:120px;margin:10px auto 24px;position:relative}
-.seal svg{width:100%;height:100%;overflow:visible}
-.seal .ring{fill:none;stroke:var(--accent);stroke-width:1.5;opacity:.9;
+html.m2d .card.good .tag{color:var(--teal-ink)}
+html.m2d .seal{width:120px;height:120px;margin:10px auto 24px;position:relative}
+html.m2d .seal svg{width:100%;height:100%;overflow:visible}
+html.m2d .seal .ring{fill:none;stroke:var(--accent);stroke-width:1.5;opacity:.9;
   stroke-dasharray:360;stroke-dashoffset:360;animation:ring 2.6s ease forwards .4s}
 @keyframes ring{to{stroke-dashoffset:0}}
-.seal .ring2{fill:none;stroke:var(--line);stroke-width:1}
-.seal text{font-family:var(--serif);font-size:44px;font-weight:600;fill:var(--accent)}
-
-.doors{margin:32px 0 10px}
-.door{margin-bottom:22px}
-.dhead{display:flex;justify-content:space-between;align-items:baseline;gap:10px;margin-bottom:8px}
-.dname{font-family:var(--serif);font-size:1.3rem;font-weight:600;color:var(--ink)}
-.dpct{font-family:var(--serif);font-size:1.55rem;font-weight:700;color:var(--accent)}
-.dbar{height:10px;background:var(--track);border-radius:6px;overflow:hidden}
-.dbar i{display:block;height:100%;width:0;border-radius:6px;
+html.m2d .seal .ring2{fill:none;stroke:var(--line);stroke-width:1}
+html.m2d .seal text{font-family:var(--serif);font-size:44px;font-weight:600;fill:var(--accent)}
+html.m2d .doors{margin:32px 0 10px}
+html.m2d .door{margin-bottom:22px}
+html.m2d .dhead{display:flex;justify-content:space-between;align-items:baseline;gap:10px;margin-bottom:8px}
+html.m2d .dname{font-family:var(--serif);font-size:1.3rem;font-weight:600;color:var(--ink)}
+html.m2d .dpct{font-family:var(--serif);font-size:1.55rem;font-weight:700;color:var(--accent)}
+html.m2d .dbar{height:10px;background:var(--track);border-radius:6px;overflow:hidden}
+html.m2d .dbar i{display:block;height:100%;width:0;border-radius:6px;
   transition:width 1.5s cubic-bezier(.2,.7,.2,1)}
-.door.win .dname{color:var(--accent)}
-.dsub{font-size:.88rem;color:var(--mut);margin-top:7px;line-height:1.5}
-
-.tlist{margin-top:6px}
-.trow{display:flex;align-items:center;gap:14px;padding:10px 0;border-bottom:1px solid var(--border)}
-.trow:last-child{border:none}
-.tname{flex:0 0 150px;font-size:.92rem;font-weight:500;color:var(--ink)}
-.tbar{flex:1;height:8px;background:var(--track);border-radius:5px;overflow:hidden}
-.tbar i{display:block;height:100%;width:0;border-radius:5px;background:var(--accent-g);
+html.m2d .door.win .dname{color:var(--accent)}
+html.m2d .dsub{font-size:.88rem;color:var(--mut);margin-top:7px;line-height:1.5}
+html.m2d .tlist{margin-top:6px}
+html.m2d .trow{display:flex;align-items:center;gap:14px;padding:10px 0;border-bottom:1px solid var(--border)}
+html.m2d .trow:last-child{border:none}
+html.m2d .tname{flex:0 0 150px;font-size:.92rem;font-weight:500;color:var(--ink)}
+html.m2d .tbar{flex:1;height:8px;background:var(--track);border-radius:5px;overflow:hidden}
+html.m2d .tbar i{display:block;height:100%;width:0;border-radius:5px;background:var(--accent-g);
   transition:width 1.3s cubic-bezier(.2,.7,.2,1)}
-.tval{flex:0 0 38px;text-align:right;font-family:var(--serif);
+html.m2d .tval{flex:0 0 38px;text-align:right;font-family:var(--serif);
   font-size:1.14rem;font-weight:700;color:var(--ink)}
-.tnote{font-size:.86rem;color:var(--mut);margin-top:4px;line-height:1.55}
+html.m2d .tnote{font-size:.86rem;color:var(--mut);margin-top:4px;line-height:1.55}
 @media(max-width:600px){
-  .trow{flex-wrap:wrap;gap:8px}
-  .tname{flex:1 1 auto}
-  .tbar{flex:1 1 100%;order:3}
+html.m2d .trow{flex-wrap:wrap;gap:8px}
+html.m2d .tname{flex:1 1 auto}
+html.m2d .tbar{flex:1 1 100%;order:3}
 }
-
-svg.radar{width:100%;max-width:420px;display:block;margin:8px auto 22px}
-svg.radar .shape{stroke-dasharray:1400;stroke-dashoffset:1400;animation:draw 2.4s ease forwards .6s}
+html.m2d svg.radar{width:100%;max-width:420px;display:block;margin:8px auto 22px}
+html.m2d svg.radar .shape{stroke-dasharray:1400;stroke-dashoffset:1400;animation:draw 2.4s ease forwards .6s}
 @keyframes draw{to{stroke-dashoffset:0}}
-
-.foot{margin-top:44px;text-align:center;color:var(--mut);font-size:.9rem;line-height:1.8}
-.acts{display:flex;gap:12px;flex-wrap:wrap;justify-content:center;margin-top:30px}
-
-/* ── the council ───────────────────────────────── */
-.council{margin:10px 0 6px}
-.agent{background:var(--surface);border:1.5px solid var(--border);
+html.m2d .foot{margin-top:44px;text-align:center;color:var(--mut);font-size:.9rem;line-height:1.8}
+html.m2d .acts{display:flex;gap:12px;flex-wrap:wrap;justify-content:center;margin-top:30px}
+html.m2d .council{margin:10px 0 6px}
+html.m2d .agent{background:var(--surface);border:1.5px solid var(--border);
   border-left:4px solid var(--accent-g);border-radius:8px;padding:20px 22px;margin-bottom:12px;
   box-shadow:var(--shadow);transition:.3s}
-@media(max-width:600px){.agent{padding:18px 16px}}
-.agent.benched{opacity:.72;border-left-color:var(--border)}
-.agent .ahead{display:flex;justify-content:space-between;align-items:baseline;
+@media(max-width:600px){
+html.m2d .agent{padding:18px 16px}
+}
+html.m2d .agent.benched{opacity:.72;border-left-color:var(--border)}
+html.m2d .agent .ahead{display:flex;justify-content:space-between;align-items:baseline;
   gap:10px;flex-wrap:wrap;margin-bottom:4px}
-.agent .aname{font-family:var(--serif);font-size:1.28rem;font-weight:600}
-.agent .adom{font-size:.82rem;color:var(--mut);letter-spacing:.02em;margin-bottom:14px;line-height:1.5}
-.agent p{font-family:var(--serif);font-size:clamp(1.05rem,3.2vw,1.12rem);
+html.m2d .agent .aname{font-family:var(--serif);font-size:1.28rem;font-weight:600}
+html.m2d .agent .adom{font-size:.82rem;color:var(--mut);letter-spacing:.02em;margin-bottom:14px;line-height:1.5}
+html.m2d .agent p{font-family:var(--serif);font-size:clamp(1.05rem,3.2vw,1.12rem);
   line-height:1.66;color:var(--ink);margin-bottom:10px}
-.agent .aconcern{font-size:.94rem;color:var(--mut);font-family:var(--sans);line-height:1.7;
+html.m2d .agent .aconcern{font-size:.94rem;color:var(--mut);font-family:var(--sans);line-height:1.7;
   padding-top:12px;border-top:1px solid var(--border)}
-.aconcern b{color:var(--rose-ink);font-weight:700;letter-spacing:.12em;font-size:.74rem;
+html.m2d .aconcern b{color:var(--rose-ink);font-weight:700;letter-spacing:.12em;font-size:.74rem;
   text-transform:uppercase;display:block;margin-bottom:6px}
-.lean{font-size:.76rem;font-weight:600;letter-spacing:.04em;padding:6px 13px;
+html.m2d .lean{font-size:.76rem;font-weight:600;letter-spacing:.04em;padding:6px 13px;
   border-radius:20px;white-space:nowrap;display:inline-block}
-.lean-love{background:color-mix(in srgb, var(--rose) 16%, var(--surface));
+html.m2d .lean-love{background:color-mix(in srgb, var(--rose) 16%, var(--surface));
   color:var(--rose-ink);border:1.5px solid var(--rose-ink)}
-.lean-arranged{background:color-mix(in srgb, var(--ind) 16%, var(--surface));
+html.m2d .lean-arranged{background:color-mix(in srgb, var(--ind) 16%, var(--surface));
   color:var(--ind-ink);border:1.5px solid var(--ind-ink)}
-.lean-bridge{background:color-mix(in srgb, var(--accent-g) 18%, var(--surface));
+html.m2d .lean-bridge{background:color-mix(in srgb, var(--accent-g) 18%, var(--surface));
   color:var(--accent);border:1.5px solid var(--accent)}
-.lean-none{background:var(--surface);color:var(--mut);border:1.5px solid var(--border)}
-.lean-veto{background:color-mix(in srgb, var(--rose) 26%, var(--surface));
+html.m2d .lean-none{background:var(--surface);color:var(--mut);border:1.5px solid var(--border)}
+html.m2d .lean-veto{background:color-mix(in srgb, var(--rose) 26%, var(--surface));
   color:var(--rose-ink);border:2px solid var(--rose-ink)}
-.wbar{height:8px;background:var(--track);border-radius:5px;overflow:hidden;margin:12px 0 10px}
-.wbar i{display:block;height:100%;width:0;border-radius:5px;
+html.m2d .wbar{height:8px;background:var(--track);border-radius:5px;overflow:hidden;margin:12px 0 10px}
+html.m2d .wbar i{display:block;height:100%;width:0;border-radius:5px;
   transition:width 1.3s cubic-bezier(.2,.7,.2,1)}
-.wmeta{display:flex;justify-content:space-between;gap:12px;font-size:.82rem;
+html.m2d .wmeta{display:flex;justify-content:space-between;gap:12px;font-size:.82rem;
   font-weight:500;color:var(--mut);margin-top:0;margin-bottom:14px}
-.split{background:color-mix(in srgb, var(--rose) 8%, var(--surface));
+html.m2d .split{background:color-mix(in srgb, var(--rose) 8%, var(--surface));
   border:1.5px solid var(--rose-ink);border-radius:8px;padding:16px 18px;margin-bottom:10px}
-.split .vs{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:8px;
+html.m2d .split .vs{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:8px;
   font-family:var(--serif);font-size:1.12rem;font-weight:600}
-.split .vs span{color:var(--mut);font-size:.78rem;font-weight:700;
+html.m2d .split .vs span{color:var(--mut);font-size:.78rem;font-weight:700;
   font-family:var(--sans);letter-spacing:.12em}
-
-/* ── focus visibility (keyboard users) ─────────── */
-:focus-visible{outline:3px solid var(--accent);outline-offset:3px;border-radius:4px}
-
+html.m2d :focus-visible{outline:3px solid var(--accent);outline-offset:3px;border-radius:4px}
 @media print{
-  body{background:#fff;color:#000}
-  #rail,#prog,.acts,#chapmark,#bg,#tint,#vig,#themeBtn{display:none}
-  .card,.agent{box-shadow:none;border:1px solid #ccc;break-inside:avoid}
+html.m2d body{background:#fff;color:#000}
+html.m2d #rail,html.m2d #prog,html.m2d .acts,html.m2d #chapmark,html.m2d #bg,html.m2d #tint,html.m2d #vig,html.m2d #themeBtn{display:none}
+html.m2d .card,html.m2d .agent{box-shadow:none;border:1px solid #ccc;break-inside:avoid}
 }
 @media (prefers-reduced-motion:reduce){
-  *{animation-duration:.01ms !important;animation-iteration-count:1 !important;
+html.m2d *{animation-duration:.01ms !important;animation-iteration-count:1 !important;
     transition-duration:.01ms !important}
 }
+
+/* ── the 3D world ── */
+html.m3d{--ink:#fff4ec; --mut:#f6d6de; --dim:#e4b9c5;
+  --panel:rgba(40,10,27,.9); --panel2:rgba(58,16,38,.94);
+  --line:rgba(255,196,210,.34); --rose:#ff8fab; --gold:#ffd596; --violet:#cdbdff;
+  --btn:#ffe1e8; --btnink:#4a1026;
+  --serif:'Cormorant Garamond',Georgia,'Times New Roman',serif;
+  --sans:'Inter',system-ui,-apple-system,'Segoe UI',sans-serif;}
+html.m3d *{box-sizing:border-box;margin:0;padding:0}
+html.m3d,html.m3d body{height:100%;overflow:hidden;background:#1a0612;color:var(--ink);font-family:var(--sans);
+  -webkit-font-smoothing:antialiased;-webkit-tap-highlight-color:transparent}
+html.m3d #gl{position:fixed;inset:0;width:100%;height:100%;display:block;touch-action:none;cursor:grab;outline:none}
+html.m3d #gl.point{cursor:pointer}
+html.m3d #fade{position:fixed;inset:0;background:radial-gradient(circle at 50% 45%,#ffe7ee,#f7b8c8 60%,#b9577a);
+  opacity:0;pointer-events:none;transition:opacity .75s ease;z-index:60}
+html.m3d #fade.on{opacity:1}
+html.m3d #hud{position:fixed;left:0;right:0;top:0;z-index:30;pointer-events:none;padding:10px 14px 0;
+  padding-top:max(10px,env(safe-area-inset-top));display:flex;align-items:center;gap:12px;opacity:0;transition:opacity .8s}
+html.m3d #hud.on{opacity:1}
+html.m3d #chapmark{font-family:var(--serif);font-size:1.08rem;font-weight:600;letter-spacing:.04em;color:var(--ink);
+  text-shadow:0 1px 10px rgba(30,5,20,.95);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:40vw}
+html.m3d #prog{flex:1;height:6px;border-radius:6px;background:rgba(255,255,255,.24);overflow:hidden;max-width:420px}
+html.m3d #prog i{display:block;height:100%;width:0;border-radius:6px;background:linear-gradient(90deg,#ff8fab,#ffd596);transition:width .9s}
+html.m3d #rail{display:flex;align-items:flex-end;gap:4px;height:30px}
+html.m3d .thread{width:4px;height:30px;background:rgba(255,255,255,.22);border-radius:3px;position:relative;overflow:hidden}
+html.m3d .thread i{position:absolute;left:0;right:0;bottom:0;height:50%;border-radius:3px;transition:height 1.1s cubic-bezier(.2,.7,.2,1)}
+html.m3d #tools{display:flex;gap:8px;pointer-events:auto;margin-left:auto}
+html.m3d .tool{width:42px;height:42px;border-radius:50%;border:1px solid var(--line);background:var(--panel);color:var(--ink);
+  font-size:1.08rem;cursor:pointer;font-family:var(--sans)}
+html.m3d .tool[aria-pressed="true"]{background:var(--btn);color:var(--btnink)}
+html.m3d .tool:focus-visible,html.m3d .btn:focus-visible,html.m3d .opt:focus-visible,html.m3d .chip:focus-visible,html.m3d input:focus-visible,html.m3d a:focus-visible{outline:3px solid var(--gold);outline-offset:2px}
+html.m3d #cap{position:fixed;left:50%;top:66px;transform:translateX(-50%) translateY(-12px);width:min(760px,calc(100vw - 20px));
+  max-height:calc(100vh - 90px);overflow-y:auto;
+  background:var(--panel);border:1px solid var(--line);border-radius:16px;padding:14px 18px 16px;z-index:32;
+  opacity:0;pointer-events:none;transition:opacity .45s,transform .45s;backdrop-filter:blur(6px);
+  box-shadow:0 10px 40px rgba(20,2,12,.45)}
+html.m3d #cap.on{opacity:1;transform:translateX(-50%);pointer-events:auto}
+html.m3d #capK{font-size:.74rem;letter-spacing:.16em;text-transform:uppercase;color:var(--gold);margin-bottom:6px;font-weight:600}
+html.m3d #capS{font-family:var(--serif);font-style:italic;font-size:1.06rem;line-height:1.4;color:var(--mut);margin-bottom:8px}
+html.m3d #capT{font-family:var(--serif);font-weight:600;font-size:1.36rem;line-height:1.3;color:var(--ink)}
+html.m3d #capList{display:none;margin-top:12px;gap:8px;flex-direction:column}
+html.m3d #capList.on{display:flex}
+html.m3d #capHow{font-size:.8rem;color:var(--mut);margin-top:8px}
+html.m3d .opt{display:flex;gap:10px;align-items:flex-start;text-align:left;width:100%;background:#fff4ec;color:#3a1024;border:2px solid #f0a9bb;
+  border-radius:12px;padding:11px 12px;font-family:var(--serif);font-size:1.12rem;line-height:1.3;cursor:pointer}
+html.m3d .opt b{flex:none;width:24px;height:24px;border-radius:50%;background:#c23b62;color:#fff;font:600 .8rem/24px var(--sans);text-align:center}
+html.m3d .opt:hover{background:#ffe1e8}
+html.m3d .opt.sel{background:#ffd596;border-color:#c98a2e}
+html.m3d #mir{position:fixed;left:50%;bottom:12px;transform:translateX(-50%) translateY(14px);width:min(640px,calc(100vw - 20px));
+  background:var(--panel);border:1px solid var(--line);border-radius:16px;padding:12px 18px 14px;z-index:32;
+  padding-bottom:max(14px,env(safe-area-inset-bottom));
+  opacity:0;pointer-events:none;transition:opacity .45s,transform .45s;backdrop-filter:blur(6px)}
+html.m3d #mir.on{opacity:1;transform:translateX(-50%);pointer-events:auto}
+html.m3d .mrow{margin-bottom:6px}
+html.m3d .mlab{display:flex;justify-content:space-between;gap:10px;font-size:.88rem;font-weight:600;margin-bottom:2px}
+html.m3d .mrow.a .who{color:var(--rose)}
+html.m3d .mrow.b .who{color:var(--violet)}
+html.m3d .mlab .val{color:var(--mut);font-weight:400}
+html.m3d .ends{display:flex;justify-content:space-between;font-size:.82rem;color:var(--mut)}
+html.m3d input[type=range]{width:100%;height:30px;accent-color:#ff8fab;cursor:pointer}
+html.m3d .mrow.b input[type=range]{accent-color:#b9a4ff}
+html.m3d #dtxt{font-family:var(--serif);font-size:1.04rem;color:var(--ink);line-height:1.35;min-height:2.7em;margin:4px 0 8px}
+html.m3d .mfoot{display:flex;justify-content:space-between;align-items:center;gap:12px}
+html.m3d #hint{position:fixed;left:50%;bottom:22px;transform:translateX(-50%);z-index:31;max-width:calc(100vw - 300px);
+  background:var(--panel);border:1px solid var(--line);border-radius:999px;padding:9px 18px;font-size:.92rem;color:var(--ink);
+  text-align:center;opacity:0;transition:opacity .5s;pointer-events:none}
+html.m3d #hint.on{opacity:1}
+html.m3d #hint b{color:var(--gold)}
+html.m3d #goBtn{position:fixed;right:14px;bottom:18px;z-index:33;display:none}
+html.m3d #goBtn.on{display:inline-flex}
+html.m3d #joy{position:fixed;left:18px;bottom:22px;width:116px;height:116px;border-radius:50%;z-index:33;display:none;
+  background:rgba(255,225,232,.16);border:2px solid rgba(255,225,232,.55);touch-action:none}
+html.m3d #joy.on{display:block}
+html.m3d #joy i{position:absolute;left:50%;top:50%;width:48px;height:48px;margin:-24px 0 0 -24px;border-radius:50%;background:rgba(255,225,232,.88)}
+@media (max-width:760px){
+html.m3d #hint{bottom:150px;max-width:calc(100vw - 28px);border-radius:14px;font-size:.86rem}
+html.m3d #capS{font-size:.98rem}
+html.m3d #capT{font-size:1.2rem}
+html.m3d #rail{display:none}
+html.m3d #chapmark{max-width:46vw;font-size:.98rem}
+}
+html.m3d .btn{display:inline-flex;align-items:center;justify-content:center;gap:8px;background:var(--btn);color:var(--btnink);
+  border:0;border-radius:999px;padding:13px 26px;font:600 1rem var(--sans);letter-spacing:.02em;cursor:pointer;
+  box-shadow:0 6px 22px rgba(255,120,160,.35);transition:transform .15s,box-shadow .15s}
+html.m3d .btn:hover{transform:translateY(-1px);box-shadow:0 8px 28px rgba(255,120,160,.5)}
+html.m3d .btn:disabled{opacity:.45;cursor:not-allowed;transform:none}
+html.m3d .btn.ghost{background:transparent;color:var(--ink);border:1px solid var(--line);box-shadow:none}
+html.m3d a.btn{text-decoration:none}
+html.m3d #stage{position:fixed;inset:0;z-index:40;overflow-y:auto;display:none;
+  background:radial-gradient(ellipse at 50% 30%,rgba(60,14,40,.5),rgba(26,6,18,.86))}
+html.m3d #stage.on{display:block}
+html.m3d #stage.solid{background:linear-gradient(180deg,#2a0b1c,#1a0612)}
+html.m3d .wrap{max-width:720px;margin:0 auto;padding:7vh 22px 60px}
+html.m3d .kicker{font-size:.78rem;letter-spacing:.2em;text-transform:uppercase;color:var(--gold);font-weight:600;margin-bottom:14px}
+html.m3d h1{font-family:var(--serif);font-weight:600;font-size:clamp(3rem,10vw,5.2rem);line-height:.95}
+html.m3d h1 span{color:var(--rose)}
+html.m3d h2.big{font-family:var(--serif);font-weight:600;font-size:clamp(2rem,6vw,3rem);line-height:1.1}
+html.m3d h2.big span{color:var(--gold)}
+html.m3d h3{font-family:var(--serif);font-weight:600;font-size:1.5rem;line-height:1.25}
+html.m3d .rule{width:64px;height:2px;background:linear-gradient(90deg,var(--rose),var(--gold));margin:22px 0}
+html.m3d .lead{font-family:var(--serif);font-size:1.42rem;line-height:1.5;color:var(--ink)}
+html.m3d .muted{color:var(--mut);line-height:1.7;font-size:1rem}
+html.m3d .slogan{font-family:var(--serif);font-style:italic;font-size:1.18rem;color:var(--mut);margin-top:16px}
+html.m3d .chnum{font-family:var(--serif);font-size:5rem;line-height:1;color:var(--rose)}
+html.m3d .field{margin:22px 0}
+html.m3d .field label,html.m3d .flabel{display:block;font-size:.92rem;font-weight:600;color:var(--ink);margin-bottom:8px}
+html.m3d input[type=text]{width:100%;background:rgba(255,255,255,.08);border:1px solid var(--line);border-radius:12px;padding:13px 14px;
+  color:var(--ink);font:400 1.05rem var(--sans)}
+html.m3d input[type=text]::placeholder{color:var(--dim)}
+html.m3d .chips{display:flex;flex-wrap:wrap;gap:8px}
+html.m3d .chip{padding:10px 16px;border-radius:999px;border:1px solid var(--line);background:rgba(255,255,255,.06);cursor:pointer;font-size:.96rem;color:var(--ink)}
+html.m3d .chip.sel{background:var(--btn);color:var(--btnink);border-color:var(--btn);font-weight:600}
+html.m3d .tnote{font-size:.88rem;color:var(--mut);line-height:1.6}
+html.m3d .keys{display:grid;grid-template-columns:auto 1fr;gap:8px 16px;font-size:.96rem;color:var(--mut)}
+html.m3d .keys b{color:var(--ink);font-weight:600;white-space:nowrap}
+html.m3d .card{background:var(--panel2);border:1px solid var(--line);border-radius:16px;padding:20px 20px 14px;margin-top:18px}
+html.m3d .card.warn{border-color:rgba(255,143,171,.75)}
+html.m3d .card.good{border-color:rgba(255,213,150,.75)}
+html.m3d .card p{font-family:var(--serif);font-size:1.18rem;line-height:1.55;margin-bottom:12px;color:var(--ink)}
+html.m3d .card p em,html.m3d .lead em{color:var(--gold);font-style:italic}
+html.m3d .card h3{color:var(--rose);margin-bottom:12px}
+html.m3d .tag{font-size:.74rem;letter-spacing:.16em;text-transform:uppercase;color:var(--gold);font-weight:600;margin-bottom:12px}
+html.m3d .door{margin:12px 0}
+html.m3d .dhead{display:flex;justify-content:space-between;font-family:var(--serif);font-size:1.26rem}
+html.m3d .dbar,html.m3d .tbar{height:8px;border-radius:8px;background:rgba(255,255,255,.15);overflow:hidden;margin:6px 0 4px}
+html.m3d .dbar i,html.m3d .tbar i{display:block;height:100%;border-radius:8px;width:0;transition:width 1.4s cubic-bezier(.2,.7,.2,1)}
+html.m3d .dsub{font-size:.88rem;color:var(--mut)}
+html.m3d .door.win .dname{color:var(--gold);font-weight:600}
+html.m3d .trow{display:grid;grid-template-columns:150px 1fr 34px;gap:10px;align-items:center;font-size:.94rem;margin-top:10px}
+html.m3d .trow .tval{text-align:right;font-weight:600}
+html.m3d .agent{border-left:3px solid var(--line);padding:4px 0 4px 12px;margin:14px 0}
+html.m3d .agent .ahead{font-weight:600;font-size:.98rem}
+html.m3d .agent .ahead span{font-weight:400;color:var(--mut);margin-left:8px;font-size:.86rem}
+html.m3d .agent p{font-size:1.06rem;margin:4px 0 0}
+html.m3d .acts{display:flex;flex-wrap:wrap;gap:12px;margin-top:26px}
+html.m3d .foot{font-size:.88rem;color:var(--mut);line-height:1.7;margin-top:26px}
+html.m3d #help{position:fixed;inset:0;z-index:70;background:rgba(26,6,18,.82);display:none;align-items:center;justify-content:center;padding:18px}
+html.m3d #help.on{display:flex}
+html.m3d #help .box{background:var(--panel2);border:1px solid var(--line);border-radius:18px;padding:24px;max-width:500px;width:100%}
+@media (max-width:520px){
+html.m3d .trow{grid-template-columns:110px 1fr 30px;font-size:.86rem}
+}
+@media print{
+html.m3d #gl,html.m3d #hud,html.m3d #cap,html.m3d #mir,html.m3d #hint,html.m3d #goBtn,html.m3d #joy,html.m3d #fade,html.m3d #help,html.m3d .acts{display:none!important}
+html.m3d,html.m3d body{overflow:visible;height:auto;background:#fff;color:#222}
+html.m3d #stage{position:static;display:block;background:#fff!important;overflow:visible}
+html.m3d .card{background:#fff;border-color:#bbb;break-inside:avoid}
+html.m3d .card p,html.m3d .lead,html.m3d h2.big,html.m3d h3,html.m3d .muted,html.m3d .tnote,html.m3d .dsub,html.m3d .foot,html.m3d .trow,html.m3d .dhead,html.m3d .agent p,html.m3d .agent .ahead{color:#222!important}
+html.m3d .tag,html.m3d .kicker,html.m3d .card p em,html.m3d h2.big span{color:#8a2a4a!important}
+}
+
+/* ── the switch between the two views ── */
+html.m2d #gl,html.m2d #fade,html.m2d #cap,html.m2d #mir,html.m2d #hint,html.m2d #goBtn,html.m2d #joy,html.m2d #help,html.m2d #tools{display:none!important}
+html.m2d #hud{display:contents}
+html.m3d #bg,html.m3d #tint,html.m3d #vig,html.m3d #themeBtn,html.m3d #modeBtn2{display:none!important}
+#modeBtn2{position:fixed;top:14px;right:128px;z-index:60;display:inline-flex;align-items:center;gap:8px;min-height:44px;padding:10px 16px;
+  cursor:pointer;background:var(--surface);color:var(--ink);border:1px solid var(--border);border-radius:40px;
+  font-family:var(--sans);font-size:.8rem;font-weight:600;letter-spacing:.04em;box-shadow:var(--shadow);transition:.25s}
+#modeBtn2:hover{border-color:var(--accent);color:var(--accent)}
+@media(max-width:600px){#modeBtn2{top:10px;right:104px;padding:10px 13px;font-size:.74rem}}
+@media print{#modeBtn2{display:none!important}}
+html.m3d .tool.wide{width:auto;padding:0 14px;border-radius:999px;font-size:.84rem;font-weight:600;white-space:nowrap}
+@media(max-width:520px){html.m3d .tool.wide{padding:0 11px;font-size:.76rem}}
+html.m2d .msw,html.m3d .msw{display:inline-flex;gap:4px;padding:4px;border-radius:999px;margin:0 0 26px;border:1px solid var(--line)}
+html.m2d .msw button,html.m3d .msw button{border:0;background:transparent;color:var(--ink);font:600 .9rem var(--sans);padding:10px 18px;border-radius:999px;cursor:pointer;letter-spacing:.02em}
+html.m2d .msw button.on{background:var(--rose-ink);color:#fff}
+html.m3d .msw button.on{background:var(--btn);color:var(--btnink)}
+.msw button:focus-visible{outline:3px solid var(--accent,#ffd596);outline-offset:2px}
+html.m2d .mnote,html.m3d .mnote{font-size:.88rem;color:var(--mut);margin:0 0 22px}
 </style>
 </head>
 <body>
 
+<!-- the classic questions view -->
 <canvas id="bg"></canvas>
 <div id="tint"></div>
 <div id="vig"></div>
 <button id="themeBtn" type="button" aria-label="Switch colour theme"><span id="themeIcon">☾</span><b id="themeTxt" style="font-weight:600">Dark</b></button>
-<div id="rail"></div>
-<div id="stage"></div>
-<div id="prog"><i></i></div>
-<div id="chapmark"></div>
+<button id="modeBtn2" type="button" aria-label="Switch to the 3D world"><span aria-hidden="true">◈</span> 3D world</button>
 
+<!-- the 3D world (default); the HUD row is shared with the classic view -->
+<canvas id="gl" tabindex="-1" aria-label="A first-person 3D scene. Every question can also be answered from the keyboard, or from the list button at the top right."></canvas>
+<div id="fade"></div>
+
+<div id="hud">
+  <div id="chapmark"></div>
+  <div id="prog" role="progressbar" aria-label="Progress through the questions"><i></i></div>
+  <div id="rail" aria-hidden="true"></div>
+  <div id="tools">
+    <button class="tool wide" id="modeBtn3" type="button" title="Switch to the questions view">Questions view</button>
+    <button class="tool" id="sndBtn" type="button" aria-pressed="true" aria-label="Sound" title="Sound on / off">♪</button>
+    <button class="tool" id="listBtn" type="button" aria-pressed="false" aria-label="Show answers as a plain list" title="Answers as a list">≡</button>
+    <button class="tool" id="helpBtn" type="button" aria-label="How to move" title="How to move">?</button>
+  </div>
+</div>
+
+<div id="cap" role="region" aria-live="polite" aria-label="The question">
+  <div id="capK"></div><p id="capS"></p><h2 id="capT"></h2><div id="capList"></div><p id="capHow"></p>
+</div>
+<div id="mir" role="group" aria-label="The mirror: answer twice"></div>
+<div id="hint" role="status"></div>
+<button class="btn" id="goBtn" type="button">Go to the light ➜</button>
+<div id="joy" aria-hidden="true"><i></i></div>
+
+<div id="help" role="dialog" aria-modal="true" aria-label="How to move">
+  <div class="box">
+    <div class="kicker">How to move</div>
+    <div class="keys" id="helpKeys"></div>
+    <div class="acts"><button class="btn" type="button" id="helpClose">Back to the walk</button></div>
+  </div>
+</div>
+
+<div id="stage"></div>
+
+<script src="vendor/three.min.js"></script>
 <script>
 /* ═══════════════════════════════════════════════════════════════
    THE BRIDGE — Impulse · v2 "the living cut"
@@ -374,6 +539,11 @@ svg.radar .shape{stroke-dasharray:1400;stroke-dashoffset:1400;animation:draw 2.4
    They begin far apart. As you answer, they braid closer.
    At the verdict they meet — or you see exactly why they can't.
    ═══════════════════════════════════════════════════════════════ */
+
+/* ── which view is showing: '3d' (the default) or 'classic' ─────
+   Both views share one engine and one reading (S). Switching moves the
+   same, half-finished reading from one view to the other. */
+let PLAY_MODE='3d', SWITCHES=0, STARTED=false, FINISHED=false;
 
 /* ── 0. THE LIVING BACKGROUND ────────────────────────────────── */
 /* ── theme ───────────────────────────────────────────────────────
@@ -461,7 +631,8 @@ function drawThread(col, base, phase, t, alpha){
 }
 
 function frame(now){
-  const t=now-t0;
+  if(PLAY_MODE==='3d'){ requestAnimationFrame(frame); return; }   // paused while the 3D world is showing
+  const t=reduceMotion?0:now-t0; // frozen wave shape under reduced motion — no continuous crawl
   // ease colors + braid
   ['a','b','glow'].forEach(k=>{ mood[k]=lerpC(mood[k],target[k],.02); });
   mood.n = lerp(mood.n||60, target.n, .02);
@@ -485,10 +656,13 @@ function frame(now){
   const count=Math.round(mood.n);
   for(let i=0;i<count;i++){
     const p=P[i];
-    p.ph+=0.006*p.sw; p.tw+=0.03;
-    p.y-=p.s*(reduceMotion?.4:1);
-    p.x+=Math.sin(p.ph)*.35;
-    if(p.y<-10){Object.assign(p,spawn(i));p.y=H+8;}
+    p.tw+=0.03;
+    if(!reduceMotion){ // spatial drift is skipped under reduced motion; the twinkle (opacity only) stays
+      p.ph+=0.006*p.sw;
+      p.y-=p.s;
+      p.x+=Math.sin(p.ph)*.35;
+      if(p.y<-10){Object.assign(p,spawn(i));p.y=H+8;}
+    }
     const c=p.which? mood.a: mood.b;
     const twinkle=(.35+.3*Math.sin(p.tw))*(LIGHT?.5:1);
     const g=bx.createRadialGradient(p.x,p.y,0,p.x,p.y,p.r*4);
@@ -527,8 +701,12 @@ const THREADS = [
 const S = {
   name:'', gender:'', age:'', familyVolume:50,
   T:{AUT:50,KIN:50,ANX:40,AVO:40,AMB:50,REG:50,PRS:0,RDY:50},
-  coh:100, mirrors:[], answers:[], external:false
+  coh:100, mirrors:[], answers:[], external:false,
+  acc:{expected:null, importance:null}   // family acceptance: recorded, never scored
 };
+// Stamped on every saved reading so that data collected under different
+// calibrations is never mixed by accident. Readings with no "v" are v1.
+const INSTRUMENT_VERSION='2.0';
 
 /* ── 2. THE SCENARIOS ────────────────────────────────────────── */
 const CHAPTERS = [
@@ -541,195 +719,291 @@ const CHAPTERS = [
   {n:'IV', mood:'mirror', t:'The Mirror',
    b:'Here you answer everything twice. Once as yourself. Once as the person the world expects you to be. The distance between those two answers is the most honest number in this whole reading — and no one has ever measured yours.'},
   {n:'V', mood:'dawn', t:'Ten Years From Now',
-   b:'You are older now. The choice is long made; the wedding photographs have started to look like photographs of other people. These are not questions about the future. They are questions about what you can forgive yourself for.'}
+   b:'You are older now. The choice is long made; the wedding photographs have started to look like photographs of other people. These are not questions about the future. They are questions about what you can forgive yourself for.'},
+  {n:'VI', mood:'intro', t:'The Doorstep',
+   b:'One last room, and it is not about which door. It is about whether you are standing in front of any door yet, and who is standing behind you when you knock.'}
 ];
 
 const Q = [
-/* ── CHAPTER I · KINSHIP ─────────────────────────────────────── */
+/* Calibration v2.0 (16 Nov 2026). Rules this table now follows, and which
+   test/engine.test.mjs enforces:
+     - a scenario moves at most two traits;
+     - Readiness is moved only by its own items in Chapter VI;
+     - every scored trait is fed by at least four scenarios;
+     - from its starting value each trait can reach both ends of the scale.
+   The two acceptance items carry no weights: they are recorded for
+   research and never change a door. */
+/* ── CHAPTER I · KINSHIP (with self-authorship) ────────────── */
+
 {ch:0, s:"Dinner. The good plates, which means something is being discussed. Your chair is the one you have sat in since you were seven.",
  t:"You are nineteen. You've made a decision your parents disagree with — nothing dramatic. A course. A city. Nobody shouts. Your mother just goes quiet.",
  o:[
-  {t:"The silence works. I fold before dessert.",                  w:{KIN:14,AUT:-10,RDY:-3}},
-  {t:"I hold. But I carry that silence around for weeks.",         w:{KIN:8,AUT:4,ANX:6}},
-  {t:"I hold, and I let her carry it.",                            w:{KIN:-8,AUT:12}},
-  {t:"I never made the decision. I checked first.",                w:{KIN:16,AUT:-14,RDY:-4}}]},
+  {t:"The silence works. I fold before dessert.",                  w:{KIN:8,AUT:-8}},
+  {t:"I hold. But I carry that silence around for weeks.",         w:{KIN:3,AUT:3}},
+  {t:"I hold, and I let her carry it.",                            w:{KIN:-8,AUT:9}},
+  {t:"I never made the decision. I checked first.",                w:{KIN:6,AUT:-10}}]},
 
 {ch:0, s:"Every house has a weather. Some houses you could cry in. Some houses you learned to close the door first.",
  t:"Be honest about that house. When something went wrong for you, what did it become?",
  o:[
-  {t:"A place that closed around me. Warm.",                       w:{KIN:14,RDY:7,AVO:-6}},
-  {t:"A place that had strong opinions about it.",                 w:{KIN:8,ANX:6}},
-  {t:"A place I didn't tell.",                                     w:{KIN:-12,AVO:10,RDY:-4}},
-  {t:"A place that needed me to be fine.",                         w:{KIN:4,AVO:8,RDY:-6,ANX:4}}]},
+  {t:"A place that closed around me. Warm.",                       w:{KIN:8}},
+  {t:"A place that had strong opinions about it.",                 w:{KIN:2}},
+  {t:"A place I didn't tell.",                                     w:{KIN:-10}},
+  {t:"A place that needed me to be fine.",                         w:{KIN:-3}}]},
 
 {ch:0, s:"A living room full of relatives. Sweets on a tray. Two families performing ease at each other, and in the middle of it, your cousin — smiling the smile you know is their public one.",
  t:"The match is good on paper. Everyone is pleased. Watching it happen — what actually moves in your chest?",
  o:[
-  {t:"Relief. Somebody is holding the map.",                       w:{KIN:12,AMB:-10,AUT:-8}},
-  {t:"Curiosity. It could work. It often does.",                   w:{KIN:6,AMB:4,RDY:3}},
-  {t:"A small cold thing. It looks like a transaction.",           w:{KIN:-10,AUT:12}},
-  {t:"Nothing about them. I'm calculating when it's my turn.",     w:{ANX:8,RDY:-5}}]},
+  {t:"Relief. Somebody is holding the map.",                       w:{KIN:8}},
+  {t:"Curiosity. It could work. It often does.",                   w:{KIN:2}},
+  {t:"A small cold thing. It looks like a transaction.",           w:{KIN:-8}},
+  {t:"Nothing about them. I'm calculating when it's my turn.",     w:{}}]},
 
 {ch:0, s:"Imagine the wedding happened anyway. Your side of the hall, half empty. The photographs are beautiful and everyone in them is doing arithmetic.",
  t:"You married someone your family never accepted. Never cruel — just never warm. How long before that costs you something real?",
  o:[
-  {t:"Day one. It would cost me on day one.",                      w:{KIN:16,AUT:-6}},
-  {t:"Three or four years. Around the first child.",               w:{KIN:10,AMB:4}},
-  {t:"It would cost them. Not me.",                                w:{KIN:-14,AUT:10,AVO:6}},
-  {t:"I don't know. And that not-knowing is the frightening part.",w:{AMB:-8,KIN:4,RDY:-3}}]},
+  {t:"Day one. It would cost me on day one.",                      w:{KIN:8}},
+  {t:"Three or four years. Around the first child.",               w:{KIN:3}},
+  {t:"It would cost them. Not me.",                                w:{KIN:-8}},
+  {t:"I don't know. And that not-knowing is the frightening part.",w:{}}]},
 
 {ch:0, s:"You have the receipts, the dates, the screenshot. You are, for once, unambiguously right. The proof is warm in your pocket all through dinner.",
  t:"Your parents are wrong about something that matters, and you can prove it. What do you do with the proof?",
  o:[
-  {t:"Keep it. Being right isn't worth the room.",                 w:{KIN:12,AUT:-10,AVO:5}},
-  {t:"Show it gently, and let them keep their face.",              w:{KIN:8,AUT:6,RDY:9}},
-  {t:"Put it on the table.",                                       w:{AUT:14,KIN:-8}},
-  {t:"Show it to everyone except them.",                           w:{KIN:-6,AVO:8,RDY:-7,c:-8}}]},
+  {t:"Keep it. Being right isn't worth the room.",                 w:{KIN:8,AUT:-8}},
+  {t:"Show it gently, and let them keep their face.",              w:{KIN:2,AUT:4}},
+  {t:"Put it on the table.",                                       w:{AUT:9,KIN:-6}},
+  {t:"Show it to everyone except them.",                           w:{KIN:-4,c:-8}}]},
 
-/* ── CHAPTER II · ATTACHMENT ─────────────────────────────────── */
+/* ── CHAPTER II · ATTACHMENT (anxious, avoidant) ───────────── */
+
 {ch:1, s:"The phone is face-down. You turned it face-down on purpose, which is how you know it has already won.",
  t:"Someone you love hasn't replied in nine hours. Nothing is wrong. Nine hours.",
  o:[
-  {t:"I haven't checked. Genuinely.",                              w:{ANX:-12,AVO:6}},
-  {t:"I've checked. I'm fine. I've checked again.",                w:{ANX:14}},
-  {t:"I've built three explanations and two of them end with me alone.", w:{ANX:18,RDY:-5}},
-  {t:"I noticed. And I let it be nine hours.",                     w:{ANX:-14,RDY:9}}]},
+  {t:"I haven't checked. Genuinely.",                              w:{ANX:-6,AVO:4}},
+  {t:"I've checked. I'm fine. I've checked again.",                w:{ANX:8}},
+  {t:"I've built three explanations and two of them end with me alone.", w:{ANX:11}},
+  {t:"I noticed. And I let it be nine hours.",                     w:{ANX:-12,AVO:-6}}]},
 
 {ch:1, s:"The kind of fight where afterwards you both stand very still, surprised at the size of what came out. And then — they move first.",
  t:"A real fight. Voices. Then they stop, and step toward you.",
  o:[
-  {t:"I step toward them.",                                        w:{ANX:-6,AVO:-12,RDY:9}},
-  {t:"I need the room first. Then I can.",                         w:{AVO:8,RDY:3}},
-  {t:"I hold on, so they can't leave the room.",                   w:{ANX:16}},
-  {t:"I go very calm and very far away — still standing there.",   w:{AVO:16}}]},
+  {t:"I step toward them.",                                        w:{ANX:-8,AVO:-10}},
+  {t:"I need the room first. Then I can.",                         w:{AVO:5}},
+  {t:"I hold on, so they can't leave the room.",                   w:{ANX:11}},
+  {t:"I go very calm and very far away — still standing there.",   w:{AVO:11}}]},
 
 {ch:1, s:"They call you before they call anyone else. For everything. The good news, the flat tire, the 2am spiral. You are the first number.",
  t:"What does it feel like when someone needs you a great deal?",
  o:[
-  {t:"Like being chosen.",                                         w:{ANX:8,AVO:-8}},
-  {t:"Like being useful — which I confuse with being loved.",      w:{ANX:12,RDY:-6}},
-  {t:"Like a weight I agreed to carry.",                           w:{AVO:12}},
-  {t:"Like an ordinary Tuesday.",                                  w:{AVO:-6,ANX:-6,RDY:10}}]},
+  {t:"Like being chosen.",                                         w:{ANX:5,AVO:-6}},
+  {t:"Like being useful — which I confuse with being loved.",      w:{ANX:9}},
+  {t:"Like a weight I agreed to carry.",                           w:{AVO:10}},
+  {t:"Like an ordinary Tuesday.",                                  w:{ANX:-10,AVO:-8}}]},
 
 {ch:1, s:"Sunday morning. Tea going cold. They are reading in the next room and you can hear the pages turn. Nothing is happening. Nothing has happened for months.",
  t:"The relationship is calm. Six months of calm. No drama, no crisis, no proving.",
  o:[
-  {t:"That is the entire point.",                                  w:{ANX:-14,RDY:11}},
-  {t:"I keep waiting for the part where it turns.",                w:{ANX:14,AMB:-6}},
-  {t:"I get restless. I miss the electricity.",                    w:{ANX:10,AMB:6,RDY:-4}},
-  {t:"I start pulling back without deciding to.",                  w:{AVO:14,RDY:-6}}]},
+  {t:"That is the entire point.",                                  w:{ANX:-12,AVO:-8}},
+  {t:"I keep waiting for the part where it turns.",                w:{ANX:9}},
+  {t:"I get restless. I miss the electricity.",                    w:{ANX:7}},
+  {t:"I start pulling back without deciding to.",                  w:{AVO:11}}]},
 
 {ch:1, s:"There is a door in you that certain conversations walk past. Everyone who loves you has stood outside it at some point, not knowing it was there.",
  t:"You have been hurt in a way you have never told anyone. Where does it live now?",
  o:[
-  {t:"I told someone. It's smaller now.",                          w:{RDY:13,ANX:-5,AVO:-5}},
-  {t:"It lives in how quickly I leave.",                           w:{AVO:14,RDY:-8}},
-  {t:"It lives in how hard I hold.",                               w:{ANX:14,RDY:-8}},
-  {t:"Still sealed. I'd rather not open it.",                      w:{AVO:10,RDY:-11}}]},
+  {t:"I told someone. It's smaller now.",                          w:{ANX:-10,AVO:-10}},
+  {t:"It lives in how quickly I leave.",                           w:{AVO:11}},
+  {t:"It lives in how hard I hold.",                               w:{ANX:11}},
+  {t:"Still sealed. I'd rather not open it.",                      w:{AVO:6}}]},
 
-/* ── CHAPTER III · AUTONOMY & AMBIGUITY ──────────────────────── */
+/* ── CHAPTER III · SELF-AUTHORSHIP & AMBIGUITY ─────────────── */
+
 {ch:2, s:"A thought experiment with teeth. Two whole lives, laid out side by side like coats. You may put on exactly one.",
  t:"In one life, you chose — and it is harder. In the other, it was chosen for you — and it is easier. Both end well. Both.",
  o:[
-  {t:"The one I chose. Obviously.",                                w:{AUT:16}},
-  {t:"The one I chose — and I'd need to say that out loud sometimes.", w:{AUT:12,ANX:5}},
-  {t:"The easier one. I'm not performing anything for anyone.",    w:{AUT:-14,KIN:6,RDY:4}},
-  {t:"I want to have chosen the easier one.",                      w:{AUT:6,AMB:-8,RDY:-4,c:-10}}]},
+  {t:"The one I chose. Obviously.",                                w:{AUT:9}},
+  {t:"The one I chose — and I'd need to say that out loud sometimes.", w:{AUT:4}},
+  {t:"The easier one. I'm not performing anything for anyone.",    w:{AUT:-10}},
+  {t:"I want to have chosen the easier one.",                      w:{AUT:2,c:-10}}]},
 
 {ch:2, s:"You know their coffee order and their mother's name and the exact sound of their key in the door. And still — the question sits with you at breakfast.",
  t:"Six months in, and you still do not know if this is it.",
  o:[
-  {t:"Six months is nothing. Keep going.",                         w:{AMB:16}},
-  {t:"Six months means something is already wrong.",               w:{AMB:-14}},
-  {t:"I'd ask them where we are.",                                 w:{AMB:-4,RDY:11}},
-  {t:"I'd stay, and quietly start locating the exit.",             w:{AMB:-8,AVO:10,RDY:-7,c:-8}}]},
+  {t:"Six months is nothing. Keep going.",                         w:{AMB:12}},
+  {t:"Six months means something is already wrong.",               w:{AMB:-12}},
+  {t:"I'd ask them where we are.",                                 w:{AMB:-3}},
+  {t:"I'd stay, and quietly start locating the exit.",             w:{AMB:-5,c:-8}}]},
 
 {ch:2, s:"An aunt did the work. Photographs, professions, families known for two generations. It arrives folded, like a menu, like a blessing, like a trap — you can't decide which.",
  t:"Someone hands you a shortlist. Three people. All genuinely good, all vetted, all willing.",
  o:[
-  {t:"Thank god. Let's start.",                                    w:{AUT:-14,KIN:10,AMB:-8}},
-  {t:"I'll meet them. My terms, my pace, my no.",                  w:{AUT:8,KIN:8,RDY:7}},
-  {t:"A list of people is not a list of people.",                  w:{AUT:14,KIN:-8}},
-  {t:"I'd meet all three, choose none, and do it again next year.",w:{AMB:8,AUT:6,RDY:-7,c:-6}}]},
+  {t:"Thank god. Let's start.",                                    w:{AUT:-10,KIN:4}},
+  {t:"I'll meet them. My terms, my pace, my no.",                  w:{AUT:6,KIN:4}},
+  {t:"A list of people is not a list of people.",                  w:{AUT:9,KIN:-4}},
+  {t:"I'd meet all three, choose none, and do it again next year.",w:{c:-6}}]},
 
 {ch:2, s:"Years from now, someone young will ask you — half joking, entirely serious — how you knew. You will give them one sentence. This one.",
  t:"What actually makes a marriage <em>yours</em>?",
  o:[
-  {t:"That I picked it.",                                          w:{AUT:16}},
-  {t:"That I stayed in it.",                                       w:{AUT:-6,KIN:6,RDY:9}},
-  {t:"That both families are in the photograph.",                  w:{KIN:14,AUT:-4}},
-  {t:"That I could have left, and didn't.",                        w:{AUT:12,KIN:8,RDY:6}}]},
+  {t:"That I picked it.",                                          w:{AUT:9,KIN:-4}},
+  {t:"That I stayed in it.",                                       w:{AUT:-4,KIN:3}},
+  {t:"That both families are in the photograph.",                  w:{KIN:6,AUT:-3}},
+  {t:"That I could have left, and didn't.",                        w:{AUT:5,KIN:3}}]},
 
 {ch:2, s:"A sealed envelope on the left. An open horizon on the right. Whichever you touch, the other one turns to smoke — and you will remember the smoke.",
  t:"Certainty now, or the possibility of something better later. No take-backs either way.",
  o:[
-  {t:"Certainty. I know what uncertainty does to me.",             w:{AMB:-16,KIN:6}},
-  {t:"Possibility. I'd rather ache than settle.",                  w:{AMB:16,REG:8}},
-  {t:"Certainty — and I'd wonder about it for years.",             w:{AMB:-8,REG:10,RDY:-4,c:-6}},
-  {t:"Depends entirely on the day you ask me.",                    w:{AMB:4,RDY:-7,c:-12}}]},
+  {t:"Certainty. I know what uncertainty does to me.",             w:{AMB:-12}},
+  {t:"Possibility. I'd rather ache than settle.",                  w:{AMB:12}},
+  {t:"Certainty — and I'd wonder about it for years.",             w:{AMB:-4,c:-6}},
+  {t:"Depends entirely on the day you ask me.",                    w:{AMB:2,c:-12}}]},
 
-/* ── CHAPTER V · REGRET ──────────────────────────────────────── */
+{ch:2, s:"A date is being discussed. Hall, guest list, the colour of things. And there is still one part of this person you have not worked out — nothing alarming, only unknown.",
+ t:"The date is being set and there is something about them you still have not figured out. What do you do with that?",
+ o:[
+  {t:"Go ahead. Nobody is ever fully known.", w:{AMB:12}},
+  {t:"Go ahead, though it keeps me up some nights.", w:{AMB:4}},
+  {t:"Slow everything down until I know.", w:{AMB:-6}},
+  {t:"I cannot sign anything with a question still open.", w:{AMB:-12}}]},
+
+{ch:2, s:"Which city. Whose work comes first. Where the money goes. Two months to the day, and none of it has been settled.",
+ t:"Large parts of the future are still undecided this close to the wedding. How does that sit with you?",
+ o:[
+  {t:"Fine. We will work it out as we go.", w:{AMB:12}},
+  {t:"A little tight, but I can carry it.", w:{AMB:4}},
+  {t:"I need at least the main things fixed first.", w:{AMB:-6}},
+  {t:"I cannot rest until there is a plan.", w:{AMB:-12}}]},
+
+/* ── CHAPTER V · REGRET ────────────────────────────────────── */
+
 {ch:4, s:"Rain on the windscreen. The groceries going warm in the back seat. You could go inside. You don't, not yet. This is the only room in your life that is entirely yours.",
  t:"Ten years from now. You are alone in a parked car, engine off. Which sentence arrives?",
  o:[
-  {t:"“I should have tried.”",                            w:{REG:18}},
-  {t:"“I shouldn't have blown up my life for that.”",     w:{REG:-16}},
-  {t:"“I did it right, and I still don't know if it was mine.”", w:{REG:10,AUT:8}},
-  {t:"No sentence arrives. I'm alright.",                          w:{REG:-6,RDY:9}}]},
+  {t:"“I should have tried.”",                            w:{REG:9}},
+  {t:"“I shouldn't have blown up my life for that.”",     w:{REG:-9}},
+  {t:"“I did it right, and I still don't know if it was mine.”", w:{REG:5}},
+  {t:"No sentence arrives. I'm alright.",                          w:{REG:-3}}]},
 
 {ch:4, s:"They are sixteen and furious and standing in your kitchen, asking how you could possibly understand. And you realise you are about to hand them the sentence you built your life on.",
  t:"Which regret would you rather one day explain to a child of your own?",
  o:[
-  {t:"“I chose someone, and it was hard.”",               w:{REG:14,AUT:8}},
-  {t:"“I listened to people who loved me.”",              w:{REG:-14,KIN:10}},
-  {t:"“I waited too long to be sure.”",                   w:{REG:8,AMB:-6,RDY:-4}},
-  {t:"Neither. I want a third answer.",                            w:{AUT:6,KIN:6,AMB:5}}]},
+  {t:"“I chose someone, and it was hard.”",               w:{REG:8}},
+  {t:"“I listened to people who loved me.”",              w:{REG:-8}},
+  {t:"“I waited too long to be sure.”",                   w:{REG:4}},
+  {t:"Neither. I want a third answer.",                            w:{}}]},
 
 {ch:4, s:"An anniversary dinner, the twentieth. The waiter assumes you're happy, and he is not wrong, exactly. Across the table: the most familiar face in the world.",
  t:"Twenty years in. The marriage is good. Not thrilling — steady, kind, unsurprising.",
  o:[
-  {t:"That is the definition of success.",                         w:{REG:-12,AMB:-6,RDY:11}},
-  {t:"That's a slow death, and I'd feel it by year five.",         w:{REG:14,AMB:8}},
-  {t:"Good. And I'd need one thing that is only mine.",            w:{REG:6,AUT:10,RDY:9}},
-  {t:"I'd stay, and quietly stop being there.",                    w:{AVO:14,RDY:-11}}]},
+  {t:"That is the definition of success.",                         w:{REG:-8}},
+  {t:"That's a slow death, and I'd feel it by year five.",         w:{REG:9}},
+  {t:"Good. And I'd need one thing that is only mine.",            w:{REG:3}},
+  {t:"I'd stay, and quietly stop being there.",                    w:{REG:4}}]},
 
-{ch:4, s:"Not the list you'd post. Not the list your friends would clap for. The real one — the one you'd only say with the lights off.",
+{ch:4, s:"A friend from years back married the person everyone warned them about. It lasted six years and ended badly. Over tea they tell you, quite calmly, that they would do it again.",
+ t:"Your friend says the marriage that failed was still worth choosing. What do you feel as you hear it?",
+ o:[
+  {t:"I understand completely.", w:{REG:9}},
+  {t:"I admire it, but I could not live it.", w:{REG:3}},
+  {t:"That sounds like pride talking.", w:{REG:-5}},
+  {t:"Six lost years are six lost years.", w:{REG:-9}}]},
+
+{ch:4, s:"You are clearing out an old phone. In the drafts there is a message you wrote to someone, years ago, and never sent.",
+ t:"An unsent message to someone you never told. What is the feeling now?",
+ o:[
+  {t:"It still stings. I should have sent it.", w:{REG:9}},
+  {t:"A small ache, and then it passes.", w:{REG:4}},
+  {t:"Relief. Sending it would have complicated everything.", w:{REG:-6}},
+  {t:"Nothing much. I rarely think about roads not taken.", w:{REG:-9}}]},
+
+{ch:4, s:"Two versions of you at sixty, on the same bench. One took the risk and paid for it. The other played safe and still wonders.",
+ t:"Which of those two older versions of you would you rather sit beside?",
+ o:[
+  {t:"The one who took the risk, scars and all.", w:{REG:9}},
+  {t:"The risk-taker, though I would want to know the cost first.", w:{REG:4}},
+  {t:"The careful one. Wondering is cheaper than losing.", w:{REG:-6}},
+  {t:"The careful one, without a second thought.", w:{REG:-9}}]},
+
+/* ── CHAPTER VI · ACCEPTANCE (recorded, not scored) & READINESS ──── */
+
+{ch:5, acc:'expected', s:"Picture bringing home someone you found entirely by yourself. No introduction, no aunt, no family hand in it at all.",
+ t:"If you chose your own partner, how would your family most likely respond?",
+ o:[
+  {t:"They would welcome them.", v:3, w:{}},
+  {t:"They would come round, given time.", v:2, w:{}},
+  {t:"They would tolerate it, coldly.", v:1, w:{}},
+  {t:"They would not accept it.", v:0, w:{}}]},
+
+{ch:5, acc:'importance', s:"Now move the picture forward some years. The marriage is real and ordinary, with their blessing or without it.",
+ t:"How much does your family's acceptance of your partner matter to how the marriage would feel to you?",
+ o:[
+  {t:"It is essential. I could not be at peace without it.", v:3, w:{}},
+  {t:"It matters a great deal, but I could live without it.", v:2, w:{}},
+  {t:"It would be good to have. It would not change much.", v:1, w:{}},
+  {t:"It does not matter to me.", v:0, w:{}}]},
+
+{ch:5, s:"Not the list you'd post. Not the list your friends would clap for. The real one — the one you'd only say with the lights off.",
  t:"Right now, honestly — could you name what you <em>need</em> from a partner? Not what you like. Need.",
  o:[
-  {t:"Yes. Three things. I could say them out loud right now.",    w:{RDY:18}},
-  {t:"Roughly. I'd fumble it.",                                    w:{RDY:4}},
-  {t:"No. I'd describe a person instead of a need.",               w:{RDY:-9}},
-  {t:"Nobody has ever asked me that.",                             w:{RDY:-5}}]},
+  {t:"Yes. Three things. I could say them out loud right now.",    w:{RDY:10}},
+  {t:"Roughly. I'd fumble it.",                                    w:{RDY:3}},
+  {t:"No. I'd describe a person instead of a need.",               w:{RDY:-6}},
+  {t:"Nobody has ever asked me that.",                             w:{RDY:-8}}]},
 
-{ch:4, s:"Last one. Close your eyes if you need to. Empty hall. No audience, no aunties, no group chat, no God watching through anyone else's eyes. Just you and the choice.",
+{ch:5, s:"Think of the last real disagreement you had with someone close to you. Not the subject. The part afterwards.",
+ t:"When you turn out to be the one who was wrong, what usually happens next?",
+ o:[
+  {t:"I say so, usually the same day.", w:{RDY:10}},
+  {t:"I say so in the end, once I have cooled down.", w:{RDY:4}},
+  {t:"I show it by being kind. I do not say the words.", w:{RDY:-5}},
+  {t:"I wait for it to be forgotten.", w:{RDY:-10}}]},
+
+{ch:5, s:"Your ordinary week exactly as it is now: the work, the sleep, the money, the people you already answer to.",
+ t:"If a partner joined your life this month, how much room is there for them?",
+ o:[
+  {t:"Real room. I could change things without resenting it.", w:{RDY:10}},
+  {t:"Some room, if they are patient with me.", w:{RDY:4}},
+  {t:"Very little. My life is full, or not yet settled.", w:{RDY:-6}},
+  {t:"None. I would be adding a person to a fire.", w:{RDY:-10}}]},
+
+{ch:5, s:"Much of a marriage is a list of dull things. Bills. Relatives. Illness. Whose turn it is.",
+ t:"How do you honestly feel about the unromantic part of sharing a life?",
+ o:[
+  {t:"That is most of it, and I am ready for that.", w:{RDY:10}},
+  {t:"I accept it. I do not look forward to it.", w:{RDY:4}},
+  {t:"I would rather not think about it yet.", w:{RDY:-5}},
+  {t:"If it comes to that, something has gone wrong.", w:{RDY:-10}}]},
+
+{ch:5, s:"Last one. Close your eyes if you need to. Empty hall. No audience, no aunties, no group chat, no God watching through anyone else's eyes. Just you and the choice.",
  t:"If no one — not one single person — would ever know or judge your choice, does the choice change?",
  o:[
-  {t:"No. Same answer.",                                           w:{RDY:14,c:12}},
-  {t:"Yes. Completely.",                                           w:{RDY:-9,c:-20,ext:1}},
-  {t:"It gets easier. Not different.",                             w:{RDY:9,AUT:6,c:6}},
-  {t:"I don't know who I'd be without the judging.",               w:{RDY:-13,c:-16,ext:1}}]}
+  {t:"No. Same answer.",                                           w:{RDY:10,c:12}},
+  {t:"Yes. Completely.",                                           w:{RDY:-8,c:-20,ext:1}},
+  {t:"It gets easier. Not different.",                             w:{RDY:5,c:6}},
+  {t:"I don't know who I'd be without the judging.",               w:{RDY:-10,c:-16,ext:1}}]}
 ];
 
 /* ── 3. THE MIRROR ───────────────────────────────────────────── */
 const MIRROR = [
  {s:"Two people at the edge of becoming something. One of them has to say it first, and saying it first is a kind of falling.",
   t:"Who moves first? Who says the thing that cannot be taken back?",
-  L:"They should", R:"I should", w:{AUT:6}},
+  L:"They should", R:"I should"},
  {s:"Two careers, one city between them. The boxes are flat-packed in the hallway, waiting to find out whose books go in them.",
   t:"One of you gives up a city for the other's work. Who packs?",
-  L:"I do", R:"They do", w:{}},
+  L:"I do", R:"They do"},
  {s:"The bill arrives. One of you reaches faster, and both of you notice, and neither of you says anything about what it means.",
   t:"One of you earns significantly more. How much does that reshape the marriage?",
-  L:"Not at all", R:"It defines it", w:{}},
+  L:"Not at all", R:"It defines it"},
  {s:"Mid-argument. Something true and hot is rising in your throat, and somewhere behind your eyes a voice says: careful — remember what you're supposed to be.",
   t:"In a fight, how much feeling is allowed to show on your face?",
-  L:"None. Stay level.", R:"All of it.", w:{AVO:6}},
+  L:"None. Stay level.", R:"All of it."},
  {s:"Another birthday. The candles get counted twice — once by you, once by everyone who loves you and has opinions about your timeline.",
   t:"The clock. How much does age press on the decision?",
-  L:"It doesn't", R:"It runs everything", w:{AMB:-5,RDY:-4}},
+  L:"It doesn't", R:"It runs everything"},
  {s:"A phone call in the night, a parent's voice suddenly older than you remembered. Someone will rearrange their whole life now. The question is whose life bends.",
   t:"After the wedding — whose parents get cared for, and by whom?",
-  L:"Each side carries its own", R:"It lands on me", w:{}}
+  L:"Each side carries its own", R:"It lands on me"}
 ];
 
 /* ── 4. ENGINE ───────────────────────────────────────────────── */
@@ -916,7 +1190,7 @@ const AGENTS=[
       concern:"None. Let the other agents carry this one."};
   }},
 
-{ id:'readiness', name:'Readiness', domain:'all chapters · holds the veto', c:'#cbb27a', cl:'#7a6526',
+{ id:'readiness', name:'Readiness', domain:'Chapter VI · the doorstep · holds the veto', c:'#cbb27a', cl:'#7a6526',
   run(T,ctx){
     if(T.RDY<45) return {rel:100,lean:null,conf:95,veto:true,
       finding:"Readiness reads "+Math.round(T.RDY)+", below the gate. Wanting a marriage and being ready for one are different questions, and almost every tool in this space confuses them.",
@@ -1012,6 +1286,7 @@ function scrIntro(){
   setMood('intro');
   stage.innerHTML=`
   <div style="padding-top:8vh">
+    <div class="rv">${modeSwitchHTML()}</div>
     <div class="kicker rv">Impulse</div>
     <h1 class="rv">The<br><span style="color:var(--accent)">Bridge</span></h1>
     <p class="rv" style="font-family:var(--serif);font-style:italic;font-weight:300;font-size:1.08rem;color:var(--mut);margin-top:18px;letter-spacing:.02em">If you have lost your path in love, Impulse shows you the direction — not the path.</p>
@@ -1021,7 +1296,7 @@ function scrIntro(){
     <div style="height:28px"></div>
     <p class="muted rv">Love marriage fails through <em>disillusionment</em> — you chose from a peak, and peaks flatten. Arranged marriage fails through <em>resignation</em> — you never had the peak, so nothing flattens, and a slow question builds instead.</p>
     <div style="height:16px"></div>
-    <p class="muted rv">Neither failure is worse. They are different shapes of pain, and people are not equally built for both. Twenty-six questions. Ten minutes. There are no right answers — the engine scores the distance between your answers, not the answers themselves, so it cannot be flattered and it cannot be gamed.</p>
+    <p class="muted rv">Neither failure is worse. They are different shapes of pain, and people are not equally built for both. Thirty-six questions. About twelve minutes. There are no right answers. This is a tool for reflection: it shows you a pattern in your own answers, and it cannot predict how any marriage will turn out.</p>
     <div style="height:16px"></div>
     <p class="muted rv" style="font-size:.82rem;opacity:.7">The two threads of light behind this page are the two doors. They begin apart. Watch what they do as you answer.</p>
     <div style="height:40px"></div>
@@ -1031,51 +1306,58 @@ function scrIntro(){
 }
 
 function scrThreshold(){
+  S.name=''; S.gender=''; S.age=''; S.familyVolume=50;
   stage.innerHTML=`
   <div class="fade">
     <div class="kicker">Chapter Zero — The Threshold</div>
     <h2>Before anything else.</h2>
     <div class="rule"></div>
     <div class="field">
-      <label>What should this reading call you</label>
+      <label for="nm">What should this reading call you</label>
       <input type="text" id="nm" placeholder="a name, or anything" autocomplete="off">
     </div>
     <div class="field">
-      <label>You are</label>
-      <div class="chips" id="gd">
-        ${['A man','A woman','Neither / other'].map(g=>`<div class="chip" data-v="${g}">${g}</div>`).join('')}
+      <label id="lbl-gd">You are</label>
+      <div class="chips" id="gd" role="group" aria-labelledby="lbl-gd">
+        ${['A man','A woman','Neither / other'].map(g=>`<div class="chip" data-v="${g}" role="button" tabindex="0" aria-pressed="false">${g}</div>`).join('')}
       </div>
       <p class="tnote" style="margin-top:10px">Nothing in this engine is scored by gender. This only decides whose expectation you are reading against in Chapter IV.</p>
     </div>
     <div class="field">
-      <label>Roughly</label>
-      <div class="chips" id="ag">
-        ${['Under 22','22–26','27–31','32–37','38+'].map(g=>`<div class="chip" data-v="${g}">${g}</div>`).join('')}
+      <label id="lbl-ag">Roughly</label>
+      <div class="chips" id="ag" role="group" aria-labelledby="lbl-ag">
+        ${['Under 22','22–26','27–31','32–37','38+'].map(g=>`<div class="chip" data-v="${g}" role="button" tabindex="0" aria-pressed="false">${g}</div>`).join('')}
       </div>
     </div>
     <div class="field">
-      <label>How loudly does your family's opinion live in your head</label>
-      <input type="range" id="fv" min="0" max="100" value="50">
+      <label for="fv">How loudly does your family's opinion live in your head</label>
+      <input type="range" id="fv" min="0" max="100" value="50" aria-label="How loudly does your family's opinion live in your head, from a distant radio to a voice in the room">
       <div class="ends"><span>a distant radio</span><span>a voice in the room</span></div>
     </div>
+    <p class="tnote">A note before you begin: this reading — including whatever you type above — is saved to this browser, and, if cloud sync is enabled, to a shared archive only the admin can read. Nobody, including you, can edit or delete it afterwards. If you'd rather not be remembered, answer as anything but yourself.</p>
     <div style="height:26px"></div>
     <button class="btn" id="goB" disabled onclick="startPlay()">Begin</button>
   </div>`;
   const check=()=>{ el('goB').disabled = !(S.name && S.gender && S.age); };
   el('nm').oninput = e=>{ S.name=e.target.value.trim(); check(); };
   ['gd','ag'].forEach(id=>{
-    el(id).querySelectorAll('.chip').forEach(c=>c.onclick=()=>{
-      el(id).querySelectorAll('.chip').forEach(x=>x.classList.remove('sel'));
-      c.classList.add('sel');
-      if(id==='gd') S.gender=c.dataset.v; else S.age=c.dataset.v;
-      check();
+    el(id).querySelectorAll('.chip').forEach(c=>{
+      const select=()=>{
+        el(id).querySelectorAll('.chip').forEach(x=>{ x.classList.remove('sel'); x.setAttribute('aria-pressed','false'); });
+        c.classList.add('sel'); c.setAttribute('aria-pressed','true');
+        if(id==='gd') S.gender=c.dataset.v; else S.age=c.dataset.v;
+        check();
+      };
+      c.onclick=select;
+      c.onkeydown=e=>{ if(e.key==='Enter'||e.key===' '){ e.preventDefault(); select(); } };
     });
   });
   el('fv').oninput = e=>{ S.familyVolume=+e.target.value; };
 }
 
 function startPlay(){
-  S.T.KIN = clamp(S.T.KIN + (S.familyVolume-50)*0.30);
+  STARTED=true;
+  S.T.KIN = clamp(S.T.KIN + (S.familyVolume-50)*0.20);
   buildRail(); el('rail').classList.add('on');
   chapterCard(0);
 }
@@ -1123,9 +1405,11 @@ function pick(i){
   const q=queue[qi];
   document.querySelectorAll('.opt')[i].classList.add('sel');
   apply(q.o[i].w);
+  if(q.acc) S.acc[q.acc]=q.o[i].v;
   S.answers.push({q:q.t, a:q.o[i].t});
   answered++; progress();
   setTimeout(()=>{
+    if(PLAY_MODE!=='classic') return;     // the reader switched to the 3D world meanwhile
     qi++;
     if(qi<queue.length) go(qScreen);
     else nextChapter();
@@ -1133,7 +1417,7 @@ function pick(i){
 }
 
 function nextChapter(){
-  const order=[0,1,2,3,4];
+  const order=[0,1,2,3,4,5];
   const pos=order.indexOf(curChapter);
   if(pos<order.length-1) chapterCard(order[pos+1]);
   else finish();
@@ -1152,12 +1436,12 @@ function mirrorScreen(){
     <div class="mirror rv">
       <div class="mrow a">
         <div class="mlab"><span class="who">What I actually want</span><span class="val" id="va"></span></div>
-        <input type="range" id="sa" min="0" max="100" value="50">
+        <input type="range" id="sa" min="0" max="100" value="50" aria-label="What I actually want, from ${m.L} to ${m.R}">
         <div class="ends"><span>${m.L}</span><span>${m.R}</span></div>
       </div>
       <div class="mrow b">
         <div class="mlab"><span class="who">What's expected of ${expectedOf()}</span><span class="val" id="vb"></span></div>
-        <input type="range" id="sb" min="0" max="100" value="50">
+        <input type="range" id="sb" min="0" max="100" value="50" aria-label="What's expected of ${expectedOf()}, from ${m.L} to ${m.R}">
         <div class="ends"><span>${m.L}</span><span>${m.R}</span></div>
       </div>
       <div class="gapviz">
@@ -1197,7 +1481,6 @@ function expectedOf(){
 function mirrorNext(){
   const m=MIRROR[mi], a=+el('sa').value, b=+el('sb').value;
   S.mirrors.push({t:m.t,a,b,d:Math.abs(a-b)});
-  for(const k in m.w) S.T[k]=clamp(S.T[k] + m.w[k]*((a-50)/50));
   answered++; progress();
   mi++;
   if(mi<MIRROR.length) go(mirrorScreen);
@@ -1230,7 +1513,8 @@ function radar(){
   g+=`<polygon class="shape" points="${poly}" fill="${LIGHT?'rgba(192,138,62,.20)':'rgba(217,168,96,.16)'}" stroke="var(--accent)" stroke-width="2"/>`;
   THREADS.forEach((t,i)=>{const[x,y]=pt(i,R*S.T[t.k]/100);
     g+=`<circle cx="${x}" cy="${y}" r="3.6" fill="${tc(t)}"/>`;});
-  return `<svg class="radar" viewBox="-34 -6 488 396">${g}</svg>`;
+  const summary=THREADS.map(t=>t.name+' '+Math.round(S.T[t.k])).join(', ');
+  return `<svg class="radar" viewBox="-34 -6 488 396" role="img" aria-label="Radar chart of your eight threads: ${summary}">${g}</svg>`;
 }
 
 const NOTE={
@@ -1264,6 +1548,7 @@ function saveRecord(r,f,C){
   try{
     const rec={
       id:'r'+Date.now().toString(36)+Math.random().toString(36).slice(2,6),
+      v:INSTRUMENT_VERSION, src:PLAY_MODE, switched:SWITCHES,
       ts:new Date().toISOString(),
       name:S.name, gender:S.gender, age:S.age, familyVolume:S.familyVolume,
       T:{...S.T}, coh:Math.round(S.coh), external:S.external,
@@ -1271,6 +1556,7 @@ function saveRecord(r,f,C){
       rank:r.rank, gap:+r.gap.toFixed(2), conf:r.conf, fail:f.n,
       mirrors:S.mirrors.map(m=>({t:m.t,a:m.a,b:m.b,d:m.d})),
       answers:S.answers,
+      acc:S.acc,
       council: C?{
         routerNote:C.routerNote,
         councilTop:C.councilTop, councilShare:C.councilShare,
@@ -1337,7 +1623,22 @@ function councilPanel(C){
   </div>`;
 }
 
+const ACC_EXPECT=['would not accept','would only tolerate','would come round to','would welcome'];
+const ACC_MATTER=['does not matter to you','would be good to have but would not change much','matters a great deal, though you could live without it','is essential to your peace'];
+function acceptanceCard(){
+  const e=S.acc.expected, m=S.acc.importance;
+  if(e===null||m===null) return '';
+  const tension = e<=1 && m>=2;
+  return `<div class="card ${tension?'warn':''}">
+      <div class="tag">Family acceptance \u2014 recorded, not scored</div>
+      <p>You expect that your family <em>${ACC_EXPECT[e]}</em> a partner you chose yourself, and you said their acceptance <em>${ACC_MATTER[m]}</em>.</p>
+      ${tension?`<p>That is the pairing to talk through before any door: you expect little acceptance, and you need a lot of it.</p>`:''}
+      <p class="muted" style="font-family:var(--sans);font-size:.9rem">These two answers do not change your door. They are kept because some research suggests that whether a family accepts a chosen partner matters to how the marriage feels afterwards.</p>
+    </div>`;
+}
+
 function finish(){
+  FINISHED=true;
   el('chapmark').textContent='';
   el('prog').firstElementChild.style.width='100%';
   setMood('verdict'); braid=1; heart=1;
@@ -1420,6 +1721,8 @@ function finish(){
       <p class="muted" style="font-family:var(--sans);font-size:.88rem">A reading that only lists benefits is flattery. This one isn't.</p>
     </div>
 
+    ${acceptanceCard()}
+
     <div class="card ${T.RDY<45?'warn':'good'}">
       <div class="tag">Readiness — asked separately, on purpose</div>
       <p><em>${Math.round(T.RDY)} / 100.</em> ${NOTE.RDY(T.RDY)}</p>
@@ -1446,6 +1749,7 @@ function finish(){
     </div>
 
     <div class="acts">
+      <button class="btn" onclick="shareCard()" id="shareBtn">Share your result</button>
       <button class="btn" onclick="window.print()">Save this reading</button>
       <button class="btn ghost" onclick="location.reload()">Begin again</button>
     </div>
@@ -1459,8 +1763,1463 @@ function finish(){
   },260);
 }
 
-/* ── boot ────────────────────────────────────────────────────── */
-go(scrIntro);
+/* ── 7. SHARE CARD ───────────────────────────────────────────── */
+const DOOR_SOLID={love:'#e0577a',arranged:'#9d86e8',bridge:'#d9a860'};
+
+function roundRect(ctx,x,y,w,h,r){
+  ctx.beginPath();
+  ctx.moveTo(x+r,y);
+  ctx.arcTo(x+w,y,x+w,y+h,r);
+  ctx.arcTo(x+w,y+h,x,y+h,r);
+  ctx.arcTo(x,y+h,x,y,r);
+  ctx.arcTo(x,y,x+w,y,r);
+  ctx.closePath();
+}
+function drawSpaced(ctx,text,cx,y,font,color,spacing){
+  ctx.font=font; ctx.fillStyle=color; ctx.textAlign='left';
+  const chars=[...text];
+  const widths=chars.map(ch=>ctx.measureText(ch).width);
+  const total=widths.reduce((a,b)=>a+b,0)+spacing*(chars.length-1);
+  let x=cx-total/2;
+  chars.forEach((ch,i)=>{ ctx.fillText(ch,x,y); x+=widths[i]+spacing; });
+}
+
+async function buildShareCanvas(){
+  const r=score(), top=r.rank[0], T=S.T;
+  const W=1080,H=1350;
+  const cv=document.createElement('canvas');
+  cv.width=W; cv.height=H;
+  const c=cv.getContext('2d');
+
+  const bgGrad=c.createLinearGradient(0,0,0,H);
+  bgGrad.addColorStop(0,'#0d0716'); bgGrad.addColorStop(1,'#08040e');
+  c.fillStyle=bgGrad; c.fillRect(0,0,W,H);
+  const glow=(x,y,rad,col,a)=>{
+    const g=c.createRadialGradient(x,y,0,x,y,rad);
+    g.addColorStop(0,`rgba(${col},${a})`); g.addColorStop(1,'rgba(0,0,0,0)');
+    c.fillStyle=g; c.fillRect(0,0,W,H);
+  };
+  glow(W*0.12,H*0.04,700,'122,35,56',.35);
+  glow(W*0.92,H*0.97,650,'106,86,168',.3);
+
+  try{ await document.fonts.ready; }catch(e){}
+
+  const gold='#d9a860', ink='#f4ece6', mut='#cbb8c6', dim='#ad99aa';
+
+  drawSpaced(c,'IMPULSE · THE BRIDGE',W/2,120,'500 22px Inter, sans-serif',gold,6);
+
+  c.textAlign='center';
+  c.fillStyle=mut; c.font='italic 300 32px "Cormorant Garamond", serif';
+  c.fillText('Your door is',W/2,220);
+
+  c.fillStyle=gold; c.font='300 118px "Cormorant Garamond", serif';
+  c.fillText(DOOR[top].n,W/2,340);
+
+  c.fillStyle=mut; c.font='300 30px Inter, sans-serif';
+  c.fillText(DOOR[top].s+'  ·  confidence: '+r.conf,W/2,392);
+
+  let y=490;
+  r.rank.forEach(k=>{
+    c.textAlign='left';
+    c.fillStyle= k===top? gold: mut;
+    c.font='300 36px "Cormorant Garamond", serif';
+    c.fillText(DOOR[k].n,90,y);
+    c.textAlign='right';
+    c.fillStyle=gold; c.font='300 36px "Cormorant Garamond", serif';
+    c.fillText(Math.round(r.pct[k])+'%',W-90,y);
+
+    const barY=y+22, barW=W-180;
+    c.fillStyle='rgba(255,255,255,.08)';
+    roundRect(c,90,barY,barW,10,5); c.fill();
+    const frac=Math.min(1,(r.pct[k]*1.9)/100);
+    c.fillStyle=DOOR_SOLID[k];
+    roundRect(c,90,barY,barW*frac,10,5); c.fill();
+    y+=115;
+  });
+
+  const drivers=THREADS.filter(t=>['AUT','KIN','AMB','REG','PRS'].includes(t.k))
+    .map(t=>({...t,v:T[t.k],dev:Math.abs(T[t.k]-50)}))
+    .sort((a,b)=>b.dev-a.dev).slice(0,3);
+
+  y+=30;
+  c.textAlign='left';
+  c.fillStyle=gold; c.font='500 22px Inter, sans-serif';
+  c.fillText('WHY',90,y);
+  y+=54;
+  drivers.forEach(d=>{
+    c.fillStyle=ink; c.font='300 32px "Cormorant Garamond", serif';
+    c.fillText(d.name,90,y);
+    c.textAlign='right';
+    c.fillStyle=dim; c.font='300 32px "Cormorant Garamond", serif';
+    c.fillText(Math.round(d.v),W-90,y);
+    c.textAlign='left';
+    y+=58;
+  });
+
+  c.textAlign='center';
+  c.fillStyle=dim; c.font='300 22px Inter, sans-serif';
+  c.fillText('A structured mirror for the love / arranged marriage question.',W/2,H-88);
+  c.fillStyle=gold; c.font='300 24px Inter, sans-serif';
+  c.fillText(location.hostname||'Impulse · The Bridge',W/2,H-50);
+
+  return cv;
+}
+
+async function shareCard(){
+  const btn=el('shareBtn');
+  const prevText=btn.textContent;
+  btn.disabled=true; btn.textContent='Preparing…';
+  try{
+    const cv=await buildShareCanvas();
+    await new Promise(resolve=>{
+      cv.toBlob(async blob=>{
+        const file=new File([blob],'impulse-the-bridge-result.png',{type:'image/png'});
+        if(navigator.canShare && navigator.canShare({files:[file]})){
+          try{ await navigator.share({files:[file],title:'Impulse — The Bridge',text:'My door: '+DOOR[score().rank[0]].n}); return resolve(); }
+          catch(e){ /* share cancelled or unsupported — fall through to download */ }
+        }
+        const url=URL.createObjectURL(blob);
+        const a=document.createElement('a');
+        a.href=url; a.download='impulse-the-bridge-result.png';
+        document.body.appendChild(a); a.click(); a.remove();
+        setTimeout(()=>URL.revokeObjectURL(url),4000);
+        resolve();
+      },'image/png');
+    });
+  } finally {
+    btn.disabled=false; btn.textContent=prevText;
+  }
+}
+
+/* ═══════════════════════════════════════════════════════════════
+   THE 3D WORLD — the default view
+   The same reading, walked through in first person: six rooms, one per
+   chapter, then three doors. It uses the engine above unchanged and
+   saves through the same saveRecord(). Everything here lives inside one
+   function scope, so none of its names can collide with the classic view.
+   ═══════════════════════════════════════════════════════════════ */
+const W3D = (()=>{
+// timers only fire while the 3D world is showing, so a switch can never leave a half-run step behind
+const setTimeout=(fn,ms)=>window.setTimeout(()=>{ if(PLAY_MODE==='3d') fn(); },ms);
+
+
+const IS_TOUCH = matchMedia('(pointer:coarse)').matches || ('ontouchstart' in window);
+const CALM = matchMedia('(prefers-reduced-motion: reduce)').matches;
+const TAU = Math.PI*2;
+const mix = (a,b,k)=>a+(b-a)*k;
+const ease = k=>k<.5?4*k*k*k:1-Math.pow(-2*k+2,3)/2;
+const rnd = (a,b)=>b===undefined?Math.random()*a:a+Math.random()*(b-a);
+const angDiff = (a,b)=>{ let d=(a-b)%TAU; if(d>Math.PI) d-=TAU; if(d<-Math.PI) d+=TAU; return d; };
+const DOOR_HEX = {love:0xe0577a, arranged:0x9d86e8, bridge:0xd9a860};
+const DOOR_CSS = {love:'#ff8fab', arranged:'#cdbdff', bridge:'#ffd08a'};
+
+let renderer, scene, camera, raycaster, GLOW, PETAL, HEART_GEO, hoverGlow;
+let sky=null, room=null, mode='menu', tNow=0;
+const P = {x:0, z:0, yaw:0, pitch:0, bob:0};     // the player
+const EYE = 1.62;
+
+/* ── small canvas-texture helpers ────────────────────────────── */
+function cTex(w,h,draw){
+  const c=document.createElement('canvas'); c.width=w; c.height=h;
+  draw(c.getContext('2d'),w,h);
+  const t=new THREE.CanvasTexture(c); t.anisotropy=4; return t;
+}
+function rr(g,x,y,w,h,r){
+  g.beginPath(); g.moveTo(x+r,y); g.arcTo(x+w,y,x+w,y+h,r); g.arcTo(x+w,y+h,x,y+h,r);
+  g.arcTo(x,y+h,x,y,r); g.arcTo(x,y,x+w,y,r); g.closePath();
+}
+function wrapLines(g,text,maxW){
+  const words=String(text).split(' '), lines=[]; let cur='';
+  for(const w of words){
+    const tst=cur?cur+' '+w:w;
+    if(g.measureText(tst).width>maxW && cur){ lines.push(cur); cur=w; } else cur=tst;
+  }
+  if(cur) lines.push(cur);
+  return lines;
+}
+const lam  = (c,o)=>new THREE.MeshLambertMaterial(Object.assign({color:c},o||{}));
+const flat = (c,o)=>new THREE.MeshPhongMaterial(Object.assign({color:c,flatShading:true,shininess:6},o||{}));
+const lit  = (c,o)=>new THREE.MeshBasicMaterial(Object.assign({color:c},o||{}));
+const addv = (c,op)=>new THREE.MeshBasicMaterial({color:c,transparent:true,opacity:op,blending:THREE.AdditiveBlending,depthWrite:false,side:THREE.DoubleSide});
+const ghost= ()=>new THREE.MeshBasicMaterial({colorWrite:false,depthWrite:false});   // invisible, but clickable
+
+function glowSprite(color,size,op,fog){
+  const s=new THREE.Sprite(new THREE.SpriteMaterial({map:GLOW,color,transparent:true,opacity:op===undefined?.8:op,
+    blending:THREE.AdditiveBlending,depthWrite:false,fog:fog!==false}));
+  s.scale.set(size,size,1); return s;
+}
+function labelSprite(text,color,h){
+  const font='600 96px Georgia, "Times New Roman", serif';
+  const m=document.createElement('canvas').getContext('2d'); let tw=text.length*48;
+  if(m){ m.font=font; tw=m.measureText(text).width; }
+  const W=Math.min(2048,Math.ceil(tw+80)), H=140;
+  const t=cTex(W,H,(g,w,hh)=>{
+    g.font=font; g.textAlign='center'; g.textBaseline='middle';
+    g.shadowColor='rgba(20,2,12,.95)'; g.shadowBlur=18; g.fillStyle=color; g.fillText(text,w/2,hh/2);
+  });
+  const s=new THREE.Sprite(new THREE.SpriteMaterial({map:t,transparent:true,depthWrite:false,fog:false}));
+  s.scale.set(h*W/H,h,1); return s;
+}
+
+/* ── a room is a group plus the facts the walk needs ─────────── */
+function newRoom(){ return {g:new THREE.Group(), solids:[], ticks:[], curios:[], stations:[], bounds:null, round:0,
+  spawn:{x:0,z:0,yaw:0}, exit:null, trig:2.3}; }
+function kit(R){
+  const g=R.g, k={
+    m(geo,mat,x,y,z,ry){ const o=new THREE.Mesh(geo,mat); o.position.set(x||0,y||0,z||0); if(ry) o.rotation.y=ry; g.add(o); return o; },
+    box(w,h,d,mat,x,y,z,ry){ return k.m(new THREE.BoxGeometry(w,h,d),mat,x,y,z,ry); },
+    cyl(rt,rb,h,mat,x,y,z,seg){ return k.m(new THREE.CylinderGeometry(rt,rb,h,seg||10),mat,x,y,z); },
+    sph(r,mat,x,y,z,seg){ return k.m(new THREE.SphereGeometry(r,seg||10,Math.max(6,(seg||10)-2)),mat,x,y,z); },
+    ico(r,mat,x,y,z){ return k.m(new THREE.IcosahedronGeometry(r,0),mat,x,y,z); },
+    wall(w,h,mat,x,y,z,ry){ return k.m(new THREE.PlaneGeometry(w,h),mat,x,y,z,ry); },
+    floor(w,d,mat,x,z,y){ const o=k.m(new THREE.PlaneGeometry(w,d),mat,x||0,y||0,z||0); o.rotation.x=-Math.PI/2; return o; },
+    ceil(w,d,mat,x,z,y){ const o=k.m(new THREE.PlaneGeometry(w,d),mat,x||0,y,z||0); o.rotation.x=Math.PI/2; return o; },
+    glow(x,y,z,color,size,op,fog){ const s=glowSprite(color,size,op,fog); s.position.set(x,y,z); g.add(s); return s; },
+    light(color,int,dist,x,y,z){ const l=new THREE.PointLight(color,int,dist,1.5); l.position.set(x,y,z); g.add(l); return l; },
+    solid(x,z,r){ R.solids.push({x,z,r}); },
+    curio(o,color){ R.curios.push({o,color:color||0xff9db8}); return o; },
+    stars(n,r,color,size){
+      const pos=new Float32Array(n*3);
+      for(let i=0;i<n;i++){ const a=rnd(TAU), e=Math.acos(rnd(.02,1)); pos[i*3]=Math.sin(e)*Math.cos(a)*r; pos[i*3+1]=Math.cos(e)*r; pos[i*3+2]=Math.sin(e)*Math.sin(a)*r; }
+      const geo=new THREE.BufferGeometry(); geo.setAttribute('position',new THREE.BufferAttribute(pos,3));
+      const p=new THREE.Points(geo,new THREE.PointsMaterial({map:GLOW,color:color||0xffeef4,size:size||2.4,transparent:true,opacity:.9,
+        blending:THREE.AdditiveBlending,depthWrite:false,fog:false}));
+      p.raycast=()=>{}; g.add(p); return p;
+    },
+    dots(list,color,size,op){            // glowing points: fairy lights, far candles, flowers
+      const pos=new Float32Array(list.length*3); list.forEach((v,i)=>{pos[i*3]=v[0];pos[i*3+1]=v[1];pos[i*3+2]=v[2];});
+      const geo=new THREE.BufferGeometry(); geo.setAttribute('position',new THREE.BufferAttribute(pos,3));
+      const p=new THREE.Points(geo,new THREE.PointsMaterial({map:GLOW,color,size,transparent:true,opacity:op===undefined?.95:op,
+        blending:THREE.AdditiveBlending,depthWrite:false}));
+      p.raycast=()=>{}; g.add(p); return p;
+    }
+  };
+  return k;
+}
+function disposeRoom(){
+  if(!room) return;
+  scene.remove(room.g);
+  room.g.traverse(o=>{
+    if(o.geometry && !o.geometry._keep) o.geometry.dispose();
+    const m=o.material;
+    if(m) (Array.isArray(m)?m:[m]).forEach(x=>{ if(x.map && !x.map._keep) x.map.dispose(); x.dispose(); });
+  });
+  room=null;
+}
+function setSky(stops,fogColor,fogDensity){
+  if(sky){ scene.remove(sky); sky.geometry.dispose(); sky.material.map.dispose(); sky.material.dispose(); }
+  const tex=cTex(8,512,(g,w,h)=>{ const gr=g.createLinearGradient(0,0,0,h); stops.forEach(s=>gr.addColorStop(s[0],s[1])); g.fillStyle=gr; g.fillRect(0,0,w,h); });
+  sky=new THREE.Mesh(new THREE.SphereGeometry(330,24,16),new THREE.MeshBasicMaterial({map:tex,side:THREE.BackSide,fog:false,depthWrite:false}));
+  sky.renderOrder=-10; sky.raycast=()=>{}; scene.add(sky);
+  scene.fog=new THREE.FogExp2(fogColor,fogDensity);
+  renderer.setClearColor(fogColor);
+}
+
+/* ── petals / motes / fireflies: one drifting field around you ── */
+let petals=null;
+function setPetals(color,count,size,fall,glow){
+  if(petals){ scene.remove(petals.o); petals.o.geometry.dispose(); petals.o.material.dispose(); petals=null; }
+  if(CALM) count=Math.round(count*.3); else if(IS_TOUCH) count=Math.round(count*.6);
+  if(!count) return;
+  const R=13, H=9, pos=new Float32Array(count*3), ph=new Float32Array(count);
+  for(let i=0;i<count;i++){ pos[i*3]=P.x+rnd(-R,R); pos[i*3+1]=rnd(0,H); pos[i*3+2]=P.z+rnd(-R,R); ph[i]=Math.random(); }
+  const geo=new THREE.BufferGeometry(); geo.setAttribute('position',new THREE.BufferAttribute(pos,3));
+  const mat=new THREE.PointsMaterial({map:glow?GLOW:PETAL,color,size,transparent:true,opacity:glow?.9:.95,depthWrite:false,
+    blending:glow?THREE.AdditiveBlending:THREE.NormalBlending});
+  const o=new THREE.Points(geo,mat); o.frustumCulled=false; o.raycast=()=>{}; scene.add(o);
+  petals={o,pos,ph,count,R,H,fall};
+}
+function tickPetals(t,dt){
+  if(!petals) return;
+  const {pos,ph,count,R,H,fall}=petals;
+  for(let i=0;i<count;i++){
+    const j=i*3, p=ph[i];
+    pos[j+1]-=fall*dt*(.55+p);
+    pos[j]  +=Math.sin(t*.7+p*40)*dt*.42;
+    pos[j+2]+=Math.cos(t*.5+p*31)*dt*.34;
+    if(pos[j+1]<0) pos[j+1]+=H; else if(pos[j+1]>H) pos[j+1]-=H;
+    if(pos[j]-P.x>R) pos[j]-=2*R; else if(pos[j]-P.x<-R) pos[j]+=2*R;
+    if(pos[j+2]-P.z>R) pos[j+2]-=2*R; else if(pos[j+2]-P.z<-R) pos[j+2]+=2*R;
+  }
+  petals.o.geometry.attributes.position.needsUpdate=true;
+}
+
+/* ── the two threads: a rose light and a gold light that lead you
+      to the next heart and draw closer together as you answer ──── */
+const wisps=[];
+let focus=null;                                   // {x,y,z} what the threads are circling
+function makeWisps(){
+  [0xff6f91,0xffd08a].forEach(c=>{
+    const core=glowSprite(c,.42,.9,false); scene.add(core);
+    const trail=[]; for(let i=0;i<12;i++){ const s=glowSprite(c,.32*(1-i/13),.4*(1-i/12),false); scene.add(s); trail.push(s); }
+    wisps.push({core,trail,p:new THREE.Vector3(0,2,-3)});
+  });
+}
+function tickWisps(t,dt){
+  const fx=focus?focus.x:P.x-Math.sin(P.yaw)*4, fz=focus?focus.z:P.z-Math.cos(P.yaw)*4, fy=focus?focus.y+.55:2.4;
+  const r=mix(.95,.22,braid), k=1-Math.exp(-dt*2.4);
+  wisps.forEach((w,i)=>{
+    const a=t*1.5+i*Math.PI;
+    w.p.x+=(fx+Math.cos(a)*r-w.p.x)*k; w.p.z+=(fz+Math.sin(a)*r-w.p.z)*k;
+    w.p.y+=(fy+Math.sin(t*2.1+i*2)*.22-w.p.y)*k;
+    for(let j=w.trail.length-1;j>0;j--) w.trail[j].position.copy(w.trail[j-1].position);
+    w.trail[0].position.copy(w.core.position);
+    w.core.position.copy(w.p);
+  });
+}
+
+/* ── the heart you walk to, and the way out of each room ─────── */
+const beacon={g:null,heart:null,hit:null,on:false,x:0,z:0};
+const portal={g:null,hit:null,on:false,x:0,z:0};
+function heartGeo(){
+  const s=new THREE.Shape();
+  s.moveTo(.25,.25); s.bezierCurveTo(.25,.25,.2,0,0,0); s.bezierCurveTo(-.3,0,-.3,.35,-.3,.35);
+  s.bezierCurveTo(-.3,.55,-.1,.77,.25,.95); s.bezierCurveTo(.6,.77,.8,.55,.8,.35);
+  s.bezierCurveTo(.8,.35,.8,0,.5,0); s.bezierCurveTo(.35,0,.25,.25,.25,.25);
+  const g=new THREE.ExtrudeGeometry(s,{depth:.2,bevelEnabled:true,bevelThickness:.06,bevelSize:.05,bevelSegments:2,steps:1,curveSegments:10});
+  g.center(); g.rotateZ(Math.PI); g._keep=true; return g;
+}
+function pillarTex(){ return cTex(4,128,(g,w,h)=>{ const gr=g.createLinearGradient(0,0,0,h); gr.addColorStop(0,'rgba(255,255,255,0)'); gr.addColorStop(1,'rgba(255,255,255,.75)'); g.fillStyle=gr; g.fillRect(0,0,w,h); }); }
+function makeBeacon(){
+  const g=new THREE.Group();
+  beacon.heart=new THREE.Mesh(HEART_GEO,new THREE.MeshPhongMaterial({color:0xff5f86,emissive:0xb01f4a,shininess:90,specular:0xffc0d0}));
+  beacon.heart.position.y=1.55; beacon.heart.scale.setScalar(.72); g.add(beacon.heart);
+  beacon.glow=glowSprite(0xff4f7f,2.2,.5,false); beacon.glow.position.y=1.55; g.add(beacon.glow);
+  const pil=new THREE.Mesh(new THREE.CylinderGeometry(.42,.42,16,14,1,true),
+    new THREE.MeshBasicMaterial({map:pillarTex(),color:0xff5f8f,transparent:true,opacity:.42,depthWrite:false,side:THREE.DoubleSide,fog:false}));
+  pil.position.y=8; g.add(pil);
+  beacon.ring=new THREE.Mesh(new THREE.RingGeometry(.75,.9,40),addv(0xffd08a,.8)); beacon.ring.rotation.x=-Math.PI/2; beacon.ring.position.y=.04; g.add(beacon.ring);
+  beacon.hit=new THREE.Mesh(new THREE.SphereGeometry(1.1,8,6),ghost()); beacon.hit.position.y=1.5; g.add(beacon.hit);
+  const l=new THREE.PointLight(0xff9db8,1.2,10,1.5); l.position.y=1.9; g.add(l);
+  g.visible=false; scene.add(g); beacon.g=g;
+
+  const pg=new THREE.Group();
+  portal.door=new THREE.Mesh(new THREE.PlaneGeometry(2.1,3.5),addv(0xfff0d8,.85)); portal.door.position.y=1.75; pg.add(portal.door);
+  const halo=glowSprite(0xffd9a8,7,.9,false); halo.position.y=1.9; pg.add(halo);
+  const pp=new THREE.Mesh(new THREE.CylinderGeometry(.9,.9,18,14,1,true),
+    new THREE.MeshBasicMaterial({map:pillarTex(),color:0xffe2b0,transparent:true,opacity:.45,blending:THREE.AdditiveBlending,depthWrite:false,side:THREE.DoubleSide,fog:false}));
+  pp.position.y=9; pg.add(pp);
+  portal.hit=new THREE.Mesh(new THREE.BoxGeometry(2.6,3.8,1.2),ghost()); portal.hit.position.y=1.8; pg.add(portal.hit);
+  pg.visible=false; scene.add(pg); portal.g=pg;
+}
+function placeBeacon(x,z){
+  beacon.x=x; beacon.z=z; beacon.on=true;
+  beacon.g.position.set(x,0,z); beacon.g.visible=true; beacon.g.scale.setScalar(.01);
+  tween(.7,k=>beacon.g.scale.setScalar(Math.max(.01,k)));
+  focus={x,y:2.1,z};
+}
+function hideBeacon(now){
+  beacon.on=false;
+  if(now){ beacon.g.visible=false; return; }
+  tween(.45,k=>beacon.g.scale.setScalar(Math.max(.01,1-k)),()=>{ if(!beacon.on) beacon.g.visible=false; });
+}
+function placePortal(x,z,yaw){
+  portal.x=x; portal.z=z; portal.on=true;
+  portal.g.position.set(x,0,z); portal.g.rotation.y=yaw||0; portal.g.visible=true; portal.g.scale.set(.01,1,.01);
+  tween(1,k=>portal.g.scale.set(Math.max(.01,k),1,Math.max(.01,k)));
+  focus={x,y:2.2,z};
+}
+function hidePortal(){ portal.on=false; portal.g.visible=false; }
+function tickBeacon(t){
+  if(beacon.g.visible){
+    beacon.heart.rotation.y=t*1.6; beacon.heart.position.y=1.55+Math.sin(t*2)*.12;
+    const s=2.2*(1+Math.sin(t*3)*.12); beacon.glow.scale.set(s,s,1); beacon.glow.position.y=beacon.heart.position.y;
+    const r=1+((t*.8)%1)*.6; beacon.ring.scale.set(r,r,r); beacon.ring.material.opacity=.8*(1-((t*.8)%1));
+  }
+  if(portal.g.visible) portal.door.material.opacity=.7+Math.sin(t*2.2)*.15;
+}
+
+/* ── tweens and bursts ───────────────────────────────────────── */
+const tweens=[];
+function tween(d,f,done){ if(CALM) d=Math.min(d,.25); tweens.push({t:0,d,f,done}); }
+function tickTweens(dt){
+  for(let i=tweens.length-1;i>=0;i--){
+    const w=tweens[i]; if(!w) continue; w.t+=dt; const k=Math.min(1,w.t/w.d);
+    w.f(ease(k));
+    if(k>=1){ tweens.splice(i,1); if(w.done) w.done(); }
+  }
+}
+const bursts=[];
+function burst(x,y,z,color,n){
+  if(CALM) return;
+  n=n||34;
+  const pos=new Float32Array(n*3), vel=[];
+  for(let i=0;i<n;i++){ pos[i*3]=x; pos[i*3+1]=y; pos[i*3+2]=z; vel.push([rnd(-1.6,1.6),rnd(.4,2.8),rnd(-1.6,1.6)]); }
+  const geo=new THREE.BufferGeometry(); geo.setAttribute('position',new THREE.BufferAttribute(pos,3));
+  const o=new THREE.Points(geo,new THREE.PointsMaterial({map:PETAL,color,size:.2,transparent:true,opacity:1,depthWrite:false,depthTest:false}));
+  o.frustumCulled=false; o.renderOrder=60; o.raycast=()=>{}; scene.add(o); bursts.push({o,pos,vel,t:0});
+}
+function tickBursts(dt){
+  for(let i=bursts.length-1;i>=0;i--){
+    const b=bursts[i]; b.t+=dt;
+    for(let j=0;j<b.vel.length;j++){ const v=b.vel[j]; v[1]-=2.6*dt; b.pos[j*3]+=v[0]*dt; b.pos[j*3+1]+=v[1]*dt; b.pos[j*3+2]+=v[2]*dt; }
+    b.o.geometry.attributes.position.needsUpdate=true; b.o.material.opacity=Math.max(0,1-b.t/1.4);
+    if(b.t>1.4){ scene.remove(b.o); b.o.geometry.dispose(); b.o.material.dispose(); bursts.splice(i,1); }
+  }
+}
+/* a small flower of light is left wherever an answer was given */
+function bloom(x,z,color){
+  if(!room) return;
+  const g=new THREE.Group(); g.position.set(x,0,z);
+  const stem=new THREE.Mesh(new THREE.CylinderGeometry(.025,.035,.9,6),lam(0x6a8a5a)); stem.position.y=.45; g.add(stem);
+  for(let i=0;i<5;i++){ const a=i/5*TAU; const p=new THREE.Mesh(new THREE.SphereGeometry(.13,8,6),lit(color)); p.position.set(Math.cos(a)*.15,.95,Math.sin(a)*.15); p.scale.y=.6; g.add(p); }
+  const c=new THREE.Mesh(new THREE.SphereGeometry(.09,8,6),lit(0xfff0c0)); c.position.y=.97; g.add(c);
+  const gl=glowSprite(color,1.5,.7); gl.position.y=1; g.add(gl);
+  g.scale.setScalar(.01); room.g.add(g);
+  tween(1.1,k=>g.scale.setScalar(Math.max(.01,k)));
+}
+
+/* ── the four answer cards ───────────────────────────────────── */
+const cardGroup=new THREE.Group();
+let cards=[], hoverCard=-1;
+const CARD_W=2.0, CARD_H=.8, CARD_GAP=.14;
+function cardTex(n,text){
+  return cTex(1000,400,(g,W,H)=>{
+    rr(g,8,8,W-16,H-16,46); g.fillStyle='#fff6ee'; g.fill();
+    g.lineWidth=10; g.strokeStyle='#e88aa3'; g.stroke();
+    g.beginPath(); g.arc(92,H/2,44,0,TAU); g.fillStyle='#c23b62'; g.fill();
+    g.fillStyle='#fff'; g.font='600 50px Georgia, serif'; g.textAlign='center'; g.textBaseline='middle'; g.fillText(String(n),92,H/2+3);
+    g.fillStyle='#3a1024'; g.textAlign='left';
+    let lines=[], fs=58;
+    for(const s of [60,54,48,43,38,34]){ fs=s; g.font='500 '+s+'px Georgia, "Times New Roman", serif'; lines=wrapLines(g,text,W-230); if(lines.length*s*1.22<=H-60) break; }
+    const lh=fs*1.22, y0=H/2-(lines.length-1)*lh/2;
+    lines.forEach((ln,i)=>g.fillText(ln,170,y0+i*lh+2));
+  });
+}
+function clearCards(){
+  cards.forEach(c=>{ cardGroup.remove(c.m); cardGroup.remove(c.gl); c.m.geometry.dispose(); c.m.material.map.dispose(); c.m.material.dispose(); c.gl.geometry.dispose(); c.gl.material.dispose(); });
+  cards=[]; hoverCard=-1;
+}
+/* how far away a block of W x H must stand to fit in the free part of the
+   screen below the caption, and how far to tilt the head to centre it there */
+function frameFit(W,H,topFrac){
+  const tanH=Math.tan(camera.fov*Math.PI/360), top=topFrac+.02, bot=IS_TOUCH?.97:.93;
+  const avail=Math.max(.3,bot-top), mid=(top+bot)/2;
+  const d=Math.max(2.4, H/(avail*2*tanH)*1.06, W/(1.84*tanH*camera.aspect));
+  return {d, pitch:Math.atan((2*mid-1)*tanH)};
+}
+function spawnCards(opts,topFrac,yaw,fromXZ,animate){
+  clearCards();
+  const cols=camera.aspect>1.15?2:1, rows=Math.ceil(opts.length/cols);
+  const W=cols*CARD_W+(cols-1)*CARD_GAP, H=rows*CARD_H+(rows-1)*CARD_GAP;
+  const fit=frameFit(W,H,topFrac);
+  cardGroup.position.set(P.x-Math.sin(yaw)*fit.d, EYE, P.z-Math.cos(yaw)*fit.d);
+  cardGroup.rotation.set(0,yaw,0); cardGroup.updateMatrixWorld(true);
+  const from=new THREE.Vector3(fromXZ.x,1.55,fromXZ.z); cardGroup.worldToLocal(from);
+  opts.forEach((o,i)=>{
+    const c=i%cols, r=Math.floor(i/cols);
+    const slot=new THREE.Vector3((c-(cols-1)/2)*(CARD_W+CARD_GAP), ((rows-1)/2-r)*(CARD_H+CARD_GAP), 0);
+    const m=new THREE.Mesh(new THREE.PlaneGeometry(CARD_W,CARD_H),new THREE.MeshBasicMaterial({map:cardTex(i+1,o.t),transparent:true,depthTest:false,depthWrite:false,fog:false}));
+    m.renderOrder=52;
+    const gl=new THREE.Mesh(new THREE.PlaneGeometry(CARD_W+.5,CARD_H+.5),new THREE.MeshBasicMaterial({map:GLOW,color:0xff8fab,transparent:true,opacity:0,blending:THREE.AdditiveBlending,depthTest:false,depthWrite:false,fog:false}));
+    gl.renderOrder=51; gl.raycast=()=>{};
+    cardGroup.add(gl); cardGroup.add(m);
+    const card={m,gl,slot,i,ph:Math.random()*TAU,s:1,live:false};
+    cards.push(card);
+    if(!animate||CALM){ m.position.copy(slot); gl.position.copy(slot); card.live=true; return; }
+    m.position.copy(from); gl.position.copy(from); m.scale.setScalar(.05);
+    setTimeout(()=>{ if(cards[i]!==card) return; tween(.6,k=>{ m.position.lerpVectors(from,slot,k); gl.position.copy(m.position); m.scale.setScalar(mix(.05,1,k)); },()=>{card.live=true;}); }, i*90);
+  });
+  return fit;
+}
+function tickCards(t,dt){
+  cards.forEach((c,i)=>{
+    if(!c.live) return;
+    const want=i===hoverCard?1.07:1; c.s+=(want-c.s)*Math.min(1,dt*12);
+    c.m.scale.setScalar(c.s);
+    c.m.position.y=c.slot.y+(CALM?0:Math.sin(t*1.3+c.ph)*.018);
+    c.gl.position.copy(c.m.position); c.gl.position.z=-.02;
+    c.gl.material.opacity+=((i===hoverCard?.75:0)-c.gl.material.opacity)*Math.min(1,dt*10);
+  });
+}
+
+/* ── sound: a few soft tones, nothing more ───────────────────── */
+let AC=null, soundOn=true;
+try{ soundOn=localStorage.getItem('bridge3d_sound')!=='off'; }catch(e){}
+function tone(f,delay,dur,vol,type){
+  if(!soundOn) return;
+  try{
+    if(!AC) AC=new (window.AudioContext||window.webkitAudioContext)();
+    if(AC.state==='suspended') AC.resume();
+    const t0=AC.currentTime+(delay||0), o=AC.createOscillator(), g=AC.createGain();
+    o.type=type||'sine'; o.frequency.value=f;
+    g.gain.setValueAtTime(0,t0); g.gain.linearRampToValueAtTime(vol||.06,t0+.03); g.gain.exponentialRampToValueAtTime(.0001,t0+(dur||1.2));
+    o.connect(g); g.connect(AC.destination); o.start(t0); o.stop(t0+(dur||1.2)+.05);
+  }catch(e){}
+}
+const NOTES=[392,440,523.25,587.33];
+function sfxPick(i){ tone(NOTES[i%4],0,1.3,.07); tone(NOTES[i%4]*1.5,.1,1.1,.035); }
+function sfxOpen(){ tone(659.25,0,.9,.035,'triangle'); }
+function sfxDoor(){ [392,493.88,587.33,783.99].forEach((f,i)=>tone(f,i*.13,1.6,.05)); }
+function sfxTouch(){ tone(880,0,.5,.03,'triangle'); tone(1318.5,.06,.4,.015,'sine'); }
+
+/* ── 6. THE ROOMS ────────────────────────────────────────────────
+   Each builder returns a room: what you see, where you start, where
+   the hearts stand, and where the way out is. Nothing is downloaded:
+   every object is put together from simple shapes. */
+function seeded(n){ let s=n; return ()=>{ s=(s*16807)%2147483647; return (s%10000)/10000; }; }
+function catenary(x0,x1,y,z,n,sag){ const out=[]; for(let i=0;i<=n;i++){ const k=i/n; out.push([mix(x0,x1,k), y-Math.sin(k*Math.PI)*sag, z]); } return out; }
+
+/* the opening: a sky of hearts to stand in while reading the first page */
+function roomIntro(){
+  const R=newRoom(), k=kit(R);
+  R.bounds={x0:-1,x1:1,z0:-1,z1:1};
+  setSky([[0,'#2a0f3a'],[.35,'#8a3a6e'],[.5,'#ffb09a'],[.6,'#7a3560'],[1,'#2a0f2a']],0x7a3560,.012);
+  R.g.add(new THREE.HemisphereLight(0xffd8e0,0x5a2040,1));
+  const d=new THREE.DirectionalLight(0xffc0a0,.7); d.position.set(3,5,2); R.g.add(d);
+  k.stars(400,260,0xffe6f0,2.2);
+  const hm=[0xff5f86,0xff8fab,0xffc2d1,0xffd08a,0xc9a4ff], hearts=[];
+  for(let i=0;i<36;i++){
+    const a=rnd(TAU), r=rnd(5,17);
+    const h=k.m(HEART_GEO,new THREE.MeshPhongMaterial({color:hm[i%5],emissive:0x3a0a1c,shininess:60}),Math.cos(a)*r,rnd(-2,7),Math.sin(a)*r);
+    h.scale.setScalar(rnd(.4,1.3)); h.userData={y:h.position.y,p:rnd(TAU),s:rnd(.2,.7)}; hearts.push(h);
+  }
+  R.ticks.push(t=>hearts.forEach(h=>{ h.position.y=h.userData.y+Math.sin(t*h.userData.s+h.userData.p)*.5; h.rotation.y=t*h.userData.s+h.userData.p; }));
+  setPetals(0xffb7cf,380,.17,.45);
+  return R;
+}
+
+/* I · The House You Grew Up In */
+function roomHouse(){
+  const R=newRoom(), k=kit(R);
+  R.bounds={x0:-5.2,x1:5.2,z0:-19.2,z1:3.2}; R.spawn={x:0,z:2.2,yaw:0};
+  setSky([[0,'#4a2038'],[.5,'#f2a07b'],[1,'#3a1626']],0x5a2636,.010);
+  R.g.add(new THREE.HemisphereLight(0xffe6d6,0x6a3040,.95));
+  const sun=new THREE.DirectionalLight(0xffc89a,.5); sun.position.set(-6,5,-4); R.g.add(sun);
+  const wood=cTex(256,256,g=>{ for(let i=0;i<8;i++){ g.fillStyle=i%2?'#8a5340':'#9a6049'; g.fillRect(0,i*32,256,32); g.fillStyle='rgba(50,20,12,.35)'; g.fillRect(0,i*32,256,2); g.fillRect((i*83)%256,i*32,2,32);} });
+  wood.wrapS=wood.wrapT=THREE.RepeatWrapping; wood.repeat.set(6,12);
+  k.floor(12,24,lam(0xffffff,{map:wood}),0,-8);
+  k.floor(4.4,11,lam(0x9c3a55),0,-9,.012); k.floor(3.8,10.4,lam(0xd0708a),0,-9,.02);
+  const wallM=lam(0xe2aab0), dado=lam(0x8f4c5c), trim=lam(0xf7e3d6);
+  k.box(.3,3.8,24,wallM,-6,1.9,-8); k.box(.3,3.8,24,wallM,6,1.9,-8); k.box(12.3,3.8,.3,wallM,0,1.9,4); k.box(12.3,3.8,.3,wallM,0,1.9,-20);
+  k.box(.34,1.05,24,dado,-5.98,.52,-8); k.box(.34,1.05,24,dado,5.98,.52,-8); k.box(12,1.05,.34,dado,0,.52,-19.98);
+  k.box(.36,.08,24,trim,-5.97,1.08,-8); k.box(.36,.08,24,trim,5.97,1.08,-8);
+  k.ceil(12,24,lam(0xf6e2d6),0,-8,3.8);
+  [-2,-8.5,-15].forEach(z=>{                                   // three windows full of late sun
+    k.wall(1.9,2.1,lit(0xffd7a2),-5.83,2.25,z,Math.PI/2);
+    k.box(.08,2.2,.07,trim,-5.8,2.25,z); k.box(.08,.07,2,trim,-5.8,2.25,z);
+    k.box(.1,.1,2.2,trim,-5.8,3.34,z); k.box(.1,.1,2.2,trim,-5.8,1.16,z);
+    k.glow(-5.5,2.25,z,0xffc890,5,.55);
+    k.floor(2.6,2.2,addv(0xffc890,.16),-3.9,z,.03);
+  });
+  const tW=flat(0x6e3b2c), cloth=lam(0xfdeee6);               // dinner, the good plates out
+  k.box(2.8,.1,1.4,tW,2.4,.8,-2.4); k.box(2.9,.02,1.5,cloth,2.4,.86,-2.4);
+  [[1.2,-1.85],[3.6,-1.85],[1.2,-2.95],[3.6,-2.95]].forEach(p=>k.box(.1,.8,.1,tW,p[0],.4,p[1]));
+  [[1.7,-2.05],[3.1,-2.05],[1.7,-2.75],[3.1,-2.75]].forEach(p=>{ const pl=k.cyl(.19,.19,.02,lam(0xffffff),p[0],.885,p[1],14); k.cyl(.11,.11,.025,lam(0xf7c9d2),p[0],.89,p[1],12); k.curio(pl,0xffffff); });
+  [[1.7,-1.35,0],[3.1,-1.35,0],[1.7,-3.45,1],[3.1,-3.45,1]].forEach(c=>{ k.box(.5,.06,.5,tW,c[0],.5,c[1]); k.box(.5,.7,.06,tW,c[0],.85,c[1]+(c[2]?-.24:.24)); });
+  k.cyl(.035,.035,.24,lam(0xfff4ea),2.4,.99,-2.4,6); const cf=k.glow(2.4,1.2,-2.4,0xffb060,.7,.95);
+  k.curio(k.sph(.07,lit(0xffd08a),2.4,1.15,-2.4,8),0xffc070);
+  k.solid(2.4,-2.4,1.75);
+  const pc=[0xf6c1c7,0xe9d2a8,0xc9b6e4,0xf3a6b5,0xd7e2c2,0xf0c9a0];   // the wall of photographs
+  [[-5.4,2.3,.9,.7],[-6.6,2.0,.7,.9],[-7.6,2.45,.8,.6],[-5.9,1.35,.7,.55],[-7.1,1.3,.9,.7],[-8.3,1.75,.6,.8]].forEach((f,i)=>{
+    const fr=k.box(.06,f[3]+.14,f[2]+.14,flat(0xd9a860),5.8,f[1],f[0]); k.wall(f[2],f[3],lit(pc[i]),5.76,f[1],f[0],-Math.PI/2); k.curio(fr,0xffd08a);
+  });
+  for(let i=0;i<7;i++) k.box(2.2,.24*(i+1),.52,flat(i%2?0x7a4636:0x86503e),-4.7,.12*(i+1),-10.2-i*.52);   // the stairs you were sent up
+  k.box(.08,1,3.9,flat(0x5a3026),-3.62,1.5,-11.8); k.solid(-4.7,-11.7,1.9);
+  k.box(.14,2.5,1.25,flat(0xf7e3d6),5.82,1.25,-13.4);                // the door you learned to close first
+  const dr=k.box(.1,2.3,1.05,flat(0x6a3340),5.76,1.15,-13.4);
+  k.sph(.06,lit(0xffd08a),5.66,1.1,-13.0,8); k.box(.02,.03,1,lit(0xffe2a8),5.7,.02,-13.4); k.curio(dr,0xffd08a);
+  const vel=flat(0xa8405c);                                    // armchair, lamp and shelf
+  k.box(1.1,.45,1,vel,-3.9,.3,-16.6); k.box(1.1,.9,.25,vel,-3.9,.8,-17.1); k.box(.22,.6,1,vel,-4.45,.55,-16.6); k.box(.22,.6,1,vel,-3.35,.55,-16.6); k.solid(-3.9,-16.7,1);
+  k.cyl(.03,.03,1.7,lam(0x3a2024),-2.5,.85,-17.3,6); const sh=k.cyl(.16,.34,.4,lit(0xffd9a8),-2.5,1.85,-17.3,12); k.glow(-2.5,1.8,-17.3,0xffc890,2.6,.7); k.curio(sh,0xffd08a);
+  k.box(2.2,2.6,.4,flat(0x5f3226),3.6,1.3,-19.6);
+  const bk=seeded(7); for(let r=0;r<4;r++) for(let i=0;i<9;i++){ const b=k.box(.16,.42+bk()*.1,.26,lam([0xc9627c,0xe9c48a,0x8a6fc0,0xf0a9bb,0x7a9a8a][Math.floor(bk()*5)]),2.75+i*.21,.35+r*.62,-19.5); if(i===4&&r===2) k.curio(b,0xffd08a); }
+  [-5.2,-12,-18].forEach((z,i)=>{ k.cyl(.012,.012,.9,lam(0x3a2024),0,3.35,z,5); const b=k.sph(.2,lit(0xffe0b0),0,2.85,z,12); k.glow(0,2.85,z,0xffc890,3,.75); if(i<2) k.light(0xffc48a,.7,13,0,2.8,z); k.curio(b,0xffd08a); });
+  k.box(2.6,3.1,.16,flat(0xf7e3d6),0,1.55,-19.8); k.box(1.05,2.7,.1,flat(0x8a3a50),-.55,1.4,-19.72); k.box(1.05,2.7,.1,flat(0x8a3a50),.55,1.4,-19.72);
+  R.ticks.push(t=>{ cf.material.opacity=.8+Math.sin(t*9)*.12; });
+  R.stations=[{x:.2,z:-2.4},{x:2.6,z:-7.4},{x:-2.2,z:-10.4},{x:2.6,z:-13.4},{x:-1.3,z:-16.2}];
+  R.exit={x:0,z:-18.9,yaw:0};
+  setPetals(0xffe2b8,150,.07,.05,true);
+  return R;
+}
+
+/* II · The Room With No Lights */
+function roomDark(){
+  const R=newRoom(), k=kit(R);
+  R.bounds={x0:-9,x1:9,z0:-27,z1:3.5}; R.spawn={x:0,z:2.4,yaw:0};
+  setSky([[0,'#05020a'],[.5,'#1e0b26'],[1,'#0a0410']],0x0f0716,.05);
+  R.g.add(new THREE.HemisphereLight(0x5a3a78,0x120818,.45));
+  k.floor(90,90,new THREE.MeshPhongMaterial({color:0x180b20,specular:0x7a4468,shininess:70}),0,-12);
+  k.stars(520,240,0xfff0f6,2.4);
+  const sr=seeded(11), far=[]; for(let i=0;i<280;i++){ const x=(sr()-.5)*60, z=14-sr()*62; if(Math.abs(x)<3.2) continue; far.push([x,.14,z]); }
+  k.dots(far,0xffb060,.26,.95);
+  const flames=[];
+  const candle=(x,z,h)=>{ const c=k.cyl(.05,.06,h,lam(0xf4e6d8),x,h/2,z,7); flames.push(k.glow(x,h+.1,z,0xffb060,.6,.95)); k.curio(c,0xffc070); };
+  R.stations=[{x:-1.5,z:-3.2},{x:2.6,z:-7.8},{x:-2.6,z:-12.4},{x:2.2,z:-17},{x:-1,z:-21.6}];
+  R.stations.forEach((s,i)=>{ for(let j=0;j<5;j++){ const a=j/5*TAU+i; candle(s.x+Math.cos(a)*(2.7+j%2*.6), s.z+Math.sin(a)*(2.7+j%2*.6), .18+((i+j)%3)*.12); } });
+  [-5,-13,-21].forEach(z=>k.dots(catenary(-9,9,3.9,z,22,.9),0xffd9a8,.2,.9));   // small lights overhead
+  const sheet=flat(0x4a2c52);                                    // an unmade bed
+  k.box(2.2,.4,1.6,sheet,-5,.3,-4.6); k.box(2.3,.14,1.7,flat(0x6a4472),-5,.56,-4.6); const pw=k.box(.6,.16,.9,lam(0xe9dce6),-5.75,.68,-4.6); k.solid(-5,-4.6,1.5); k.curio(pw,0xffd9ea);
+  const ph=k.box(.16,.02,.32,lit(0xcfe2ff),4.4,.02,-9.6); const pg=k.glow(4.4,.2,-9.6,0x9fc2ff,1.6,.6); k.curio(ph,0x9fc2ff);   // a phone that has not lit up
+  const dk=flat(0x3a2440);                                       // an empty chair, an empty door frame, a window with a moon
+  const ch=k.box(.5,.06,.5,dk,-5,.5,-14.6); k.box(.5,.8,.06,dk,-5,.9,-14.85); [[-.2,-.2],[.2,-.2],[-.2,.2],[.2,.2]].forEach(p=>k.box(.05,.5,.05,dk,-5+p[0],.25,-14.6+p[1])); k.solid(-5,-14.6,.6); k.curio(ch,0xcdbdff);
+  k.box(.14,2.6,.14,dk,4.6,1.3,-19.4); k.box(.14,2.6,.14,dk,6,1.3,-19.4); k.box(1.54,.14,.14,dk,5.3,2.6,-19.4);
+  k.box(1.7,.08,.08,dk,-6,3,-22); k.box(1.7,.08,.08,dk,-6,1.4,-22); k.box(.08,1.68,.08,dk,-6.85,2.2,-22); k.box(.08,1.68,.08,dk,-5.15,2.2,-22); k.box(.06,1.6,.06,dk,-6,2.2,-22);
+  k.glow(-6,2.3,-22.6,0xdfe6ff,2.2,.8);
+  [[-1.1,1.75,.08,3.5],[1.1,1.75,.08,3.5],[0,3.5,2.28,.08]].forEach(b=>k.box(b[2],b[3],.06,lit(0xffe2b8),b[0],b[1],-27.2));   // a door drawn in light
+  R.ticks.push(t=>{ flames.forEach((f,i)=>{ const s=.6+Math.sin(t*8+i*1.7)*.05; f.scale.set(s,s,1); }); pg.material.opacity=.45+Math.sin(t*2.2)*.2; });
+  R.exit={x:0,z:-25.8,yaw:0};
+  setPetals(0xffc070,110,.1,-.07,true);
+  return R;
+}
+
+/* III · The Fork */
+function roomFork(){
+  const R=newRoom(), k=kit(R);
+  R.bounds={x0:-11,x1:11,z0:-31,z1:3.5}; R.spawn={x:0,z:2.4,yaw:0};
+  setSky([[0,'#2b1b4f'],[.3,'#8a437e'],[.46,'#f58f93'],[.5,'#ffcaa2'],[.515,'#6a4470'],[1,'#3f2a4a']],0x9a5a82,.014);
+  R.g.add(new THREE.HemisphereLight(0xffc8d6,0x56386a,.95));
+  const sun=new THREE.DirectionalLight(0xffb89a,.55); sun.position.set(-3,2.5,-10); R.g.add(sun);
+  k.floor(160,160,lam(0x735079),0,-20);
+  const sr=seeded(5), fl=[], fl2=[];
+  for(let i=0;i<900;i++){ const x=(sr()-.5)*46, z=10-sr()*50; if(Math.abs(x)<1.3&&z>-20) continue; (i%3?fl:fl2).push([x,.09,z]); }
+  k.dots(fl,0xffc6dc,.16,.9); k.dots(fl2,0xfff1c8,.14,.9);
+  const stone=lam(0xf3ddd2);
+  for(let z=2.5;z>-19.5;z-=.95) k.cyl(.42,.46,.06,stone,Math.sin(z*.55)*.45,.03,z,7);
+  for(let i=1;i<=13;i++){ const kk=i/13; k.cyl(.4,.44,.06,stone,-kk*7,.03,-19.5-kk*10.5,7); k.cyl(.4,.44,.06,stone,kk*7,.03,-19.5-kk*10.5,7); }
+  const pinks=[0xffa9c4,0xff8fb0,0xffc7d8,0xf7b0d0,0xffd6e2];
+  const tree=(x,z,s,cur)=>{ k.cyl(.13*s,.22*s,2.3*s,flat(0x4f2f3e),x,1.15*s,z,6); for(let i=0;i<6;i++){ const b=k.ico((.7+sr()*.5)*s,flat(pinks[Math.floor(sr()*5)]),x+(sr()-.5)*1.8*s,(2.5+sr()*1.2)*s,z+(sr()-.5)*1.8*s); if(cur&&!i) k.curio(b,0xffb7cf); } k.solid(x,z,.45*s); };
+  for(let i=0;i<24;i++){ const side=i%2?1:-1, z=3-i*1.55; let x=side*(3+sr()*6.5); if(z<-19) x=side*(Math.abs(x)<5?10.2:Math.abs(x)+3.5); tree(x,z,.85+sr()*.5,i%3===0); }
+  tree(0,-34.5,1.5); tree(-3.2,-35,1.2); tree(3.2,-35,1.2);
+  [[-2,-1],[2,-6.5],[-2,-12],[2,-17.5]].forEach(p=>{ k.cyl(.04,.05,1.5,lam(0x3a2030),p[0],.75,p[1],6); const l=k.box(.26,.34,.26,lit(0xffe0a8),p[0],1.65,p[1]); k.glow(p[0],1.65,p[1],0xffc880,2.2,.8); k.curio(l,0xffd08a); });
+  k.glow(-60,62,-200,0xfff2e0,46,.95,false);
+  const mkDoor=(x,z,ry,col,open,name)=>{     // the door you open (gold, ajar) and the door opened for you (violet, shut)
+    const g=new THREE.Group(); g.position.set(x,0,z); g.rotation.y=ry; R.g.add(g);
+    const fm=flat(0xf3ddd2); const add=(geo,mat,px,py,pz)=>{ const o=new THREE.Mesh(geo,mat); o.position.set(px,py,pz); g.add(o); return o; };
+    add(new THREE.BoxGeometry(.2,3.3,.3),fm,-1,1.65,0); add(new THREE.BoxGeometry(.2,3.3,.3),fm,1,1.65,0); add(new THREE.BoxGeometry(2.2,.2,.3),fm,0,3.3,0);
+    add(new THREE.PlaneGeometry(1.8,3.2),lit(open?0xffe6b0:0x2a1838),0,1.6,-.05);
+    const piv=new THREE.Group(); piv.position.set(-.9,0,.05); g.add(piv);
+    const pan=new THREE.Mesh(new THREE.BoxGeometry(1.8,3.2,.1),flat(col)); pan.position.set(.9,1.6,0); piv.add(pan);
+    piv.rotation.y=open?-1.25:0;
+    const gs=glowSprite(open?0xffd08a:0xb9a4ff,open?7:4,open?.9:.5); gs.position.set(0,1.8,.4); g.add(gs);
+    const lb=labelSprite(name,open?'#ffe6b0':'#e0d4ff',.75); lb.position.set(0,4.3,0); g.add(lb);
+    k.curio(pan,open?0xffd08a:0xcdbdff); k.solid(x,z,1.3);
+  };
+  mkDoor(-7.4,-30.6,.45,0xd9a860,true,'the one you open');
+  mkDoor(7.4,-30.6,-.45,0x7a5fc0,false,'the one opened for you');
+  k.cyl(.09,.11,2.6,flat(0x4f2f3e),-1.35,1.3,-29.4,6); k.cyl(.09,.11,2.6,flat(0x4f2f3e),1.35,1.3,-29.4,6);   // an arch of roses: the way on
+  k.m(new THREE.TorusGeometry(1.35,.09,6,18,Math.PI),flat(0x4f2f3e),0,2.6,-29.4);
+  for(let i=0;i<26;i++){ const a=i/25*Math.PI; k.ico(.2+sr()*.12,flat(pinks[i%5]),Math.cos(a)*1.38,2.6+Math.sin(a)*1.38,-29.4+(sr()-.5)*.3); }
+  for(let i=0;i<8;i++){ k.ico(.18,flat(pinks[i%5]),-1.35+(sr()-.5)*.3,.4+i*.3,-29.4); k.ico(.18,flat(pinks[(i+2)%5]),1.35+(sr()-.5)*.3,.4+i*.3,-29.4); }
+  R.stations=[{x:.3,z:-2.8},{x:-1.2,z:-7.6},{x:1.2,z:-12.4},{x:-.4,z:-17.2},{x:-4.2,z:-22.4},{x:4.2,z:-22.4},{x:0,z:-25.4}];
+  R.exit={x:0,z:-29.2,yaw:0};
+  setPetals(0xffb7cf,560,.18,.5);
+  return R;
+}
+
+/* IV · The Mirror: a hall of six mirrors. At each one a rose figure
+   (what you want) and a violet figure (what is expected) stand in the
+   glass, and the light between their heads is the gap being measured. */
+function roomMirror(){
+  const R=newRoom(), k=kit(R);
+  R.bounds={x0:-3.5,x1:3.5,z0:-30.4,z1:3.2}; R.spawn={x:0,z:2.2,yaw:0}; R.trig=1.9;
+  setSky([[0,'#1a0612'],[1,'#1a0612']],0x2c0d20,.018);
+  R.g.add(new THREE.HemisphereLight(0xffdbe4,0x45121f,.85));
+  const chk=cTex(64,64,g=>{ g.fillStyle='#f6dde0'; g.fillRect(0,0,64,64); g.fillStyle='#b9697f'; g.fillRect(0,0,32,32); g.fillRect(32,32,32,32); });
+  chk.wrapS=chk.wrapT=THREE.RepeatWrapping; chk.repeat.set(4.5,18); chk.magFilter=THREE.NearestFilter;
+  k.floor(9,36,new THREE.MeshPhongMaterial({color:0xffffff,map:chk,specular:0xffd0dc,shininess:90}),0,-14);
+  const wine=lam(0x5e1a36), gold=flat(0xd9a860,{shininess:60});
+  k.box(.3,5.4,36,wine,-4.65,2.7,-14); k.box(.3,5.4,36,wine,4.65,2.7,-14); k.box(9.6,5.4,.3,wine,0,2.7,4); k.box(9.6,5.4,.3,wine,0,2.7,-32);
+  k.ceil(9,36,lam(0x2c0a1a),0,-14,5.4);
+  [-4.47,4.47].forEach(x=>{ k.box(.08,.22,36,gold,x,.11,-14); k.box(.08,.1,36,gold,x,4.3,-14); });
+  const mirTex=cTex(128,256,(g,w,h)=>{ const gr=g.createLinearGradient(0,0,w,h); gr.addColorStop(0,'#fbe9ee'); gr.addColorStop(.35,'#d8b6c6'); gr.addColorStop(.6,'#f6dfe8'); gr.addColorStop(1,'#b890aa'); g.fillStyle=gr; g.fillRect(0,0,w,h);
+    g.globalAlpha=.35; g.fillStyle='#fff'; g.beginPath(); g.moveTo(10,h); g.lineTo(60,0); g.lineTo(84,0); g.lineTo(34,h); g.fill(); });
+  const silTex=cTex(128,256,(g)=>{ g.fillStyle='#fff'; g.beginPath(); g.arc(64,52,30,0,TAU); g.fill(); g.beginPath(); g.moveTo(14,256); g.quadraticCurveTo(14,96,64,92); g.quadraticCurveTo(114,96,114,256); g.fill(); });
+  R.mirrors=[];
+  [-3.5,-8,-12.5,-17,-21.5,-26].forEach((z,i)=>{
+    const side=i%2?1:-1, wx=side*4.46, ry=-side*Math.PI/2;
+    const glass=k.wall(2.2,3.2,lit(0xf6dbe4,{map:mirTex}),wx,1.9,z,ry);
+    k.box(.1,3.4,.12,gold,wx,1.9,z-1.16); k.box(.1,3.4,.12,gold,wx,1.9,z+1.16); k.box(.1,.12,2.44,gold,wx,.24,z); k.box(.1,.12,2.44,gold,wx,3.56,z);
+    k.m(new THREE.TorusGeometry(1.16,.07,6,16,Math.PI),gold,wx,3.56,z,Math.PI/2);
+    const sil=c=>{ const m=k.wall(.95,1.9,new THREE.MeshBasicMaterial({map:silTex,color:c,transparent:true,opacity:0,depthWrite:false}),wx-side*.05,1.2,z,ry); m.renderOrder=3; return m; };
+    const silA=sil(0xff5f86), silB=sil(0x8a6fe0);
+    const hx=wx-side*.25, hy=2.42;
+    const orbA=k.sph(.1,lit(0xff7b9c),hx,hy,z,12), orbB=k.sph(.1,lit(0xb9a4ff),hx,hy,z,12);
+    const gA=k.glow(hx,hy,z,0xff7b9c,1.1,.95), gB=k.glow(hx,hy,z,0xb9a4ff,1.1,.95);
+    const beam=k.box(.05,.05,1,addv(0xfff0c8,.9),hx,hy,z);
+    const done=k.glow(wx-side*.2,3.6,z,0xffd08a,2.4,0);
+    [orbA,orbB,gA,gB,beam].forEach(o=>o.visible=false);
+    for(let j=-1;j<=1;j+=2) for(let f=0;f<3;f++) k.cyl(.2,.2,4.3,flat(f%2?0x8a1f3d:0x7a1934),wx-side*.05,2.2,z+j*(1.6+f*.36),8);
+    k.curio(glass,0xffe6ee);
+    R.mirrors.push({z,side,wx,stand:{x:-side*1.0,z},yaw:-side*Math.PI/2,silA,silB,orbA,orbB,gA,gB,beam,done});
+  });
+  [-4,-13,-22].forEach(z=>{ const pts=[]; for(let i=0;i<12;i++){ const a=i/12*TAU; pts.push([Math.cos(a)*.6,4.55+(i%2)*.16,z+Math.sin(a)*.6]); } k.dots(pts,0xffe2b8,.3,1); k.glow(0,4.6,z,0xffd0a0,3.4,.6); k.cyl(.012,.012,.8,lam(0x3a2024),0,5,z,5); k.light(0xffd0a0,.75,15,0,4.3,z); });
+  k.box(2.4,3.6,.14,gold,0,1.8,-31.8); k.box(2,3.2,.1,flat(0x8a2a4a),0,1.7,-31.72);
+  R.stations=R.mirrors.map(m=>({x:m.stand.x,z:m.z}));
+  R.exit={x:0,z:-30,yaw:0};
+  setPetals(0xffe6ee,170,.08,.07,true);
+  return R;
+}
+
+/* V · Ten Years From Now */
+function roomDawn(){
+  const R=newRoom(), k=kit(R);
+  R.bounds={x0:-7.1,x1:7.1,z0:-27.1,z1:3.4}; R.spawn={x:0,z:2.4,yaw:0};
+  setSky([[0,'#6a47a0'],[.25,'#e87a98'],[.42,'#ffb58c'],[.495,'#ffedc0'],[.5,'#ffd9a2'],[.51,'#ee9fa6'],[1,'#b8688a']],0xf3aaa4,.0055);
+  R.g.add(new THREE.HemisphereLight(0xfff0e4,0xb8708a,.78));
+  const sun=new THREE.DirectionalLight(0xffd8a8,.55); sun.position.set(0,3,-10); R.g.add(sun);
+  k.floor(900,900,lit(0xe0899a),0,-250,-6.5);
+  const path=k.floor(16,330,addv(0xfff2cc,.22),0,-200,-6.45);
+  k.glow(0,13,-300,0xffb07a,230,.32,false); const disc=k.glow(0,13,-300,0xfff6d0,64,.9,false);
+  [[-120,48,-280,90],[90,60,-290,110],[-40,80,-300,70],[150,36,-260,80]].forEach(c=>{ const s=k.glow(c[0],c[1],c[2],0xffd0c0,c[3],.16,false); s.scale.set(c[3]*2.2,c[3]*.5,1); });
+  const tiles=cTex(128,128,g=>{ g.fillStyle='#eec4bb'; g.fillRect(0,0,128,128); g.fillStyle='#e0a8a6'; g.fillRect(0,0,64,64); g.fillRect(64,64,64,64); g.strokeStyle='rgba(160,90,100,.35)'; g.lineWidth=2; [[0,0],[64,64],[64,0],[0,64]].forEach(p=>g.strokeRect(p[0],p[1],64,64)); });
+  tiles.wrapS=tiles.wrapT=THREE.RepeatWrapping; tiles.repeat.set(8,16);
+  k.floor(16,32,lam(0xffffff,{map:tiles}),0,-12);
+  k.box(16,.5,32,lam(0xe8c3ba),0,-.27,-12);
+  const stoneM=lam(0xfbeee6), post=(x,z)=>k.cyl(.07,.1,.9,stoneM,x,.45,z,7);
+  for(let z=3.6;z>=-27.6;z-=1.3){ post(-7.7,z); post(7.7,z); }
+  for(let x=-7.7;x<=7.7;x+=1.3) if(Math.abs(x)>1.5) post(x,-27.8);
+  k.box(.22,.1,31.6,stoneM,-7.7,.95,-12); k.box(.22,.1,31.6,stoneM,7.7,.95,-12); k.box(6.1,.1,.22,stoneM,-4.75,.95,-27.8); k.box(6.1,.1,.22,stoneM,4.75,.95,-27.8);
+  const wd=flat(0xf3ddd2); [[-3.2,-9],[3.2,-9],[-3.2,-15],[3.2,-15]].forEach(p=>{ k.box(.16,3,.16,wd,p[0],1.5,p[1]); k.solid(p[0],p[1],.3); });   // a pergola heavy with wisteria
+  for(let i=0;i<7;i++) k.box(7,.1,.14,wd,0,3.05,-9-i); k.box(.14,.14,6.4,wd,-3.2,2.95,-12); k.box(.14,.14,6.4,wd,3.2,2.95,-12);
+  const sr=seeded(3), wis=[], wis2=[]; for(let i=0;i<70;i++){ const x=-3.3+sr()*6.6, z=-9-sr()*6, n=3+Math.floor(sr()*6); for(let j=0;j<n;j++) (i%2?wis:wis2).push([x+(sr()-.5)*.1,2.95-j*.13,z+(sr()-.5)*.1]); }
+  k.dots(wis,0xf0a6e0,.2,.95); k.dots(wis2,0xc9a4ff,.2,.95);
+  const bw=flat(0xb8707e);                                        // a bench facing the water, a table set for two
+  const bn=k.box(2,.08,.55,bw,-5.6,.5,-5.5); k.box(2,.6,.08,bw,-5.6,.85,-5.2); k.box(.08,.5,.5,bw,-6.5,.25,-5.5); k.box(.08,.5,.5,bw,-4.7,.25,-5.5); k.solid(-5.6,-5.5,1.2); k.curio(bn,0xffd0dc);
+  k.cyl(.55,.55,.05,stoneM,5,.78,-19,16); k.cyl(.05,.2,.78,stoneM,5,.39,-19,8); k.solid(5,-19,1);
+  [[4.75,-18.9],[5.25,-19.1]].forEach((p,i)=>{ const c=k.cyl(.07,.055,.1,lam(i?0xf7c9d2:0xfff4ea),p[0],.86,p[1],10); k.curio(c,0xffffff); });
+  [[4.1,-19],[5.9,-19]].forEach(p=>{ k.box(.5,.06,.5,bw,p[0],.5,p[1]); k.box(.06,.6,.5,bw,p[0]+(p[0]<5?-.24:.24),.82,p[1]); });
+  const pk=[0xff8fb0,0xffc7d8,0xff6f91,0xffd6a8];                // roses along the edge
+  [[-6.6,-1],[6.6,-3.5],[-6.6,-12],[6.6,-10],[-6.6,-22],[6.6,-24.5]].forEach((p,i)=>{ k.box(1,.6,1,lam(0xd9a6a0),p[0],.3,p[1]); for(let j=0;j<6;j++){ const o=k.ico(.26+sr()*.12,flat(pk[(i+j)%4]),p[0]+(sr()-.5)*.7,.75+sr()*.4,p[1]+(sr()-.5)*.7); if(!j) k.curio(o,0xff9db8); } k.solid(p[0],p[1],.8); });
+  for(let i=0;i<5;i++) k.box(2.6,.12,.7,lit(0xfff0d0),0,-.1-i*.3,-28.4-i*.75);   // steps of light toward the sun
+  R.ticks.push(t=>{ path.material.opacity=.2+Math.sin(t*.8)*.05; disc.material.opacity=.84+Math.sin(t*.5)*.06; });
+  R.stations=[{x:-2,z:-3},{x:2.4,z:-7.2},{x:-2.2,z:-11.8},{x:2.2,z:-16.4},{x:-2,z:-20.8},{x:.8,z:-24.4}];
+  R.exit={x:0,z:-27.3,yaw:0};
+  setPetals(0xffd0dc,320,.16,.35);
+  return R;
+}
+
+/* VI · The Doorstep */
+function roomDoorstep(){
+  const R=newRoom(), k=kit(R);
+  R.bounds={x0:-4.4,x1:4.4,z0:-29.9,z1:3.4}; R.spawn={x:0,z:2.4,yaw:0};
+  setSky([[0,'#120a2a'],[.35,'#3e1c50'],[.5,'#9a4068'],[.52,'#2c1434'],[1,'#1a0a20']],0x2e1436,.02);
+  R.g.add(new THREE.HemisphereLight(0xd0b0f0,0x2c1230,.75));
+  const moonL=new THREE.DirectionalLight(0xc8b8ff,.35); moonL.position.set(4,8,3); R.g.add(moonL);
+  k.stars(600,250,0xfff0f6,2.3); k.glow(70,90,-200,0xfff4e6,40,.95,false);
+  const cob=cTex(128,128,g=>{ g.fillStyle='#3a2040'; g.fillRect(0,0,128,128); const s=seeded(9); for(let y=0;y<8;y++) for(let x=0;x<8;x++){ g.fillStyle=['#55335a','#4b2c52','#603c62'][Math.floor(s()*3)]; rr(g,x*16+1+(y%2)*8-4,y*16+1,14,14,5); g.fill(); } });
+  cob.wrapS=cob.wrapT=THREE.RepeatWrapping; cob.repeat.set(14,20);
+  k.floor(44,60,lam(0xffffff,{map:cob}),0,-14);
+  const sr=seeded(21), hc=[0x4a2448,0x3c1e40,0x55284e,0x45234a];
+  for(let i=0;i<7;i++) [-1,1].forEach(side=>{
+    const h=5+sr()*3.5, z=2-i*4.7, x=side*7.4;
+    k.box(5,h,4.4,flat(hc[Math.floor(sr()*4)]),x,h/2,z); k.box(5.3,.3,4.7,flat(0x2c1430),x,h+.15,z);
+    [[1.7,-1.1],[1.7,1.1],[3.9,0]].forEach(w=>{ if(w[0]+.7>h) return; const on=sr()>.35;
+      const pane=k.wall(.9,1.2,lit(on?0xffc878:0x241028),x-side*2.52,w[0],z+w[1],-side*Math.PI/2);
+      if(on){ k.glow(x-side*2.6,w[0],z+w[1],0xffb060,2.4,.45); k.curio(pane,0xffd08a); } });
+  });
+  for(let z=0;z>-28;z-=4) k.dots(catenary(-4.9,4.9,4.5,z,14,.8),0xffd9a8,.34,1);
+  for(let i=0;i<8;i++) [-1,1].forEach(side=>{ const z=1-i*3.7, x=side*3.9; const l=k.box(.22,.32,.22,lit(0xffd9a0),x,.2,z); k.glow(x,.3,z,0xffb060,1.5,.75); k.curio(l,0xffd08a); });
+  k.box(13,9.5,3,flat(0x4f254c),0,4.75,-33.2); k.box(13.6,.4,3.4,flat(0x2c1430),0,9.7,-33.2);   // the house at the end, and its one door
+  [[-4,2.2],[4,2.2],[-4,5.6],[0,5.9],[4,5.6]].forEach(w=>{ k.wall(1.3,1.7,lit(0xffc878),w[0],w[1],-31.68,0); k.glow(w[0],w[1],-31.5,0xffb060,3.2,.45); });
+  for(let i=0;i<3;i++) k.box(3.6-i*.4,.2,.6,lam(0xd9b8c0),0,.1+i*.2,-30.3-i*.5);
+  const gd=flat(0xd9a860,{shininess:50});
+  k.box(.18,3.1,.2,gd,-.95,2.15,-31.66); k.box(.18,3.1,.2,gd,.95,2.15,-31.66); k.box(2.08,.18,.2,gd,0,3.7,-31.66);
+  k.box(1.7,3,.1,flat(0x9a2f55),0,2.1,-31.66); k.sph(.07,lit(0xffe0a8),.6,2,-31.56,8);
+  k.box(1.7,.05,.04,lit(0xfff0c8),0,.62,-31.58); k.wall(1.5,.5,lit(0xffe0a8),0,4.15,-31.66,0); k.glow(0,4.15,-31.4,0xffd08a,4,.7);
+  [[-1.8,-30.2],[1.8,-30.2]].forEach(p=>{ k.cyl(.3,.22,.5,lam(0xb8707e),p[0],.25,p[1],10); for(let j=0;j<5;j++) k.ico(.22,flat([0xff6f91,0xff9db8,0xffc7d8][j%3]),p[0]+(sr()-.5)*.4,.7+sr()*.35,p[1]+(sr()-.5)*.4); k.solid(p[0],p[1],.5); });
+  R.stations=[{x:1.4,z:-2.8},{x:-1.4,z:-6.9},{x:1.4,z:-11},{x:-1.4,z:-15.1},{x:1.4,z:-19.2},{x:-1.4,z:-23.3},{x:.7,z:-26.9}];
+  R.exit={x:0,z:-29.6,yaw:0};
+  setPetals(0xff9db8,280,.16,.4);
+  return R;
+}
+
+/* the last place: three doors under the stars, one of them lit for you */
+function roomVerdict(r,vetoed){
+  const R=newRoom(), k=kit(R);
+  R.bounds={x0:-12.5,x1:12.5,z0:-12.5,z1:12.5}; R.round=12.6; R.spawn={x:0,z:8.5,yaw:0};
+  setSky([[0,'#0a0618'],[.4,'#3e1450'],[.5,'#b8507e'],[.56,'#2c1034'],[1,'#12061a']],0x2c1034,.011);
+  R.g.add(new THREE.HemisphereLight(0xe8c8ff,0x30102c,.9));
+  const dl=new THREE.DirectionalLight(0xffd0e0,.4); dl.position.set(0,6,6); R.g.add(dl);
+  k.stars(900,250,0xfff2f8,2.3);
+  [[-90,60,-200,0xff5f86,150],[110,80,-180,0x9d86e8,170],[0,120,-220,0xffd08a,120]].forEach(n=>k.glow(n[0],n[1],n[2],n[3],n[4],.3,false));
+  k.cyl(14,13.4,.5,flat(0x4f1f44),0,-.25,0,56);
+  [[4,4.15],[8,8.12],[12.6,12.9]].forEach(a=>{ const m=k.m(new THREE.RingGeometry(a[0],a[1],72),lit(0xd9a860,{side:THREE.DoubleSide}),0,.012,0); m.rotation.x=-Math.PI/2; });
+  const fh=k.m(HEART_GEO,flat(0xd9a860,{shininess:70}),0,.05,0); fh.rotation.x=-Math.PI/2; fh.scale.set(2.6,2.6,.3);
+  const top=r.rank[0]; R.doors={};
+  ['love','bridge','arranged'].forEach((key,i)=>{
+    const a=(i-1)*.66, x=Math.sin(a)*10.4, z=-Math.cos(a)*10.4, col=DOOR_HEX[key], win=key===top;
+    const g=new THREE.Group(); g.position.set(x,0,z); g.rotation.y=-a; R.g.add(g);
+    const add=(geo,mat,px,py,pz)=>{ const o=new THREE.Mesh(geo,mat); o.position.set(px,py,pz); g.add(o); return o; };
+    const fm=flat(0xf7e6dc);
+    add(new THREE.BoxGeometry(.3,4.2,.4),fm,-1.3,2.1,0); add(new THREE.BoxGeometry(.3,4.2,.4),fm,1.3,2.1,0); add(new THREE.BoxGeometry(2.9,.3,.4),fm,0,4.2,0);
+    add(new THREE.TorusGeometry(1.3,.12,6,18,Math.PI),flat(col),0,4.3,0);
+    add(new THREE.PlaneGeometry(2.3,4),new THREE.MeshBasicMaterial({color:win?0xfff2d8:0x1c0a22}),0,2,-.06);
+    const piv=new THREE.Group(); piv.position.set(-1.15,0,.08); g.add(piv);
+    const pan=new THREE.Mesh(new THREE.BoxGeometry(2.3,4,.12),flat(col,{shininess:40})); pan.position.set(1.15,2,0); piv.add(pan);
+    const hm=new THREE.Mesh(HEART_GEO,lit(0xfff0d8)); hm.position.set(1.15,2.6,.1); hm.scale.setScalar(.45); piv.add(hm);
+    const gs=glowSprite(col,win?13:5,win?.85:.35,false); gs.position.set(0,2.4,.6); g.add(gs);
+    const lb=labelSprite(DOOR[key].n+'  '+Math.round(r.pct[key])+'%',DOOR_CSS[key],1.05); lb.position.set(0,5.9,0); g.add(lb);
+    if(win && vetoed){ const l2=labelSprite('held for now · not yet','#fff4ec',.6); l2.position.set(0,5.05,.3); g.add(l2); }
+    k.curio(pan,col); k.solid(x,z,1.5);
+    R.doors[key]={x,z,piv,gs,a};
+    if(win) R.win={x,z,a,piv};
+  });
+  R.ticks.push(t=>{ Object.keys(R.doors).forEach((kk,i)=>{ const d=R.doors[kk]; const b=kk===top?13:5; const s=b*(1+Math.sin(t*1.6+i)*.06); d.gs.scale.set(s,s,1); }); fh.rotation.z=t*.1; });
+  setPetals(0xffc0d4,440,.17,.3);
+  return R;
+}
+
+const ROOMS=[roomHouse,roomDark,roomFork,roomMirror,roomDawn,roomDoorstep];
+const WHISPER=[
+  ['Every house has a weather.','Someone set the good plates out.','The photographs remember an earlier you.','You learned this staircase in the dark.','A door can be closed very quietly.'],
+  ['A phone that has not lit up.','Quiet is not always an answer.','The candles do not need you to be sure.','Somewhere a message is still being typed.','An empty chair keeps its shape.'],
+  ['One door you open. One is opened for you.','Blossom does not choose its branch.','Both paths are lit. Neither is short.','Lanterns for whoever walks late.'],
+  ['Two of you, one glass.','The mirror only measures the distance.','Look again. Who is standing there?'],
+  ['Ten years is long enough for a story to settle.','Two cups. Two chairs. One morning.','The sun does not hurry, and neither should you.','Roses need a wall to lean on.'],
+  ['Every window is somebody’s evening.','The door is nearer than it looks.','Knock when you are ready, not before.'],
+  ['Three doors. One is lit for you.','A door is a question you can walk through.','Whatever you choose, someone walks beside you.']
+];
+
+/* ── 7. THE WALK ─────────────────────────────────────────────────
+   Screens, chapters, questions, the mirror, the doors, the reading. */
+let ci=-1, si=0, queue=[], curQ=null, answering=false, atDoors=false, RES=null;
+let listMode=false, goAction=null;
+try{ const v=localStorage.getItem('bridge3d_list'); listMode = v===null ? (IS_TOUCH && innerWidth<640) : v==='on'; }catch(e){}
+const capEl=el('cap'), mirEl=el('mir'), hintEl=el('hint'), goBtn=el('goBtn'), hud=el('hud'), joyEl=el('joy');
+const gl=el('gl');
+
+let hintTimer=0;
+function setHint(text,ms){
+  clearTimeout(hintTimer);
+  if(!text){ hintEl.classList.remove('on'); return; }
+  hintEl.innerHTML=text; hintEl.classList.add('on');
+  if(ms) hintTimer=setTimeout(()=>hintEl.classList.remove('on'),ms);
+}
+function fadeThrough(fn){
+  const f=el('fade'); f.classList.add('on');
+  setTimeout(()=>{ fn(); setTimeout(()=>f.classList.remove('on'),140); }, CALM?220:800);
+}
+function showStage(html,solid){ stage.innerHTML=html; stage.classList.add('on'); stage.classList.toggle('solid',!!solid); stage.scrollTop=0; }
+function hideStage(){ stage.classList.remove('on'); stage.innerHTML=''; }
+function showGo(label,fn){ goBtn.textContent=label; goAction=fn; goBtn.classList.add('on'); }
+function hideGo(){ goBtn.classList.remove('on'); goAction=null; }
+function turnTo(yaw,pitch,d){ const y0=P.yaw, p0=P.pitch, dy=angDiff(yaw,y0); tween(d||.6,k=>{ P.yaw=y0+dy*k; P.pitch=mix(p0,pitch,k); }); }
+const dist=(o)=>Math.hypot(o.x-P.x,o.z-P.z);
+const KEYS_HTML = IS_TOUCH
+  ? `<b>Circle, bottom left</b><span>walk and turn</span><b>Drag the screen</b><span>look around</span>
+     <b>Tap a heart</b><span>glide to it</span><b>Tap the floor</b><span>walk to that spot</span>
+     <b>Tap a card</b><span>choose that answer</span><b>Tap a glowing object</b><span>it answers back</span>
+     <b>≡ at the top</b><span>show the answers as a plain list</span>`
+  : `<b>W A S D · arrows</b><span>walk and turn</span><b>Drag the mouse</b><span>look around</span>
+     <b>Space or Enter</b><span>glide to the glowing heart</span><b>Click the floor</b><span>walk to that spot</span>
+     <b>Click a card · 1 2 3 4</b><span>choose an answer</span><b>Click a glowing object</b><span>it answers back</span>
+     <b>≡ at the top</b><span>show the answers as a plain list</span>`;
+
+function loadRoom(builder){
+  disposeRoom(); hideBeacon(true); hidePortal(); clearCards();
+  room=builder(); scene.add(room.g);
+  P.x=room.spawn.x; P.z=room.spawn.z; P.yaw=room.spawn.yaw; P.pitch=0; focus=null; glide=null;
+  wisps.forEach(w=>w.p.set(P.x,2,P.z-3));
+}
+
+/* ── the first two pages ─────────────────────────────────────── */
+function scrIntro(){
+  mode='menu'; hud.classList.remove('on');
+  showStage(`<div class="wrap">
+    ${modeSwitchHTML()}
+    <div class="kicker">Impulse · in three dimensions</div>
+    <h1>The<br><span>Bridge</span></h1>
+    <p class="slogan">If you have lost your path in love, Impulse shows you the direction — not the path.</p>
+    <div class="rule"></div>
+    <p class="lead">Six rooms, one for each chapter. In every room a glowing heart is waiting with a question.</p>
+    <p class="muted" style="margin-top:14px">Walk to it, read what it asks, and choose the card that is most true for you. Thirty-six questions, about fifteen minutes. There are no right answers. This is a tool for reflection: it shows you a pattern in your own answers, and it cannot predict how any marriage will turn out.</p>
+    <div class="card"><div class="tag">How to move</div><div class="keys">${KEYS_HTML}</div></div>
+    <div class="acts"><button class="btn" id="b1" type="button">Step inside</button></div>
+  </div>`);
+  el('b1').onclick=()=>{ tone(523.25,0,1,.05); scrThreshold(); };
+}
+function scrThreshold(){
+  S.name=''; S.gender=''; S.age=''; S.familyVolume=50;
+  showStage(`<div class="wrap">
+    <div class="kicker">Chapter Zero — The Threshold</div>
+    <h2 class="big">Before anything else.</h2>
+    <div class="rule"></div>
+    <div class="field"><label for="nm">What should this reading call you</label>
+      <input type="text" id="nm" placeholder="a name, or anything" autocomplete="off" maxlength="60"></div>
+    <div class="field"><span class="flabel" id="lbl-gd">You are</span>
+      <div class="chips" id="gd" role="group" aria-labelledby="lbl-gd">${['A man','A woman','Neither / other'].map(g=>`<div class="chip" data-v="${g}" role="button" tabindex="0" aria-pressed="false">${g}</div>`).join('')}</div>
+      <p class="tnote" style="margin-top:10px">Nothing in this engine is scored by gender. This only decides whose expectation you are reading against in Chapter IV.</p></div>
+    <div class="field"><span class="flabel" id="lbl-ag">Roughly</span>
+      <div class="chips" id="ag" role="group" aria-labelledby="lbl-ag">${['Under 22','22–26','27–31','32–37','38+'].map(g=>`<div class="chip" data-v="${g}" role="button" tabindex="0" aria-pressed="false">${g}</div>`).join('')}</div></div>
+    <div class="field"><label for="fv">How loudly does your family's opinion live in your head</label>
+      <input type="range" id="fv" min="0" max="100" value="50" aria-label="How loudly does your family's opinion live in your head, from a distant radio to a voice in the room">
+      <div class="ends"><span>a distant radio</span><span>a voice in the room</span></div></div>
+    <p class="tnote">A note before you begin: this reading — including whatever you type above — is saved to this browser, and, if cloud sync is enabled, to a shared archive only the admin can read. Nobody, including you, can edit or delete it afterwards. If you'd rather not be remembered, answer as anything but yourself.</p>
+    <div class="acts"><button class="btn" id="goB" type="button" disabled>Begin the walk</button><button class="btn ghost" id="backB" type="button">Back</button></div>
+  </div>`);
+  const check=()=>{ el('goB').disabled = !(S.name && S.gender && S.age); };
+  el('nm').oninput=e=>{ S.name=e.target.value.trim(); check(); };
+  ['gd','ag'].forEach(id=>{
+    el(id).querySelectorAll('.chip').forEach(c=>{
+      const select=()=>{
+        el(id).querySelectorAll('.chip').forEach(x=>{ x.classList.remove('sel'); x.setAttribute('aria-pressed','false'); });
+        c.classList.add('sel'); c.setAttribute('aria-pressed','true');
+        if(id==='gd') S.gender=c.dataset.v; else S.age=c.dataset.v;
+        tone(659.25,0,.5,.025,'triangle'); check();
+      };
+      c.onclick=select;
+      c.onkeydown=e=>{ if(e.key==='Enter'||e.key===' '){ e.preventDefault(); select(); } };
+    });
+  });
+  el('fv').oninput=e=>{ S.familyVolume=+e.target.value; };
+  el('backB').onclick=scrIntro;
+  el('goB').onclick=startWalk;
+  el('nm').focus();
+}
+function startWalk(){
+  S.T.KIN = clamp(S.T.KIN + (S.familyVolume-50)*0.20);   // same as index.html startPlay()
+  STARTED=true; rail3d(); sfxDoor(); mode='busy';
+  fadeThrough(()=>{ hideStage(); goChapter(0); });
+}
+
+/* ── chapters ────────────────────────────────────────────────── */
+function goChapter(n,from){
+  ci=n; si=from||0; atDoors=false;
+  loadRoom(ROOMS[n]);
+  queue = n===3 ? MIRROR : Q.filter(q=>q.ch===n);
+  while(room.stations.length<queue.length){                       // safety: one heart per question, always
+    const lst=room.stations[room.stations.length-1]||room.spawn;
+    room.stations.push({x:-lst.x*.5,z:mix(lst.z,room.exit.z,.5)});
+  }
+  if(si>0){                                 // resuming after a switch: stand by the last heart answered
+    const p=room.stations[si-1]; P.x=p.x; P.z=p.z+1.4; collide();
+    for(let j=0;j<si;j++) bloom(room.stations[j].x,room.stations[j].z,[0xff6f91,0xffd08a,0xc9a4ff,0xff9db8][j%4]);
+  }
+  const c=CHAPTERS[n];
+  el('chapmark').textContent='Chapter '+c.n+' · '+c.t;
+  hud.classList.add('on'); mode='card'; hideGo();
+  showStage(`<div class="wrap" style="padding-top:14vh">
+    <div class="chnum">${c.n}</div><div class="kicker">Chapter ${c.n}</div>
+    <h2 class="big">${c.t}</h2><div class="rule"></div><p class="lead">${c.b}</p>
+    <p class="muted" style="margin-top:16px">${n===3
+      ?'Six mirrors line this hall. At each one you answer twice: once for what you want, and once for what is expected of '+expectedOf()+'.'
+      :(queue.length-si)+(si?' hearts are still waiting in this room.':' hearts are waiting in this room.')}</p>
+    <div class="acts"><button class="btn" id="enterB" type="button">Enter the room</button></div></div>`);
+  el('enterB').onclick=()=>{
+    hideStage(); mode='walk'; nextStation();
+    setHint(IS_TOUCH?'Walk with the circle, or tap the heart to glide to it.':'Walk to the glowing heart — or press <b>Space</b> to glide there.',6500);
+  };
+  el('enterB').focus();
+}
+function nextStation(){
+  if(si<queue.length){
+    const s=room.stations[si]; placeBeacon(s.x,s.z);
+    showGo('Go to the heart ➜',goTarget);
+  }else{
+    placePortal(room.exit.x,room.exit.z,room.exit.yaw); sfxDoor();
+    showGo(ci<5?'Next room ➜':'To the doors ➜',goTarget);
+    setHint(ci<5?'The way on is open. Walk into the light.':'Every room is done. Walk into the light.',5000);
+  }
+}
+function goTarget(){
+  if(mode!=='walk') return;
+  if(beacon.on) glideTo(beacon.x,beacon.z,Math.max(.4,room.trig-.6));
+  else if(portal.on) glideTo(portal.x,portal.z,.3);
+}
+function openStation(){
+  glide=null; hideBeacon(); hideGo(); setHint(''); sfxOpen();
+  if(atDoors) return openDoor();
+  if(ci===3) return openMirror();
+  mode='ask'; curQ=queue[si]; answering=false;
+  const s=room.stations[si];
+  presentQuestion(Math.atan2(-(s.x-P.x),-(s.z-P.z)),true);
+}
+function presentQuestion(yaw,animate){
+  const q=curQ, s=room.stations[si];
+  el('capK').textContent='Chapter '+CHAPTERS[ci].n+' · '+(si+1)+' of '+queue.length;
+  el('capS').innerHTML=q.s||''; el('capT').innerHTML=q.t;
+  const L=el('capList');
+  if(listMode){
+    L.innerHTML=q.o.map((o,i)=>`<button class="opt" type="button" data-i="${i}"><b>${i+1}</b><span>${o.t}</span></button>`).join('');
+    L.classList.add('on'); L.querySelectorAll('.opt').forEach(b=>b.onclick=()=>answer(+b.dataset.i));
+    el('capHow').textContent='';
+    clearCards(); capEl.classList.add('on');
+    turnTo(yaw,-.12,.6);
+    setTimeout(()=>{ const f=L.querySelector('.opt'); if(f) f.focus({preventScroll:true}); },80);
+  }else{
+    L.innerHTML=''; L.classList.remove('on');
+    el('capHow').textContent=IS_TOUCH?'Tap the card that is most true.':'Click the card that is most true, or press 1, 2, 3 or 4.';
+    capEl.classList.add('on');
+    const topFrac=(capEl.getBoundingClientRect().height+66)/innerHeight;
+    const fit=spawnCards(q.o,topFrac,yaw,s,animate);
+    turnTo(yaw,fit.pitch,animate?.6:.01);
+  }
+}
+function answer(i){
+  if(mode!=='ask'||answering||!curQ||i<0||i>=curQ.o.length) return;
+  answering=true;
+  const q=curQ, o=q.o[i], s=room.stations[si];
+  /* identical to pick() in index.html, so a 3D reading and a classic one are scored the same way */
+  apply(o.w);
+  if(q.acc) S.acc[q.acc]=o.v;
+  S.answers.push({q:q.t, a:o.t});
+  answered++; progress();
+
+  sfxPick(i);
+  el('capList').querySelectorAll('.opt').forEach((b,j)=>{ b.disabled=true; if(j===i) b.classList.add('sel'); });
+  const c=cards[i];
+  if(c){
+    const wp=new THREE.Vector3(); c.m.getWorldPosition(wp); burst(wp.x,wp.y,wp.z,0xff8fab,44);
+    cards.forEach((cc,j)=>{ cc.live=false; const y0=cc.m.position.y;
+      tween(j===i?.85:.45,k=>{ if(j===i){ cc.m.position.y=y0+k*.5; cc.m.scale.setScalar(1.07+k*.12); cc.gl.material.opacity=(1-k)*.8; } else cc.m.scale.setScalar(Math.max(.01,1-k)); cc.m.material.opacity=1-k; }); });
+  }else burst(s.x,1.6,s.z,0xff8fab,44);
+  bloom(s.x,s.z,[0xff6f91,0xffd08a,0xc9a4ff,0xff9db8][i%4]);
+  setTimeout(()=>{
+    capEl.classList.remove('on'); clearCards(); curQ=null; answering=false; si++;
+    mode='walk'; turnTo(P.yaw,0,.5); nextStation();
+  }, CALM?300:950);
+}
+
+/* ── the mirror ──────────────────────────────────────────────── */
+const mirZ=(m,v,span)=>m.z+(v/100-.5)*span*m.side;
+function openMirror(){
+  mode='mirror'; answering=false;
+  const m=room.mirrors[si], q=MIRROR[si], x0=P.x, z0=P.z;
+  tween(.8,k=>{ P.x=mix(x0,m.stand.x,k); P.z=mix(z0,m.stand.z,k); });
+  turnTo(m.yaw,-.02,.8);
+  focus={x:m.wx-m.side*.6,y:3.1,z:m.z};
+  el('capK').textContent='Chapter IV · The Mirror · '+(si+1)+' of '+MIRROR.length;
+  el('capS').innerHTML=q.s; el('capT').innerHTML=q.t;
+  el('capList').innerHTML=''; el('capList').classList.remove('on'); el('capHow').textContent='';
+  capEl.classList.add('on');
+  mirEl.innerHTML=`
+    <div class="mrow a"><div class="mlab"><span class="who">What I actually want</span><span class="val" id="va"></span></div>
+      <input type="range" id="sa" min="0" max="100" value="50" aria-label="What I actually want, from ${q.L} to ${q.R}">
+      <div class="ends"><span>${q.L}</span><span>${q.R}</span></div></div>
+    <div class="mrow b"><div class="mlab"><span class="who">What's expected of ${expectedOf()}</span><span class="val" id="vb"></span></div>
+      <input type="range" id="sb" min="0" max="100" value="50" aria-label="What's expected of ${expectedOf()}, from ${q.L} to ${q.R}">
+      <div class="ends"><span>${q.L}</span><span>${q.R}</span></div></div>
+    <p id="dtxt"></p>
+    <div class="mfoot"><span class="tnote">Move both. The light between the two figures is the measurement: <b id="dval">0</b></span>
+      <button class="btn" id="setB" type="button">Set</button></div>`;
+  mirEl.classList.add('on');
+  [m.silA,m.silB].forEach(sl=>tween(.8,k=>sl.material.opacity=k*.88));
+  [m.orbA,m.orbB,m.gA,m.gB,m.beam].forEach(o=>o.visible=true);
+  el('sa').oninput=updMirror; el('sb').oninput=updMirror; el('setB').onclick=mirrorSet;
+  updMirror();
+  setTimeout(()=>{ const a=el('sa'); if(a) a.focus({preventScroll:true}); },120);
+}
+function updMirror(){
+  const m=room.mirrors[si]; if(!m||!el('sa')) return;
+  const a=+el('sa').value, b=+el('sb').value, d=Math.abs(a-b);
+  const za=mirZ(m,a,1.2), zb=mirZ(m,b,1.2);
+  m.silA.position.z=za; m.silB.position.z=zb;
+  m.orbA.position.z=m.gA.position.z=za; m.orbB.position.z=m.gB.position.z=zb;
+  m.beam.position.z=(za+zb)/2; m.beam.scale.z=Math.max(.01,Math.abs(za-zb)); m.beam.material.opacity=d<6?.15:.9;
+  el('va').textContent=word(a); el('vb').textContent=word(b); el('dval').textContent=d;
+  el('dtxt').textContent = d<8 ? 'Aligned. You want what you were taught to want — that is low friction, and it is a strength.'
+    : d<25 ? 'A small gap. Manageable, but it will show up in the small decisions.'
+    : d<45 ? 'A real gap. You are carrying a script that is not yours.'
+    : 'A wide gap. Every decision here will be a negotiation with a room that is not present.';
+}
+function mirrorSet(){
+  if(mode!=='mirror'||answering) return; answering=true;
+  const m=room.mirrors[si], q=MIRROR[si], a=+el('sa').value, b=+el('sb').value;
+  /* identical to mirrorNext() in index.html */
+  S.mirrors.push({t:q.t,a,b,d:Math.abs(a-b)});
+  answered++; progress();
+  if(S.mirrors.length===MIRROR.length){
+    const avg=S.mirrors.reduce((s,x)=>s+x.d,0)/S.mirrors.length;
+    S.T.PRS=clamp(avg*1.55);
+    S.coh=clamp(S.coh-S.T.PRS*0.28);
+    paintRail();
+  }
+  sfxPick(2); burst(m.wx-m.side*.4,2.4,m.z,0xffd08a,44);
+  tween(.9,k=>{ m.silA.material.opacity=.88*(1-k); m.silB.material.opacity=.88*(1-k); m.done.material.opacity=k*.9; },
+    ()=>[m.orbA,m.orbB,m.gA,m.gB,m.beam].forEach(o=>o.visible=false));
+  bloom(m.side*2.7,m.z,[0xff6f91,0xc9a4ff][si%2]);
+  setTimeout(()=>{ mirEl.classList.remove('on'); capEl.classList.remove('on'); answering=false; si++; mode='walk'; turnTo(0,0,.6); nextStation(); }, CALM?300:950);
+}
+
+/* ── between rooms ───────────────────────────────────────────── */
+function enterPortal(){
+  if(mode!=='walk') return;
+  mode='busy'; glide=null; hideGo(); setHint(''); sfxDoor();
+  fadeThrough(()=>{ hidePortal(); if(ci<5) goChapter(ci+1); else enterDoors(); });
+}
+
+/* ── the doors ───────────────────────────────────────────────── */
+function enterDoors(){
+  const r=score(), top=r.rank[0], f=failure(top), C=convene(r);
+  FINISHED=true;
+  const archived=saveRecord(r,f,C);
+  RES={r,top,f,C,archived,ask:theAsk(top)};
+  el('prog').firstElementChild.style.width='100%'; braid=1;
+  ci=6; atDoors=true; queue=[]; si=0;
+  loadRoom(()=>roomVerdict(r,C.vetoed));
+  hideStage(); hud.classList.add('on');
+  el('chapmark').textContent='The Doors';
+  const w=room.win; room.stations=[{x:w.x*.74,z:w.z*.74}];
+  mode='walk'; placeBeacon(room.stations[0].x,room.stations[0].z);
+  showGo('Open my door ➜',goTarget);
+  setHint('Your door is lit: <b>'+DOOR[top].n+'</b>. Walk to it to open your reading.',7000);
+}
+function openDoor(){
+  mode='busy';
+  const w=room.win;
+  turnTo(Math.atan2(-(w.x-P.x),-(w.z-P.z)),.12,.7);
+  const open=RES.C.vetoed?-.32:-1.35;
+  tween(1.5,k=>{ w.piv.rotation.y=open*k; });
+  sfxDoor(); burst(w.x,2.2,w.z,DOOR_HEX[RES.top],70);
+  if(RES.C.vetoed) setHint('Not yet. Readiness holds this door for now — it is still yours.',3600);
+  setTimeout(()=>fadeThrough(showReading),RES.C.vetoed?2700:1800);
+}
+
+/* ── the reading ─────────────────────────────────────────────── */
+function showReading(){
+  mode='reading'; hud.classList.remove('on'); hideGo(); setHint('');
+  const {r,top,f,C,archived,ask}=RES, T=S.T, second=r.rank[1];
+  const drivers=THREADS.filter(t=>['AUT','KIN','AMB','REG','PRS'].includes(t.k))
+    .map(t=>({...t,v:T[t.k],dev:Math.abs(T[t.k]-50)})).sort((a,b)=>b.dev-a.dev).slice(0,3);
+  const e=S.acc.expected, mt=S.acc.importance, tension=e!==null&&mt!==null&&e<=1&&mt>=2;
+  const agent=a=>`<div class="agent" style="border-left-color:${a.seated?a.c:'rgba(255,255,255,.22)'}">
+      <div class="ahead" style="color:${a.c}">${a.name}<span>${a.veto?'holds the door shut':a.lean?'leans '+DOOR[a.lean].n:'abstains'} · ${a.seated?'seated':'consulted, not seated'} · relevance ${a.rel}</span></div>
+      <p>${a.finding}</p><p class="tnote" style="margin-top:6px">Watching for: ${a.concern}</p></div>`;
+  showStage(`<div class="wrap">
+    <div class="kicker">The Reading · ${S.name.replace(/</g,'&lt;')}</div>
+    <h2 class="big">Your door is<br><span>${DOOR[top].n}</span></h2>
+    <p class="muted" style="margin-top:10px">${DOOR[top].s} · confidence: <em>${r.conf}</em></p>
+    <div class="rule"></div>
+    <p class="lead">${DOOR[top].line}</p>
+
+    <div class="card"><div class="tag">The three doors</div>
+      ${r.rank.map(k=>`<div class="door ${k===top?'win':''}"><div class="dhead"><span class="dname">${DOOR[k].n}</span><span>${Math.round(r.pct[k])}%</span></div>
+        <div class="dbar"><i data-w="${r.pct[k]*1.9}" style="background:${DOOR_CSS[k]}"></i></div><div class="dsub">${DOOR[k].s}</div></div>`).join('')}</div>
+    ${r.conf==='Split'?`<div class="card warn"><div class="tag">Split result</div><p>Your top two doors are within ${r.gap.toFixed(1)} points. That is not a measurement failure — it is the finding. You are genuinely two people on this question, and whichever door you take, the other one stays in the house with you.</p></div>`:''}
+
+    <div class="card"><div class="tag">The eight threads</div>
+      ${THREADS.map(t=>`<div class="trow"><span>${t.name}</span><span class="tbar"><i data-w="${T[t.k]}" style="background:${t.c}"></i></span><span class="tval">${Math.round(T[t.k])}</span></div>
+        <div class="tnote" style="margin:2px 0 6px">${NOTE[t.k](T[t.k])}</div>`).join('')}</div>
+
+    <div class="card"><div class="tag">Why</div>
+      <p>Three threads decided this, in this order:</p>
+      ${drivers.map(d=>`<p><em>${d.name} — ${Math.round(d.v)}.</em> ${NOTE[d.k](d.v)}</p>`).join('')}
+      <p>Your runner-up is <em>${DOOR[second].n}</em>. Under stress, people do not stay at their strongest door. They drift to their second.</p></div>
+
+    <div class="card"><div class="tag">The council · how the reading was decided</div>
+      <p class="tnote">${C.routerNote}</p>
+      ${C.reports.map(agent).join('')}
+      <div class="tag" style="margin-top:16px">The synthesiser</div>
+      ${C.councilTop?`<p class="tnote">Weighted vote of the seated agents: ${DOOR[C.councilTop].n} ${C.councilShare}% · arithmetic engine: ${DOOR[C.engineTop].n} · ${C.dissent?'they disagree':'they agree'}</p>`:''}
+      <p>${C.note}</p></div>
+
+    <div class="card warn"><div class="tag">Your failure mode</div><h3>${f.n}</h3>${f.p.map(p=>`<p>${p}</p>`).join('')}</div>
+    <div class="card good"><div class="tag">Your ask — what to actually look for</div>${ask.map(a=>`<p>${a}</p>`).join('')}</div>
+    <div class="card"><div class="tag">The invoice</div><p>Every door has a price. Yours:</p><p><em>${INVOICE[top]}</em></p></div>
+
+    ${e!==null&&mt!==null?`<div class="card ${tension?'warn':''}"><div class="tag">Family acceptance — recorded, not scored</div>
+      <p>You expect that your family <em>${ACC_EXPECT[e]}</em> a partner you chose yourself, and you said their acceptance <em>${ACC_MATTER[mt]}</em>.</p>
+      ${tension?'<p>That is the pairing to talk through before any door: you expect little acceptance, and you need a lot of it.</p>':''}
+      <p class="tnote">These two answers do not change your door. They are kept because some research suggests that whether a family accepts a chosen partner matters to how the marriage feels afterwards.</p></div>`:''}
+
+    <div class="card ${T.RDY<45?'warn':'good'}"><div class="tag">Readiness — asked separately, on purpose</div>
+      <p><em>${Math.round(T.RDY)} / 100.</em> ${NOTE.RDY(T.RDY)}</p>
+      ${T.RDY<45?`<p>Readiness and path are different questions. You can be a textbook ${DOOR[top].n} temperament and still not be ready to marry anyone yet. It is not a flaw. It is a date on a calendar you have not reached.</p>`
+      :`<p>Path tells you which door. Readiness tells you whether to walk through it this year. Yours says you can.</p>`}</div>
+
+    ${T.PRS>40?`<div class="card"><div class="tag">The mirror — what it caught</div>
+      <p>Across six mirrors, the average distance between <em>what you want</em> and <em>what you believe is expected of ${expectedOf()}</em> was <em>${Math.round(T.PRS/1.55)} points</em>.</p>
+      <p>The widest gap you carried: <em>"${S.mirrors.slice().sort((a,b)=>b.d-a.d)[0].t}"</em></p></div>`:''}
+    ${S.external?`<div class="card warn"><div class="tag">One more thing</div><p>You said the choice would change if nobody were watching. Everything in this reading still holds — but read it knowing that the person who answered was not entirely alone in the room.</p></div>`:''}
+
+    <div class="foot">This is not a prediction. It is a structured mirror: it told you what you already told it, arranged so you could see the shape.<br>
+      ${archived?'This reading was archived '+(cloudOn()?'to the central database':'on this device')+'. It appears in the admin dashboard.<br>':''}
+      Impulse · The Bridge in 3D · ${new Date().getFullYear()}</div>
+    <div class="acts">
+      <button class="btn" id="againB" type="button">Walk among the doors</button>
+      <button class="btn ghost" type="button" onclick="window.print()">Save this reading</button>
+      <button class="btn ghost" type="button" onclick="location.reload()">Begin again</button>
+    </div>
+  </div>`, true);
+  setTimeout(()=>stage.querySelectorAll('.dbar i,.tbar i').forEach(n=>n.style.width=Math.min(100,+n.dataset.w)+'%'),260);
+  el('againB').onclick=()=>{ hideStage(); mode='walk'; hud.classList.add('on'); showGo('My reading ➜',showReading); setHint('Wander as long as you like. The reading is one tap away.',5000); };
+}
+
+/* ── 8. MOVING AND TOUCHING ──────────────────────────────────── */
+const keys={}, mouse={x:0,y:0,has:false}, ndc=new THREE.Vector2();
+const look={id:null,x:0,y:0,moved:0};
+const joy={on:false,x:0,y:0,id:null};
+let glide=null;
+function glideTo(x,z,stop){ glide={x,z,stop:stop===undefined?1.2:stop}; }
+
+function stepPlayer(dt){
+  if(mode!=='walk') return;
+  let f=0, s=0, turn=0;
+  if(keys.w||keys.arrowup) f+=1;   if(keys.s||keys.arrowdown) f-=1;
+  if(keys.a) s-=1;                  if(keys.d) s+=1;
+  if(keys.arrowleft||keys.q) turn+=1; if(keys.arrowright||keys.e) turn-=1;
+  if(joy.on){ f-=joy.y; turn-=joy.x*.9; }
+  if(f||s||turn) glide=null;
+  P.yaw+=turn*dt*1.9;
+  let dx=0, dz=0;
+  if(glide){
+    const gx=glide.x-P.x, gz=glide.z-P.z, d=Math.hypot(gx,gz);
+    if(d<=glide.stop+.02) glide=null;
+    else{
+      P.yaw+=angDiff(Math.atan2(-gx,-gz),P.yaw)*Math.min(1,dt*4);
+      P.pitch+=(0-P.pitch)*Math.min(1,dt*3);
+      const st=Math.min(d-glide.stop,3.8*dt); dx=gx/d*st; dz=gz/d*st;
+    }
+  }else if(f||s){
+    const n=Math.max(1,Math.hypot(f,s)), sp=(keys.shift?5.2:3.2)*dt;
+    f/=n; s/=n;
+    const fx=-Math.sin(P.yaw), fz=-Math.cos(P.yaw), rx=Math.cos(P.yaw), rz=-Math.sin(P.yaw);
+    dx=(fx*f+rx*s)*sp; dz=(fz*f+rz*s)*sp;
+  }
+  if(dx||dz){
+    const ox=P.x, oz=P.z;
+    P.x+=dx; P.z+=dz; collide();
+    const moved=Math.hypot(P.x-ox,P.z-oz);
+    P.bob+=moved*3.2;
+    if(glide && moved<dt*.2) glide=null;           // stuck against something: stop gliding
+  }
+}
+function collide(){
+  const b=room.bounds;
+  if(room.round){ const d=Math.hypot(P.x,P.z), m=room.round-.6; if(d>m){ P.x*=m/d; P.z*=m/d; } }
+  else{ P.x=clamp(P.x,b.x0+.4,b.x1-.4); P.z=clamp(P.z,b.z0+.4,b.z1-.4); }
+  for(const s of room.solids){ const dx=P.x-s.x, dz=P.z-s.z, d=Math.hypot(dx,dz), m=s.r+.3; if(d<m&&d>1e-4){ P.x=s.x+dx/d*m; P.z=s.z+dz/d*m; } }
+}
+function castFrom(cx,cy){ ndc.set(cx/innerWidth*2-1,-(cy/innerHeight)*2+1); raycaster.setFromCamera(ndc,camera); }
+function pickCurio(){
+  if(!room||!room.curios.length) return null;
+  const h=raycaster.intersectObjects(room.curios.map(c=>c.o),false);
+  return h.length&&h[0].distance<12 ? room.curios.find(c=>c.o===h[0].object) : null;
+}
+function poke(c){
+  const o=c.o; if(o.userData.poking) return; o.userData.poking=true;
+  const s0=o.scale.clone();
+  tween(.55,k=>{ const f=1+Math.sin(k*Math.PI)*.25; o.scale.set(s0.x*f,s0.y*f,s0.z*f); },()=>{ o.scale.copy(s0); o.userData.poking=false; });
+  const wp=new THREE.Vector3(); o.getWorldPosition(wp); burst(wp.x,wp.y,wp.z,c.color,24); sfxTouch();
+  const w=WHISPER[Math.min(ci<0?0:ci,WHISPER.length-1)]; setHint('<i>'+w[Math.floor(Math.random()*w.length)]+'</i>',3200);
+}
+function ripple(x,z){
+  if(!room) return;
+  const m=new THREE.Mesh(new THREE.RingGeometry(.25,.32,32),addv(0xffd08a,.9)); m.rotation.x=-Math.PI/2; m.position.set(x,.05,z); room.g.add(m);
+  tween(.7,k=>{ m.scale.setScalar(1+k*2); m.material.opacity=.9*(1-k); },()=>{ if(room) room.g.remove(m); m.geometry.dispose(); m.material.dispose(); });
+}
+function clickAt(cx,cy){
+  castFrom(cx,cy);
+  if(mode==='ask'){
+    const h=raycaster.intersectObjects(cards.map(c=>c.m));
+    if(h.length) answer(cards.findIndex(c=>c.m===h[0].object));
+    return;
+  }
+  if(mode!=='walk') return;
+  const objs=[]; if(beacon.on) objs.push(beacon.hit); if(portal.on) objs.push(portal.hit);
+  if(objs.length && raycaster.intersectObjects(objs).length){ goTarget(); return; }
+  const cur=pickCurio(); if(cur){ poke(cur); return; }
+  const h=raycaster.intersectObject(room.g,true).filter(x=>x.object.isMesh);
+  if(h.length && h[0].point.y<.4 && h[0].distance<32){ glideTo(h[0].point.x,h[0].point.z,.1); ripple(h[0].point.x,h[0].point.z); }
+}
+function hoverCheck(){
+  if(!mouse.has||!room) return;
+  if(look.id!==null&&look.moved>8){ gl.classList.remove('point'); return; }
+  castFrom(mouse.x,mouse.y);
+  let pointer=false; hoverGlow.visible=false;
+  if(mode==='ask'){
+    const live=cards.filter(c=>c.live), h=raycaster.intersectObjects(live.map(c=>c.m));
+    hoverCard=h.length?cards.findIndex(c=>c.m===h[0].object):-1; pointer=hoverCard>=0;
+  }else if(mode==='walk'){
+    const objs=[]; if(beacon.on) objs.push(beacon.hit); if(portal.on) objs.push(portal.hit);
+    if(objs.length&&raycaster.intersectObjects(objs).length) pointer=true;
+    else{ const c=pickCurio(); if(c){ pointer=true; c.o.getWorldPosition(hoverGlow.position); hoverGlow.material.color.setHex(c.color); hoverGlow.visible=true; } }
+  }
+  gl.classList.toggle('point',pointer);
+}
+
+function bindInput(){
+  gl.addEventListener('pointerdown',e=>{
+    if(look.id!==null) return;
+    look.id=e.pointerId; look.x=e.clientX; look.y=e.clientY; look.moved=0;
+    try{ gl.setPointerCapture(e.pointerId); }catch(_){}
+    if(AC&&AC.state==='suspended') AC.resume();
+  });
+  gl.addEventListener('pointermove',e=>{
+    if(e.pointerType==='mouse'){ mouse.x=e.clientX; mouse.y=e.clientY; mouse.has=true; }
+    if(e.pointerId!==look.id) return;
+    const dx=e.clientX-look.x, dy=e.clientY-look.y; look.x=e.clientX; look.y=e.clientY; look.moved+=Math.abs(dx)+Math.abs(dy);
+    if((mode==='walk'||mode==='menu') && look.moved>6){ P.yaw-=dx*.0042; P.pitch=clamp(P.pitch-dy*.0036,-1.1,1.1); glide=null; }
+  });
+  const up=e=>{ if(e.pointerId!==look.id) return; look.id=null; if(e.type==='pointerup'&&look.moved<8) clickAt(e.clientX,e.clientY); };
+  gl.addEventListener('pointerup',up); gl.addEventListener('pointercancel',up);
+  gl.addEventListener('pointerleave',()=>{ mouse.has=false; gl.classList.remove('point'); if(hoverGlow) hoverGlow.visible=false; });
+
+  const joyK=joyEl.querySelector('i');
+  const moveJoy=e=>{ const r=joyEl.getBoundingClientRect(); let x=(e.clientX-(r.left+r.width/2))/(r.width/2), y=(e.clientY-(r.top+r.height/2))/(r.height/2); const n=Math.hypot(x,y); if(n>1){x/=n;y/=n;} joy.x=Math.abs(x)<.12?0:x; joy.y=Math.abs(y)<.12?0:y; joyK.style.transform=`translate(${x*34}px,${y*34}px)`; };
+  joyEl.addEventListener('pointerdown',e=>{ joy.id=e.pointerId; try{ joyEl.setPointerCapture(e.pointerId); }catch(_){} joy.on=true; moveJoy(e); e.preventDefault(); });
+  joyEl.addEventListener('pointermove',e=>{ if(e.pointerId===joy.id) moveJoy(e); });
+  const endJoy=e=>{ if(e.pointerId!==joy.id) return; joy.on=false; joy.x=joy.y=0; joy.id=null; joyK.style.transform=''; };
+  joyEl.addEventListener('pointerup',endJoy); joyEl.addEventListener('pointercancel',endJoy);
+
+  addEventListener('keydown',e=>{
+    if(PLAY_MODE!=='3d') return;
+    const t=e.target, tag=(t.tagName||'').toLowerCase(), k=(e.key||'').toLowerCase();
+    if(tag==='input'&&t.type==='text') return;
+    if(el('help').classList.contains('on')){ if(k==='escape') closeHelp(); return; }
+    if(mode==='ask'&&/^[1-4]$/.test(k)){ e.preventDefault(); answer(+k-1); return; }
+    if(mode==='mirror'&&k==='enter'&&tag!=='button'){ e.preventDefault(); mirrorSet(); return; }
+    if(mode==='walk'&&(k===' '||k==='enter')&&tag!=='button'&&tag!=='a'){ e.preventDefault(); if(goAction) goAction(); return; }
+    if(tag==='input') return;                                    // sliders keep their arrow keys
+    if(['w','a','s','d','q','e','arrowup','arrowdown','arrowleft','arrowright','shift'].includes(k)){ keys[k]=true; if(k.startsWith('arrow')) e.preventDefault(); }
+  });
+  addEventListener('keyup',e=>{ keys[(e.key||'').toLowerCase()]=false; });
+  addEventListener('blur',()=>{ for(const k in keys) keys[k]=false; });
+
+  goBtn.onclick=()=>{ if(goAction) goAction(); };
+  el('sndBtn').setAttribute('aria-pressed',soundOn?'true':'false');
+  el('sndBtn').onclick=()=>{ soundOn=!soundOn; el('sndBtn').setAttribute('aria-pressed',soundOn?'true':'false'); try{ localStorage.setItem('bridge3d_sound',soundOn?'on':'off'); }catch(_){} if(soundOn) sfxTouch(); };
+  el('listBtn').setAttribute('aria-pressed',listMode?'true':'false');
+  el('listBtn').onclick=()=>{ listMode=!listMode; el('listBtn').setAttribute('aria-pressed',listMode?'true':'false'); try{ localStorage.setItem('bridge3d_list',listMode?'on':'off'); }catch(_){}
+    if(mode==='ask'&&curQ&&!answering) presentQuestion(P.yaw,false); };
+  el('helpKeys').innerHTML=KEYS_HTML;
+  el('helpBtn').onclick=()=>{ el('help').classList.add('on'); el('helpClose').focus(); };
+  el('helpClose').onclick=closeHelp;
+}
+function closeHelp(){ el('help').classList.remove('on'); }
+
+/* ── 9. THE LOOP ─────────────────────────────────────────────── */
+function onResize(){
+  const w=innerWidth, h=innerHeight;
+  renderer.setSize(w,h);
+  camera.aspect=w/h; camera.fov=w/h<1?76:64; camera.updateProjectionMatrix();
+  if(mode==='ask'&&curQ&&!answering&&!listMode) presentQuestion(P.yaw,false);
+}
+let lastT=performance.now(), frameN=0;
+function loop(now){
+  if(PLAY_MODE!=='3d'){ running=false; return; }   // asleep while the classic view is showing
+  requestAnimationFrame(loop);
+  const dt=Math.min(.05,Math.max(0,(now-lastT)/1000)); lastT=now; tNow+=dt; frameN++;
+  if(mode==='menu'||mode==='card') P.yaw+=dt*(mode==='menu'?.05:.02);
+  stepPlayer(dt);
+  tickTweens(dt);
+  if(mode==='walk'&&room){
+    if(beacon.on&&dist(beacon)<room.trig) openStation();
+    else if(portal.on&&dist(portal)<1.9) enterPortal();
+  }
+  if(room) room.ticks.forEach(f=>f(tNow,dt));
+  tickBeacon(tNow); tickPetals(tNow,dt); tickWisps(tNow,dt); tickCards(tNow,dt); tickBursts(dt);
+  if(!IS_TOUCH&&frameN%3===0) hoverCheck();
+  joyEl.classList.toggle('on',IS_TOUCH&&mode==='walk');
+  camera.position.set(P.x,EYE+(CALM?0:Math.sin(P.bob)*.035),P.z);
+  camera.rotation.x=P.pitch; camera.rotation.y=P.yaw;
+  if(sky) sky.position.copy(camera.position);
+  renderer.render(scene,camera);
+}
+
+/* ── 10. START AND STOP ──────────────────────────────────────── */
+let running=false, inited=null;
+function run(){ if(running) return; running=true; lastT=performance.now(); requestAnimationFrame(loop); }
+function ensure(){ if(inited===null){ try{ inited=init()===true; }catch(e){ inited=false; } } return inited; }
+function rail3d(){ const l=LIGHT; LIGHT=false; buildRail(); LIGHT=l; }   // bright thread colours on the dark HUD
+function init(){
+  if(typeof THREE==='undefined') return false;
+  try{ renderer=new THREE.WebGLRenderer({canvas:gl,antialias:!(IS_TOUCH&&devicePixelRatio>2),powerPreference:'high-performance'}); }
+  catch(e){ return false; }
+  if(!renderer.getContext()) return false;
+  renderer.setPixelRatio(Math.min(devicePixelRatio,IS_TOUCH?1.5:1.75));
+  scene=new THREE.Scene();
+  camera=new THREE.PerspectiveCamera(64,innerWidth/innerHeight,.05,800); camera.rotation.order='YXZ';
+  raycaster=new THREE.Raycaster();
+  GLOW=cTex(128,128,(g,w,h)=>{ const gr=g.createRadialGradient(w/2,h/2,0,w/2,h/2,w/2); gr.addColorStop(0,'rgba(255,255,255,1)'); gr.addColorStop(.25,'rgba(255,255,255,.75)'); gr.addColorStop(.6,'rgba(255,255,255,.18)'); gr.addColorStop(1,'rgba(255,255,255,0)'); g.fillStyle=gr; g.fillRect(0,0,w,h); });
+  PETAL=cTex(64,64,(g,w,h)=>{ g.translate(w/2,h/2); g.rotate(.6); const gr=g.createRadialGradient(-4,-6,2,0,0,26); gr.addColorStop(0,'rgba(255,255,255,1)'); gr.addColorStop(1,'rgba(255,225,235,.85)'); g.fillStyle=gr; g.beginPath(); g.moveTo(0,-26); g.bezierCurveTo(20,-16,18,14,0,26); g.bezierCurveTo(-18,14,-20,-16,0,-26); g.fill(); });
+  GLOW._keep=PETAL._keep=true;
+  HEART_GEO=heartGeo();
+  scene.add(cardGroup);
+  makeBeacon(); makeWisps();
+  hoverGlow=glowSprite(0xffd9e4,1.8,.9,false); hoverGlow.visible=false; hoverGlow.renderOrder=50; scene.add(hoverGlow);
+  onResize(); addEventListener('resize',onResize);
+  bindInput();
+  return true;
+}
+
+/* enter the 3D world at a point in the reading: null = the opening page,
+   {ch,idx} = the first unanswered item, ch 6 = every item answered */
+function enter(pos){
+  run(); el('fade').classList.remove('on'); hideGo(); setHint('');
+  if(!pos){ hud.classList.remove('on'); loadRoom(roomIntro); P.pitch=.1; scrIntro(); return; }
+  rail3d(); hud.classList.add('on'); progress();
+  if(pos.ch>=6){ enterDoors(); return; }
+  goChapter(pos.ch,pos.idx);
+}
+function leave(){
+  mode='off'; glide=null; answering=false; curQ=null; for(const k in keys) keys[k]=false;
+  hideGo(); setHint(''); capEl.classList.remove('on'); mirEl.classList.remove('on'); mirEl.innerHTML='';
+  el('capList').innerHTML=''; clearCards(); hud.classList.remove('on'); el('help').classList.remove('on');
+  stage.classList.remove('on','solid'); stage.innerHTML=''; el('fade').classList.remove('on');
+}
+return { ensure, enter, leave };
+
+})();
+
+/* ═══════════════════════════════════════════════════════════════
+   THE SWITCH — 3D world or questions
+   ═══════════════════════════════════════════════════════════════ */
+const MODE_KEY='impulse_mode';
+let NO3D=false;
+function modeSwitchHTML(){
+  if(NO3D) return '<p class="mnote">This browser could not start the 3D world, so the questions view is showing.</p>';
+  return `<div class="msw" role="group" aria-label="Choose how to answer">
+    <button type="button" class="${PLAY_MODE==='3d'?'on':''}" aria-pressed="${PLAY_MODE==='3d'}" onclick="switchMode('3d')">3D world</button>
+    <button type="button" class="${PLAY_MODE==='classic'?'on':''}" aria-pressed="${PLAY_MODE==='classic'}" onclick="switchMode('classic')">Questions</button></div>`;
+}
+function setRootClass(){
+  const r=document.documentElement;
+  r.classList.toggle('m3d',PLAY_MODE==='3d'); r.classList.toggle('m2d',PLAY_MODE!=='3d');
+  window.scrollTo(0,0);
+}
+/* ── MODE: progress position ── how far the reading has got, from the answers themselves */
+function answeredIn(c){
+  if(c===3) return S.mirrors.length;
+  const texts=new Set(Q.filter(q=>q.ch===c).map(q=>q.t));
+  return S.answers.filter(a=>texts.has(a.q)).length;
+}
+function position(){
+  for(let c=0;c<6;c++){
+    const total = c===3 ? MIRROR.length : Q.filter(q=>q.ch===c).length;
+    const n=answeredIn(c);
+    if(n<total) return {ch:c, idx:n};
+  }
+  return {ch:6, idx:0};
+}
+/* ── end MODE position ── */
+let switching=false;
+function switchMode(to){
+  if(to===PLAY_MODE||switching) return;
+  if(to==='3d' && !W3D.ensure()){ NO3D=true; return; }
+  try{ localStorage.setItem(MODE_KEY,to); }catch(e){}
+  if(FINISHED){ location.href=location.pathname+'?mode='+to; return; }   // a finished reading starts again in the other view
+  switching=true;
+  if(PLAY_MODE==='3d') W3D.leave();
+  if(STARTED) SWITCHES++;
+  PLAY_MODE=to; setRootClass();
+  const pos=STARTED?position():null;
+  if(to==='3d') W3D.enter(pos); else classicEnter(pos);
+  switching=false;
+}
+function classicEnter(pos){
+  if(!pos){ el('rail').classList.remove('on'); el('chapmark').textContent=''; go(scrIntro); return; }
+  buildRail(); el('rail').classList.add('on'); progress();
+  if(pos.ch>=6){ finish(); return; }
+  if(pos.idx===0){ chapterCard(pos.ch); return; }
+  curChapter=pos.ch; setMood(CHAPTERS[pos.ch].mood); el('chapmark').textContent='Chapter '+CHAPTERS[pos.ch].n;
+  if(pos.ch===3){ mi=pos.idx; go(mirrorScreen); }
+  else{ queue=Q.filter(q=>q.ch===pos.ch); qi=pos.idx; go(qScreen); }
+}
+function startApp(){
+  let m=null;
+  try{ m=new URLSearchParams(location.search).get('mode'); }catch(e){}
+  if(m!=='3d'&&m!=='classic'){ try{ m=localStorage.getItem(MODE_KEY); }catch(e){} }
+  if(m!=='classic') m='3d';                                   // the 3D world is the default
+  if(m==='3d' && !W3D.ensure()){ m='classic'; NO3D=true; }
+  PLAY_MODE=m; setRootClass();
+  el('modeBtn2').onclick=()=>switchMode('3d');
+  el('modeBtn3').onclick=()=>switchMode('classic');
+  if(NO3D) el('modeBtn2').style.display='none';
+  if(m==='3d') W3D.enter(null); else go(scrIntro);
+}
+startApp();
 </script>
 </body>
 </html>

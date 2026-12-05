@@ -6,7 +6,7 @@
 **Slogan** *"If you have lost your path in love, Impulse shows you the direction — not the path."*
 **Live** https://mohammadgousuddin.github.io/impulse/
 **Repository** https://github.com/mohammadgousuddin/impulse
-**Generated** 2026-08-07
+**Generated** 2026-12-05 (calibration v2.0 · one page, two views: 3D world and Questions)
 **Licence** MIT
 
 ---
@@ -14,8 +14,10 @@
 ## 1. Overview
 
 Impulse is a browser-based psychological assessment that reads a person across eight
-measured traits and tells them which of three marriage paths their temperament is built
-to survive — and, more usefully, **how they are most likely to fail inside it**.
+measured traits and shows them which of three marriage paths their own answers lean
+toward, and **how they are most likely to fail inside it**. It is a tool for reflection.
+It has not been validated against real marriages and it does not predict how any
+marriage will turn out.
 
 It is written entirely in vanilla HTML, CSS and JavaScript with no framework, no build
 step and no bundler. Two self-contained pages are backed by a Cloud Firestore database
@@ -39,13 +41,14 @@ and Firebase Authentication. Everything runs from static hosting.
 | Markup / styling | HTML5, hand-written CSS | No build step; the whole project opens by double-clicking a file |
 | Logic | Vanilla ES2017+ JavaScript | Zero dependencies, no supply chain, no bundler |
 | Graphics | HTML5 Canvas 2D + inline SVG | Animated background threads; radar chart drawn from raw coordinates |
+| 3D | three.js r128 (WebGL), served from `vendor/` | The first-person rooms of the 3D world, the default view; every object is built from simple shapes, no models are downloaded |
 | Typography | Cormorant Garamond + Inter (Google Fonts) | Serif for emotional copy, sans for data; degrades to system fonts offline |
 | Database | Cloud Firestore (REST API) | Serverless, free tier, works from static hosting without an SDK |
 | Authentication | Firebase Authentication (Identity Toolkit REST) | Real server-side credential verification |
 | Hosting | GitHub Pages | Free static hosting straight from the repository |
 
-**No npm packages are used.** All network calls are plain `fetch()` against documented
-Google REST endpoints.
+**The site uses no npm packages.** three.js is one vendored file. All network calls are plain `fetch()`
+against documented Google REST endpoints. Node is needed only to run the tests and the sync script.
 
 ---
 
@@ -53,21 +56,28 @@ Google REST endpoints.
 
 ```
 impulse/
-├── index.html        the game            (1,319 lines)
-├── admin.html        the dashboard       (696 lines)
-├── firestore.rules   database security rules
-├── design.md         the design document — psychology, scoring model, constraints
-├── README.md         setup and deployment guide
-├── LICENSE           MIT
-└── .nojekyll         tells GitHub Pages to serve files verbatim
+├── index.html             the survey: 3D world (default) + Questions view   (3,225 lines)
+├── admin.html             the dashboard                                     (695 lines)
+├── world.html             redirect to index.html?mode=3d, for old links
+├── vendor/three.min.js    three.js r128, MIT (third-party, not listed here)
+├── test/engine.test.mjs   18 automated tests                                (279 lines)
+├── firestore.rules        database security rules
+├── design.md              the design document (§8 calibration, §11 the two views)
+├── how-it-works.html      the illustrated walkthrough
+├── report.html            the project report
+├── project-tree-3d.html   the 3D project map
+├── README.md              setup and deployment guide
+├── package.json           npm test
+├── coverpage.png          cover image
+├── LICENSE                MIT
+└── .nojekyll              tells GitHub Pages to serve files verbatim
 ```
-
-**Total source: ~2,036 lines.**
 
 | File | CSS | JavaScript | Total |
 |---|---|---|---|
-| `index.html` | 225 | 1,071 | 1,319 |
-| `admin.html` | 156 | 482 | 696 |
+| `index.html` | 476 | 2,688 (classic 1,360 · 3D world 1,262 · switch 67) | 3,225 |
+| `admin.html` | 154 | 480 | 695 |
+| `test/engine.test.mjs` | — | 279 | 279 |
 
 ---
 
@@ -75,21 +85,23 @@ impulse/
 
 ```
         ┌──────────────────────────────────────────────┐
-        │              index.html (game)               │
+        │         index.html (survey instrument)       │
         │                                              │
         │  Canvas background ── two braiding threads    │
-        │  Chapter engine   ── 26 scenarios, 5 chapters │
-        │  Mirror mechanic  ── dual-slider gap capture  │
+        │  Chapter engine   ── 30 scenarios, 6 chapters │
+        │  Mirror mechanic  ── 6 dual-slider items      │
+        │  Acceptance items ── 2, recorded, not scored  │
         │        ↓                                      │
         │  Scoring engine   ── 8 threads → 3 doors      │
         │        ↓                                      │
         │  Agent council    ── 5 agents + router        │
-        │                      + synthesiser            │
+        │                      + synthesiser (advisory) │
         │        ↓                                      │
         │  Report render    ── verdict, failure mode,   │
-        │                      ask, invoice, readiness  │
+        │                      ask, invoice, family     │
+        │                      acceptance, readiness    │
         └───────────────┬──────────────────────────────┘
-                        │  writes (anonymous, create-only)
+                        │  writes (anonymous, create-only, shape-checked)
                         ▼
         ┌──────────────────────────────────────────────┐
         │       Cloud Firestore · /readings            │
@@ -111,17 +123,26 @@ impulse/
 
 ### Data flow, end to end
 
-1. Player answers 20 multiple-choice scenarios; each option carries a weight vector that
-   mutates eight running trait scores.
-2. Six Mirror scenarios capture two slider values each — *what I want* and *what is
-   expected of me*. The mean absolute gap becomes the Inherited Pressure score.
-3. The scoring engine converts eight traits into three normalised door percentages.
+1. The respondent answers 30 multiple-choice scenarios across six chapters. Twenty-eight
+   carry a weight vector of at most two threads; two (family acceptance) are stored only.
+2. Six Mirror items capture two slider values each — *what I want* and *what is expected
+   of me*. The mean absolute gap becomes the Inherited Pressure score, and nothing else.
+3. The scoring engine converts eight threads into three normalised door percentages.
 4. The council runs independently: five specialist agents each read their own domain,
-   a router seats only the relevant ones, and a synthesiser resolves the outcome.
-5. The complete record — traits, doors, council, mirror gaps and every answer — is written
-   to `localStorage` and POSTed to Firestore.
+   a router seats only the relevant ones, and a synthesiser resolves the outcome. It
+   never changes the arithmetic.
+5. The complete record — instrument version `v`, threads, doors, council, mirror gaps,
+   `acc` (family acceptance) and every answer — is written to `localStorage` and POSTed
+   to Firestore.
 6. The dashboard signs in, pulls the collection with an ID token, merges cloud and local
-   records, de-duplicates by id, and renders.
+   records, de-duplicates by id, and renders. The dashboard was not changed for v2.0: it
+   does not yet display `v` or `acc`, though both are present in every export.
+
+---
+
+### Two views on one page
+
+`index.html` holds two front ends on one engine. **The 3D world** (the default) is a first-person walk through six rooms built in three.js; **the Questions view** is the classic page. Their styles are scoped to `html.m3d` and `html.m2d`, and the 3D code lives inside one function scope (`W3D`). A small controller (`switchMode`) moves the same, half-finished reading between them: it reads from the saved answers where the reading has got to and resumes there. Every record carries `src` and `switched`.
 
 ---
 
@@ -138,9 +159,14 @@ impulse/
 | `AMB` | Ambiguity Tolerance | Capacity to hold an unresolved question |
 | `REG` | Regret of Inaction | Whether action or inaction is regretted more |
 | `PRS` | Inherited Pressure | Measured want-vs-expectation gap (from the Mirror) |
-| `RDY` | Readiness | Emotional availability; orthogonal to path, holds the veto |
+| `RDY` | Readiness | Emotional availability; scored only in Chapter VI, holds the veto |
 
-All are initialised at 50 (40 for ANX/AVO) and clamped to 0–100.
+All are initialised at 50 (40 for ANX/AVO, 0 for PRS) and clamped to 0–100.
+
+**Calibration v2.0 rules, enforced by tests:** no scenario moves more than two threads;
+readiness is moved only by Chapter VI; every scored thread is fed by at least four
+scenarios; every scored thread can reach both ends of its scale; the Mirror moves only
+PRS; the two family-acceptance items are recorded and never scored.
 
 ### 5.2 Door scoring
 
@@ -174,7 +200,8 @@ PRS = mean(|A − B|) × 1.55,  clamped to 0–100
 ```
 
 Nothing is gendered by the engine. The player supplies their own inherited script, and
-the system measures the distance between it and their desire. A player whose two sliders
+the system measures the distance between it and their desire. In v2.0 the Mirror items
+carry no other weights. A player whose two sliders
 agree scores near zero and is told plainly that alignment is a strength.
 
 ### 5.4 The agent council
@@ -212,6 +239,10 @@ Verified against the live deployment:
 | Sign-in with wrong password | `400 INVALID_LOGIN_CREDENTIALS` — no token issued |
 | Anonymous reading submission | `200 OK` — accepted, as intended |
 
+Since the August listing the create rule was tightened: a document is accepted only if
+its id matches `^r[0-9a-z]{1,40}$` and it holds exactly two string fields, `json` (under
+20,000 characters) and `ts`. The largest v2.0 record in simulation was 8,081 characters.
+
 The Firebase Web API key appears in the page source. This is normal and expected for
 Firebase web applications: the key identifies the project, it does not grant access.
 The security rules are what protect the data.
@@ -220,298 +251,541 @@ The security rules are what protect the data.
 
 ## 7. Testing
 
-Logic was verified by extracting the `<script>` block from each page and executing it in
-Node.js against a stubbed DOM, Canvas and `localStorage`:
+`npm test` runs `node --test test/engine.test.mjs`. The file extracts the engine straight out of `index.html` (and the explanation routine out of `admin.html`) and runs it in a `node:vm` sandbox, so the tests exercise the shipped code. **18 tests, all passing on 5 December 2026.**
 
-- **Scoring engine** — seven simulated archetypes confirmed all three doors are reachable,
-  confidence bands spread correctly, and no door is unreachable.
-- **Council** — confirmed routing genuinely varies by player (one to five agents seated),
-  all three leans reachable, and veto / dissent / split / no-quorum each fire.
-- **Storage** — verified the record round-trips and that the dashboard's independent
-  re-implementation of the scoring arithmetic reproduces the game's recorded percentages
-  exactly.
-- **Authentication** — verified correct credentials accepted, wrong user ID and wrong
-  password both rejected, and no plaintext password present in the source.
-- **Robustness** — malformed records are filtered rather than crashing the dashboard;
-  records saved before the council existed degrade gracefully.
+- **Scoring engine (10)** — door arithmetic, normalisation, confidence bands, the Mirror formula, council outcomes, and parity between the survey's percentages and the dashboard's independent re-computation.
+- **Calibration (5)** — at most two threads per scenario; readiness only in Chapter VI; at least four scenarios per scored thread; both ends of every scale reachable; Mirror items carry no weights and the two acceptance items are unscored.
+- **Two views (3)** — the 3D world answers, records the Mirror and saves exactly as the Questions view does; a switch resumes at the first unanswered item; the 3D world is the default and the Questions view is the fallback.
+
+Scripted play-throughs in a simulated browser ran the whole reading in each view and two mixed readings that switched views partway through; each saved one complete record that matched a replay through the engine (`design.md` §11). The calibration simulation is in `design.md` §8. None of this is psychometric validation.
 
 ---
 
 ## 8. Source listings
 
-The complete source follows. Line numbers are for reference in discussion and are not
-part of the files.
-
+Line numbers are for reference in discussion and are not part of the files. `vendor/three.min.js` is third-party code and is not listed.
 
 ---
 
 ### 8.1 · `firestore.rules` — database security rules
 
-Deployed server-side. This is the file that actually protects the archive.
-
-```js
+```
  1  rules_version = '2';
  2  
- 3  // Impulse · The Bridge — Cloud Firestore security rules
- 4  //
- 5  // Any visitor may submit a reading. Only the signed-in admin may read
- 6  // the archive. Nobody may edit or delete a reading, including the admin
- 7  // from the web client — corrections are done in the Firebase console.
- 8  //
+ 3  // Impulse - The Bridge : Cloud Firestore security rules
+ 4  // Any visitor may submit a reading, but only a well-shaped one — this
+ 5  // closes an open write: without it, any client on the internet (not
+ 6  // just this app) could write arbitrary documents into the collection.
+ 7  // Only the signed-in admin may read the archive. Nobody may edit or
+ 8  // delete a reading.
  9  // Deployed to project: impulse-e6a58
 10  
 11  service cloud.firestore {
 12    match /databases/{database}/documents {
 13      match /readings/{docId} {
-14        allow create: if true;
-15        allow read:   if request.auth != null
-16                      && request.auth.uid == 'WyFgaQf3XKe7nmTTs4K2IIuLTm12';
-17        allow update, delete: if false;
-18      }
-19    }
-20  }
-21  
+14        allow create: if docId.matches('^r[0-9a-z]{1,40}$')
+15                      && request.resource.data.keys().hasOnly(['json','ts'])
+16                      && request.resource.data.json is string
+17                      && request.resource.data.json.size() < 20000
+18                      && request.resource.data.ts is string
+19                      && request.resource.data.ts.size() < 40;
+20        allow read: if request.auth != null && request.auth.uid == 'WyFgaQf3XKe7nmTTs4K2IIuLTm12';
+21        allow update, delete: if false;
+22        }
+23      }
+24    }
 ```
 
 ---
 
-### 8.2 · `index.html` — stylesheet
-
-Dark romantic palette, the living-background layers, chapter interstitials, the Mirror gap visual, and the council agent cards.
+### 8.2 · `index.html` — stylesheet (both views, scoped)
 
 ```css
   1  
-  2  :root{
-  3    --bg:#08040e; --ink:#f4ece6; --mut:#9c8794; --dim:#6d5b68;
-  4    --gold:#d9a860; --rose:#e0577a; --wine:#7a2338; --ind:#6a56a8; --teal:#4f9c96;
-  5    --line:rgba(217,168,96,.18);
-  6    --panel:rgba(255,255,255,.035);
-  7    --serif:'Cormorant Garamond',Georgia,'Times New Roman',serif;
-  8    --sans:'Inter',-apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif;
-  9  }
- 10  *{box-sizing:border-box;margin:0;padding:0}
- 11  html,body{height:100%}
- 12  body{
- 13    background:var(--bg); color:var(--ink); font-family:var(--sans); font-weight:300;
- 14    min-height:100%; overflow-x:hidden; -webkit-font-smoothing:antialiased;
- 15  }
- 16  
- 17  /* ── the living background ─────────────────────── */
- 18  #bg{position:fixed;inset:0;z-index:0;display:block}
- 19  #tint{position:fixed;inset:0;z-index:1;pointer-events:none;transition:background 2.4s ease;
- 20    background:radial-gradient(1200px 800px at 20% -10%, rgba(122,35,56,.22), transparent 60%),
- 21               radial-gradient(900px 700px at 90% 110%, rgba(106,86,168,.2), transparent 60%)}
- 22  #vig{position:fixed;inset:0;z-index:2;pointer-events:none;
- 23    background:radial-gradient(120% 90% at 50% 45%, transparent 55%, rgba(4,2,8,.75) 100%);
- 24    animation:breathe 7s ease-in-out infinite}
- 25  @keyframes breathe{0%,100%{opacity:.9}50%{opacity:1}}
- 26  body::after{ /* film grain */
- 27    content:''; position:fixed; inset:0; pointer-events:none; opacity:.045; z-index:98;
- 28    background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='120' height='120'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.85' numOctaves='3'/%3E%3C/filter%3E%3Crect width='120' height='120' filter='url(%23n)'/%3E%3C/svg%3E");
- 29  }
- 30  
- 31  /* ── thread rail ───────────────────────────────── */
- 32  #rail{position:fixed;left:0;top:0;bottom:0;width:56px;display:flex;align-items:center;
- 33    justify-content:center;gap:7px;z-index:20;opacity:0;transition:opacity 1.2s}
- 34  #rail.on{opacity:1}
- 35  .thread{width:2px;height:38vh;background:rgba(255,255,255,.05);border-radius:2px;position:relative;overflow:hidden}
- 36  .thread i{position:absolute;left:0;right:0;bottom:0;height:50%;border-radius:2px;
- 37    transition:height 1.1s cubic-bezier(.2,.7,.2,1), background .8s;
- 38    box-shadow:0 0 8px currentColor}
- 39  @media(max-width:820px){#rail{display:none}}
- 40  
- 41  /* ── stage ─────────────────────────────────────── */
- 42  #stage{max-width:760px;margin:0 auto;padding:7vh 26px 140px;position:relative;z-index:5}
- 43  .fade{animation:fade .85s cubic-bezier(.2,.7,.2,1) both}
- 44  @keyframes fade{from{opacity:0;transform:translateY(16px)}to{opacity:1;transform:none}}
- 45  .slow{animation:fade 1.4s cubic-bezier(.2,.7,.2,1) both}
- 46  .rv{opacity:0;animation:fade 1s cubic-bezier(.2,.7,.2,1) forwards}
- 47  
- 48  h1{font-family:var(--serif);font-weight:300;font-size:clamp(3.2rem,10vw,5.6rem);
- 49    line-height:.95;letter-spacing:-.02em}
- 50  h2{font-family:var(--serif);font-weight:300;font-size:clamp(1.9rem,5vw,2.9rem);line-height:1.15}
- 51  h3{font-family:var(--serif);font-weight:400;font-size:1.5rem;letter-spacing:.01em}
- 52  .kicker{font-family:var(--sans);font-size:.66rem;letter-spacing:.42em;text-transform:uppercase;
- 53    color:var(--gold);opacity:.75;margin-bottom:22px}
- 54  .lead{font-family:var(--serif);font-size:1.32rem;line-height:1.62;color:#e6dcd6;font-weight:300}
- 55  .muted{color:var(--mut);font-size:.94rem;line-height:1.75}
- 56  em{font-style:italic;color:var(--gold);opacity:.92}
- 57  .rule{height:1px;background:linear-gradient(90deg,var(--line),transparent);margin:34px 0}
- 58  .scene{font-family:var(--serif);font-style:italic;font-weight:300;font-size:1.06rem;
- 59    color:var(--mut);line-height:1.6;margin-bottom:20px;padding-left:16px;
- 60    border-left:1px solid rgba(217,168,96,.3)}
- 61  
- 62  /* ── chapter interstitial ──────────────────────── */
- 63  .chnum{font-family:var(--serif);font-weight:300;font-size:clamp(7rem,22vw,13rem);line-height:.8;
- 64    color:transparent;-webkit-text-stroke:1px rgba(217,168,96,.28);
- 65    user-select:none;margin-bottom:-18px;animation:chglow 5s ease-in-out infinite}
- 66  @keyframes chglow{0%,100%{-webkit-text-stroke-color:rgba(217,168,96,.22)}50%{-webkit-text-stroke-color:rgba(217,168,96,.45)}}
- 67  
- 68  /* ── buttons ───────────────────────────────────── */
- 69  .btn{display:inline-block;font-family:var(--sans);font-size:.74rem;letter-spacing:.28em;
- 70    text-transform:uppercase;color:var(--gold);background:transparent;
- 71    border:1px solid rgba(217,168,96,.4);padding:16px 34px;cursor:pointer;
- 72    transition:.45s;border-radius:1px;position:relative;overflow:hidden}
- 73  .btn:hover{background:rgba(217,168,96,.1);border-color:var(--gold);letter-spacing:.34em;
- 74    box-shadow:0 0 30px rgba(217,168,96,.15)}
- 75  .btn.ghost{color:var(--mut);border-color:rgba(255,255,255,.12)}
- 76  .btn.ghost:hover{color:var(--ink);background:rgba(255,255,255,.04)}
- 77  .btn[disabled]{opacity:.25;cursor:not-allowed}
- 78  
- 79  /* ── options ───────────────────────────────────── */
- 80  .opts{display:flex;flex-direction:column;gap:11px;margin-top:34px}
- 81  .opt{position:relative;text-align:left;background:var(--panel);border:1px solid rgba(255,255,255,.07);
- 82    border-left:2px solid rgba(217,168,96,.22);color:#e9e0da;font-family:var(--serif);
- 83    font-size:1.16rem;line-height:1.5;font-weight:300;padding:19px 22px 19px 26px;cursor:pointer;
- 84    transition:.32s cubic-bezier(.2,.7,.2,1);border-radius:2px;backdrop-filter:blur(2px)}
- 85  .opt:hover{background:rgba(217,168,96,.09);border-left-color:var(--gold);
- 86    transform:translateX(7px);color:#fff;box-shadow:0 0 34px rgba(217,168,96,.07)}
- 87  .opt.sel{background:rgba(217,168,96,.16);border-left-color:var(--gold);transform:translateX(7px);
- 88    box-shadow:0 0 40px rgba(217,168,96,.14)}
- 89  
- 90  /* ── mirror ────────────────────────────────────── */
- 91  .mirror{margin-top:28px;background:var(--panel);border:1px solid rgba(255,255,255,.07);
- 92    padding:26px 24px;border-radius:3px;backdrop-filter:blur(3px)}
- 93  .mrow{margin-bottom:24px}
- 94  .mrow:last-of-type{margin-bottom:0}
- 95  .mlab{font-size:.64rem;letter-spacing:.3em;text-transform:uppercase;margin-bottom:14px;display:flex;
- 96    justify-content:space-between;align-items:baseline;gap:12px}
- 97  .mlab .who{color:var(--gold)}
- 98  .mrow.b .mlab .who{color:#9d86e8}
- 99  .mlab .val{font-family:var(--serif);font-size:1.05rem;letter-spacing:0;text-transform:none;color:var(--mut)}
-100  input[type=range]{-webkit-appearance:none;appearance:none;width:100%;height:2px;
-101    background:rgba(255,255,255,.13);outline:none;border-radius:2px;cursor:pointer}
-102  input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:17px;height:17px;
-103    border-radius:50%;background:var(--gold);cursor:pointer;box-shadow:0 0 14px rgba(217,168,96,.7);transition:.2s}
-104  input[type=range]::-webkit-slider-thumb:hover{transform:scale(1.22)}
-105  input[type=range]::-moz-range-thumb{width:17px;height:17px;border:none;border-radius:50%;
-106    background:var(--gold);cursor:pointer;box-shadow:0 0 14px rgba(217,168,96,.7)}
-107  .mrow.b input[type=range]::-webkit-slider-thumb{background:#9d86e8;box-shadow:0 0 14px rgba(157,134,232,.7)}
-108  .mrow.b input[type=range]::-moz-range-thumb{background:#9d86e8;box-shadow:0 0 14px rgba(157,134,232,.7)}
-109  .ends{display:flex;justify-content:space-between;margin-top:9px;font-size:.72rem;color:var(--dim)}
-110  
-111  /* the gap visual — two souls on one line */
-112  .gapviz{position:relative;height:46px;margin:26px 6px 6px}
-113  .gapviz .base{position:absolute;top:22px;left:0;right:0;height:1px;background:rgba(255,255,255,.1)}
-114  .gapviz .span{position:absolute;top:20px;height:5px;border-radius:4px;
-115    background:linear-gradient(90deg,rgba(217,168,96,.85),rgba(157,134,232,.85));
-116    box-shadow:0 0 18px rgba(217,168,96,.35);transition:left .25s,width .25s}
-117  .gapviz .dot{position:absolute;top:15px;width:15px;height:15px;border-radius:50%;transition:left .25s}
-118  .gapviz .da{background:var(--gold);box-shadow:0 0 16px rgba(217,168,96,.9)}
-119  .gapviz .db{background:#9d86e8;box-shadow:0 0 16px rgba(157,134,232,.9)}
-120  .delta{margin-top:16px;padding-top:16px;border-top:1px solid rgba(255,255,255,.06);
-121    font-size:.8rem;color:var(--mut);display:flex;justify-content:space-between;align-items:center;gap:16px}
-122  .delta b{font-family:var(--serif);font-size:1.35rem;font-weight:400;color:var(--gold);flex:0 0 auto}
-123  
-124  /* ── progress / chapter mark ───────────────────── */
-125  #prog{position:fixed;left:0;bottom:0;width:100%;height:1px;background:rgba(255,255,255,.06);z-index:30}
-126  #prog i{display:block;height:100%;width:0;background:linear-gradient(90deg,var(--wine),var(--gold));
-127    transition:width .8s cubic-bezier(.2,.7,.2,1);box-shadow:0 0 10px rgba(217,168,96,.6)}
-128  #chapmark{position:fixed;right:24px;bottom:20px;font-size:.6rem;letter-spacing:.32em;
-129    text-transform:uppercase;color:var(--dim);z-index:30}
-130  
-131  /* ── inputs ────────────────────────────────────── */
-132  .field{margin-bottom:28px}
-133  .field label{display:block;font-size:.64rem;letter-spacing:.3em;text-transform:uppercase;
-134    color:var(--gold);opacity:.7;margin-bottom:12px}
-135  .field input[type=text]{width:100%;background:transparent;border:none;
-136    border-bottom:1px solid rgba(255,255,255,.15);color:var(--ink);font-family:var(--serif);
-137    font-size:1.5rem;font-weight:300;padding:8px 0;outline:none;transition:.3s}
-138  .field input[type=text]:focus{border-bottom-color:var(--gold);box-shadow:0 12px 24px -18px rgba(217,168,96,.5)}
-139  .chips{display:flex;flex-wrap:wrap;gap:9px}
-140  .chip{background:var(--panel);border:1px solid rgba(255,255,255,.09);color:var(--mut);
-141    font-family:var(--sans);font-size:.82rem;padding:10px 20px;cursor:pointer;
-142    transition:.3s;border-radius:40px}
-143  .chip:hover{border-color:rgba(217,168,96,.5);color:var(--ink)}
-144  .chip.sel{background:rgba(217,168,96,.15);border-color:var(--gold);color:var(--gold);
-145    box-shadow:0 0 20px rgba(217,168,96,.15)}
-146  
-147  /* ── report ────────────────────────────────────── */
-148  .card{background:rgba(10,6,17,.55);border:1px solid rgba(255,255,255,.07);
-149    padding:30px 28px;border-radius:3px;margin-bottom:16px;backdrop-filter:blur(6px)}
-150  .card .tag{font-size:.62rem;letter-spacing:.34em;text-transform:uppercase;color:var(--gold);
-151    opacity:.72;margin-bottom:16px}
-152  .card p{font-family:var(--serif);font-size:1.15rem;line-height:1.66;color:#e2d8d2;margin-bottom:14px}
-153  .card p:last-child{margin-bottom:0}
-154  .card.warn{border-color:rgba(224,87,122,.3);background:rgba(52,14,26,.5)}
-155  .card.warn .tag{color:var(--rose)}
-156  .card.good{border-color:rgba(79,156,150,.3);background:rgba(12,36,34,.45)}
-157  .card.good .tag{color:var(--teal)}
-158  
-159  .seal{width:120px;height:120px;margin:10px auto 26px;position:relative}
-160  .seal svg{width:100%;height:100%;overflow:visible}
-161  .seal .ring{fill:none;stroke:var(--gold);stroke-width:1;opacity:.7;
-162    stroke-dasharray:360;stroke-dashoffset:360;animation:ring 2.6s ease forwards .4s}
-163  @keyframes ring{to{stroke-dashoffset:0}}
-164  .seal .ring2{fill:none;stroke:rgba(217,168,96,.25);stroke-width:.6}
-165  .seal text{font-family:var(--serif);font-size:44px;fill:var(--gold)}
-166  
-167  .doors{margin:34px 0 10px}
-168  .door{margin-bottom:22px}
-169  .dhead{display:flex;justify-content:space-between;align-items:baseline;margin-bottom:9px}
-170  .dname{font-family:var(--serif);font-size:1.3rem}
-171  .dpct{font-family:var(--serif);font-size:1.5rem;color:var(--gold)}
-172  .dbar{height:3px;background:rgba(255,255,255,.07);border-radius:3px;overflow:hidden}
-173  .dbar i{display:block;height:100%;width:0;transition:width 1.5s cubic-bezier(.2,.7,.2,1)}
-174  .door.win .dname{color:var(--gold)}
-175  .dsub{font-size:.8rem;color:var(--dim);margin-top:7px}
-176  
-177  .tlist{margin-top:6px}
-178  .trow{display:flex;align-items:center;gap:14px;padding:9px 0;border-bottom:1px solid rgba(255,255,255,.045)}
-179  .trow:last-child{border:none}
-180  .tname{flex:0 0 148px;font-size:.8rem;color:var(--mut)}
-181  .tbar{flex:1;height:2px;background:rgba(255,255,255,.07);border-radius:2px;overflow:hidden}
-182  .tbar i{display:block;height:100%;width:0;background:var(--gold);transition:width 1.3s cubic-bezier(.2,.7,.2,1)}
-183  .tval{flex:0 0 34px;text-align:right;font-family:var(--serif);font-size:1rem;color:var(--ink)}
-184  .tnote{font-size:.72rem;color:var(--dim);margin-top:3px}
-185  
-186  svg.radar{width:100%;max-width:420px;display:block;margin:8px auto 22px}
-187  svg.radar .shape{stroke-dasharray:1400;stroke-dashoffset:1400;animation:draw 2.4s ease forwards .6s}
-188  @keyframes draw{to{stroke-dashoffset:0}}
-189  
-190  .foot{margin-top:46px;text-align:center;color:var(--dim);font-size:.78rem;line-height:1.9}
-191  .acts{display:flex;gap:12px;flex-wrap:wrap;justify-content:center;margin-top:32px}
-192  
-193  /* ── the council ───────────────────────────────── */
-194  .council{margin:10px 0 6px}
-195  .agent{background:rgba(10,6,17,.5);border:1px solid rgba(255,255,255,.07);
-196    border-left:2px solid var(--gold);border-radius:3px;padding:20px 22px;margin-bottom:12px;
-197    backdrop-filter:blur(4px);transition:.3s}
-198  .agent.benched{opacity:.5;border-left-color:rgba(255,255,255,.15)}
-199  .agent .ahead{display:flex;justify-content:space-between;align-items:baseline;gap:12px;flex-wrap:wrap;margin-bottom:4px}
-200  .agent .aname{font-family:var(--serif);font-size:1.22rem}
-201  .agent .adom{font-size:.66rem;color:var(--dim);letter-spacing:.06em;margin-bottom:14px}
-202  .agent p{font-family:var(--serif);font-size:1.06rem;line-height:1.62;color:#e2d8d2;margin-bottom:10px}
-203  .agent .aconcern{font-size:.86rem;color:var(--mut);font-family:var(--sans);line-height:1.65;
-204    padding-top:10px;border-top:1px solid rgba(255,255,255,.055)}
-205  .aconcern b{color:var(--rose);font-weight:400;letter-spacing:.14em;font-size:.6rem;
-206    text-transform:uppercase;display:block;margin-bottom:5px}
-207  .lean{font-size:.62rem;letter-spacing:.12em;padding:4px 11px;border-radius:20px;white-space:nowrap}
-208  .lean-love{background:rgba(224,87,122,.14);color:#f0899f;border:1px solid rgba(224,87,122,.3)}
-209  .lean-arranged{background:rgba(157,134,232,.13);color:#b6a5ef;border:1px solid rgba(157,134,232,.3)}
-210  .lean-bridge{background:rgba(217,168,96,.13);color:#e5bf7f;border:1px solid rgba(217,168,96,.3)}
-211  .lean-none{background:rgba(255,255,255,.05);color:var(--mut);border:1px solid rgba(255,255,255,.1)}
-212  .lean-veto{background:rgba(224,87,122,.2);color:#ff9db0;border:1px solid rgba(224,87,122,.45)}
-213  .wbar{height:2px;background:rgba(255,255,255,.07);border-radius:2px;overflow:hidden;margin:12px 0 14px}
-214  .wbar i{display:block;height:100%;width:0;transition:width 1.3s cubic-bezier(.2,.7,.2,1)}
-215  .wmeta{display:flex;justify-content:space-between;font-size:.64rem;color:var(--dim);margin-top:-8px;margin-bottom:12px}
-216  .split{background:rgba(52,14,26,.4);border:1px solid rgba(224,87,122,.25);border-radius:3px;
-217    padding:16px 18px;margin-bottom:10px}
-218  .split .vs{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:8px;
-219    font-family:var(--serif);font-size:1.05rem}
-220  .split .vs span{color:var(--dim);font-size:.72rem;font-family:var(--sans);letter-spacing:.2em}
-221  @media print{body{background:#fff;color:#000}#rail,#prog,.acts,#chapmark,#bg,#tint,#vig{display:none}}
-222  @media (prefers-reduced-motion:reduce){
-223    .chnum,#vig{animation:none}
-224  }
-225  
+  2  /* ═══ Impulse · The Bridge — one page, two views. The 3D world is the default;
+  3     the classic questions view is one click away. Each view's styles are scoped
+  4     to html.m3d or html.m2d so they never meet. ═══ */
+  5  
+  6  /* ── the classic questions view ── */
+  7  :root,[data-theme="light"]{--bg:#faf5f0; --bg2:#f2e9e1;
+  8    --surface:#ffffff; --panel:rgba(255,255,255,.78);
+  9    --ink:#2b1f2c;            
+ 10    --mut:#574455;            
+ 11    --dim:#6a5668;            
+ 12    --accent:#8c5612;         
+ 13    --accent-g:#c08a3e;       
+ 14    --rose-ink:#a32d52;  --rose:#d9496f;
+ 15    --ind-ink:#4b3a96;   --ind:#6a56a8;
+ 16    --teal-ink:#1f655e;  --teal:#3f8f88;
+ 17    --wine:#8c2a44;
+ 18    --line:rgba(140,86,18,.30);
+ 19    --border:rgba(43,31,44,.15);
+ 20    --track:rgba(43,31,44,.13);
+ 21    --shadow:0 10px 36px -22px rgba(60,35,45,.55);
+ 22    --serif:'Cormorant Garamond',Georgia,'Times New Roman',serif;
+ 23    --sans:'Inter',-apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif;}
+ 24  [data-theme="dark"]{--bg:#0d0814; --bg2:#160e1f;
+ 25    --surface:rgba(255,255,255,.07); --panel:rgba(255,255,255,.06);
+ 26    --ink:#f6efe9;            
+ 27    --mut:#cbb8c6;            
+ 28    --dim:#ad99aa;            
+ 29  
+ 30    --accent:#eac17e;         
+ 31    --accent-g:#d9a860;
+ 32    --rose-ink:#f59bb0;  --rose:#e0577a;
+ 33    --ind-ink:#c3b4f3;   --ind:#9d86e8;
+ 34    --teal-ink:#7fcdc5;  --teal:#4f9c96;
+ 35    --wine:#7a2338;
+ 36    --line:rgba(234,193,126,.26);
+ 37    --border:rgba(255,255,255,.13);
+ 38    --track:rgba(255,255,255,.14);
+ 39    --shadow:0 18px 50px -30px rgba(0,0,0,.9);}
+ 40  html.m2d *{box-sizing:border-box;margin:0;padding:0}
+ 41  html.m2d,html.m2d body{height:100%}
+ 42  html.m2d{-webkit-text-size-adjust:100%}
+ 43  html.m2d body{background:var(--bg); color:var(--ink); font-family:var(--sans); font-weight:400;
+ 44    min-height:100%; overflow-x:hidden; -webkit-font-smoothing:antialiased;
+ 45    font-size:17px; line-height:1.6;
+ 46    transition:background .5s ease, color .5s ease;}
+ 47  html.m2d #bg{position:fixed;inset:0;z-index:0;display:block}
+ 48  html.m2d #tint{position:fixed;inset:0;z-index:1;pointer-events:none;transition:background 2.4s ease;
+ 49    background:radial-gradient(1200px 800px at 20% -10%, rgba(122,35,56,.22), transparent 60%),
+ 50               radial-gradient(900px 700px at 90% 110%, rgba(106,86,168,.2), transparent 60%)}
+ 51  html.m2d[data-theme="light"] #tint{opacity:.30}
+ 52  html.m2d #vig{position:fixed;inset:0;z-index:2;pointer-events:none;
+ 53    background:radial-gradient(120% 90% at 50% 45%, transparent 55%, rgba(4,2,8,.72) 100%);
+ 54    animation:breathe 7s ease-in-out infinite}
+ 55  html.m2d[data-theme="light"] #vig{background:radial-gradient(130% 95% at 50% 45%, transparent 62%, rgba(120,88,70,.10) 100%);
+ 56    animation:none}
+ 57  @keyframes breathe{0%,100%{opacity:.9}50%{opacity:1}}
+ 58  html.m2d body::after{content:''; position:fixed; inset:0; pointer-events:none; opacity:.04; z-index:98;
+ 59    background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='120' height='120'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.85' numOctaves='3'/%3E%3C/filter%3E%3Crect width='120' height='120' filter='url(%23n)'/%3E%3C/svg%3E");}
+ 60  html.m2d[data-theme="light"] body::after{opacity:.018}
+ 61  html.m2d #themeBtn{position:fixed;top:14px;right:14px;z-index:60;
+ 62    display:inline-flex;align-items:center;gap:8px;
+ 63    min-height:44px;padding:10px 16px;cursor:pointer;
+ 64    background:var(--surface);color:var(--ink);
+ 65    border:1px solid var(--border);border-radius:40px;
+ 66    font-family:var(--sans);font-size:.8rem;font-weight:500;letter-spacing:.04em;
+ 67    box-shadow:var(--shadow);transition:.25s}
+ 68  html.m2d #themeBtn:hover{border-color:var(--accent);color:var(--accent)}
+ 69  html.m2d #themeBtn span{font-size:1rem;line-height:1}
+ 70  @media(max-width:600px){
+ 71  html.m2d #themeBtn{top:10px;right:10px;padding:10px 13px;font-size:.74rem}
+ 72  }
+ 73  html.m2d #rail{position:fixed;left:0;top:0;bottom:0;width:56px;display:flex;align-items:center;
+ 74    justify-content:center;gap:7px;z-index:20;opacity:0;transition:opacity 1.2s}
+ 75  html.m2d #rail.on{opacity:1}
+ 76  html.m2d .thread{width:3px;height:38vh;background:var(--track);border-radius:3px;position:relative;overflow:hidden}
+ 77  html.m2d .thread i{position:absolute;left:0;right:0;bottom:0;height:50%;border-radius:3px;
+ 78    transition:height 1.1s cubic-bezier(.2,.7,.2,1), background .8s}
+ 79  @media(max-width:980px){
+ 80  html.m2d #rail{display:none}
+ 81  }
+ 82  html.m2d #stage{max-width:720px;margin:0 auto;padding:6vh 28px 150px;position:relative;z-index:5}
+ 83  @media(max-width:600px){
+ 84  html.m2d #stage{padding:28px 20px 130px}
+ 85  }
+ 86  html.m2d .fade{animation:fade .85s cubic-bezier(.2,.7,.2,1) both}
+ 87  @keyframes fade{from{opacity:0;transform:translateY(16px)}to{opacity:1;transform:none}}
+ 88  html.m2d .slow{animation:fade 1.4s cubic-bezier(.2,.7,.2,1) both}
+ 89  html.m2d .rv{opacity:0;animation:fade 1s cubic-bezier(.2,.7,.2,1) forwards}
+ 90  html.m2d h1{font-family:var(--serif);font-weight:600;font-size:clamp(3rem,10vw,5.2rem);
+ 91    line-height:1;letter-spacing:-.015em;color:var(--ink)}
+ 92  html.m2d h2{font-family:var(--serif);font-weight:600;font-size:clamp(1.9rem,5.4vw,2.8rem);
+ 93    line-height:1.2;color:var(--ink)}
+ 94  html.m2d h3{font-family:var(--serif);font-weight:600;font-size:clamp(1.35rem,4vw,1.6rem);
+ 95    line-height:1.35;letter-spacing:.005em;color:var(--ink)}
+ 96  html.m2d .kicker{font-family:var(--sans);font-size:.76rem;font-weight:600;letter-spacing:.2em;
+ 97    text-transform:uppercase;color:var(--accent);margin-bottom:20px}
+ 98  html.m2d .lead{font-family:var(--serif);font-size:clamp(1.22rem,3.6vw,1.4rem);line-height:1.65;
+ 99    color:var(--ink);font-weight:400}
+100  html.m2d .muted{color:var(--mut);font-size:1rem;line-height:1.75}
+101  html.m2d em{font-style:italic;color:var(--accent);font-weight:500}
+102  html.m2d .rule{height:1px;background:linear-gradient(90deg,var(--line),transparent);margin:30px 0}
+103  html.m2d .scene{font-family:var(--serif);font-style:italic;font-weight:400;
+104    font-size:clamp(1.05rem,3.2vw,1.14rem);
+105    color:var(--mut);line-height:1.65;margin-bottom:20px;padding-left:16px;
+106    border-left:3px solid var(--line)}
+107  html.m2d .chnum{font-family:var(--serif);font-weight:600;font-size:clamp(5.5rem,20vw,11rem);line-height:.85;
+108    color:transparent;-webkit-text-stroke:1.5px var(--line);
+109    user-select:none;margin-bottom:-10px}
+110  html.m2d .btn{display:inline-block;font-family:var(--sans);font-size:.86rem;font-weight:600;
+111    letter-spacing:.12em;text-transform:uppercase;color:var(--bg);
+112    background:var(--accent);border:1px solid var(--accent);
+113    min-height:52px;padding:16px 34px;cursor:pointer;
+114    transition:.28s;border-radius:4px;box-shadow:var(--shadow)}
+115  html.m2d .btn:hover{filter:brightness(1.12);transform:translateY(-1px)}
+116  html.m2d .btn:active{transform:translateY(0)}
+117  html.m2d .btn.ghost{color:var(--ink);background:transparent;border-color:var(--border);box-shadow:none}
+118  html.m2d .btn.ghost:hover{border-color:var(--accent);color:var(--accent);filter:none}
+119  html.m2d .btn[disabled]{opacity:.4;cursor:not-allowed;filter:none;transform:none}
+120  @media(max-width:600px){
+121  html.m2d .btn{width:100%;text-align:center;padding:16px 20px}
+122  }
+123  html.m2d .opts{display:flex;flex-direction:column;gap:12px;margin-top:30px}
+124  html.m2d .opt{position:relative;text-align:left;width:100%;
+125    background:var(--surface);border:1.5px solid var(--border);
+126    border-left:4px solid var(--line);color:var(--ink);font-family:var(--serif);
+127    font-size:clamp(1.12rem,3.4vw,1.2rem);line-height:1.55;font-weight:400;
+128    min-height:56px;padding:18px 20px 18px 22px;cursor:pointer;
+129    transition:.22s cubic-bezier(.2,.7,.2,1);border-radius:6px;box-shadow:var(--shadow)}
+130  @media(hover:hover){
+131  html.m2d .opt:hover{border-color:var(--accent);border-left-color:var(--accent);
+132      transform:translateX(5px)}
+133  }
+134  html.m2d .opt.sel{border-color:var(--accent);border-left-color:var(--accent);
+135    background:color-mix(in srgb, var(--accent) 12%, var(--surface))}
+136  html.m2d .mirror{margin-top:26px;background:var(--surface);border:1.5px solid var(--border);
+137    padding:24px 22px;border-radius:8px;box-shadow:var(--shadow)}
+138  @media(max-width:600px){
+139  html.m2d .mirror{padding:20px 16px}
+140  }
+141  html.m2d .mrow{margin-bottom:26px}
+142  html.m2d .mrow:last-of-type{margin-bottom:0}
+143  html.m2d .mlab{font-size:.76rem;font-weight:600;letter-spacing:.14em;text-transform:uppercase;
+144    margin-bottom:12px;display:flex;justify-content:space-between;
+145    align-items:baseline;gap:10px;flex-wrap:wrap}
+146  html.m2d .mlab .who{color:var(--accent)}
+147  html.m2d .mrow.b .mlab .who{color:var(--ind-ink)}
+148  html.m2d .mlab .val{font-family:var(--serif);font-size:1.08rem;font-weight:600;
+149    letter-spacing:0;text-transform:none;color:var(--mut)}
+150  html.m2d input[type=range]{-webkit-appearance:none;appearance:none;width:100%;height:30px;
+151    background:transparent;outline:none;cursor:pointer;display:block;margin:0}
+152  html.m2d input[type=range]::-webkit-slider-runnable-track{height:6px;border-radius:3px;background:var(--track)}
+153  html.m2d input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:28px;height:28px;
+154    margin-top:-11px;border-radius:50%;background:var(--accent-g);
+155    border:3px solid var(--bg);box-shadow:0 2px 10px rgba(0,0,0,.3);cursor:pointer;transition:.15s}
+156  html.m2d input[type=range]::-webkit-slider-thumb:hover{transform:scale(1.1)}
+157  html.m2d input[type=range]::-moz-range-track{height:6px;border-radius:3px;background:var(--track)}
+158  html.m2d input[type=range]::-moz-range-thumb{width:28px;height:28px;border:3px solid var(--bg);
+159    border-radius:50%;background:var(--accent-g);box-shadow:0 2px 10px rgba(0,0,0,.3);cursor:pointer}
+160  html.m2d .mrow.b input[type=range]::-webkit-slider-thumb{background:var(--ind)}
+161  html.m2d .mrow.b input[type=range]::-moz-range-thumb{background:var(--ind)}
+162  html.m2d input[type=range]:focus-visible::-webkit-slider-thumb{outline:3px solid var(--accent);outline-offset:3px}
+163  html.m2d .ends{display:flex;justify-content:space-between;gap:14px;margin-top:8px;
+164    font-size:.84rem;font-weight:500;color:var(--mut);line-height:1.4}
+165  html.m2d .gapviz{position:relative;height:50px;margin:26px 8px 6px}
+166  html.m2d .gapviz .base{position:absolute;top:24px;left:0;right:0;height:3px;
+167    border-radius:3px;background:var(--track)}
+168  html.m2d .gapviz .span{position:absolute;top:22px;height:7px;border-radius:5px;
+169    background:linear-gradient(90deg,var(--accent-g),var(--ind));
+170    transition:left .25s,width .25s}
+171  html.m2d .gapviz .dot{position:absolute;top:15px;width:19px;height:19px;border-radius:50%;
+172    border:3px solid var(--bg);transition:left .25s}
+173  html.m2d .gapviz .da{background:var(--accent-g)}
+174  html.m2d .gapviz .db{background:var(--ind)}
+175  html.m2d .delta{margin-top:18px;padding-top:16px;border-top:1px solid var(--border);
+176    font-size:.92rem;color:var(--mut);line-height:1.6;
+177    display:flex;justify-content:space-between;align-items:center;gap:16px;flex-wrap:nowrap}
+178  html.m2d .delta span{flex:1 1 auto;min-width:0}
+179  html.m2d .delta b{font-family:var(--serif);font-size:1.6rem;font-weight:700;color:var(--accent);
+180    flex:0 0 auto;line-height:1;
+181    min-width:46px;text-align:center;padding:6px 10px;border-radius:8px;
+182    background:color-mix(in srgb, var(--accent-g) 16%, var(--surface));
+183    border:1.5px solid var(--line)}
+184  html.m2d #prog{position:fixed;left:0;bottom:0;width:100%;height:4px;background:var(--track);z-index:30}
+185  html.m2d #prog i{display:block;height:100%;width:0;background:linear-gradient(90deg,var(--wine),var(--accent-g));
+186    transition:width .8s cubic-bezier(.2,.7,.2,1)}
+187  html.m2d #chapmark{position:fixed;right:16px;bottom:14px;font-size:.72rem;font-weight:600;
+188    letter-spacing:.14em;text-transform:uppercase;color:var(--mut);z-index:30;
+189    background:var(--surface);padding:5px 11px;border-radius:20px;border:1px solid var(--border)}
+190  html.m2d .field{margin-bottom:26px}
+191  html.m2d .field label{display:block;font-size:.78rem;font-weight:600;letter-spacing:.14em;
+192    text-transform:uppercase;color:var(--accent);margin-bottom:10px}
+193  html.m2d .field input[type=text]{width:100%;background:var(--surface);
+194    border:1.5px solid var(--border);border-radius:6px;color:var(--ink);
+195    font-family:var(--serif);font-size:1.3rem;font-weight:500;
+196    min-height:54px;padding:12px 14px;outline:none;transition:.25s}
+197  html.m2d .field input[type=text]:focus{border-color:var(--accent);
+198    box-shadow:0 0 0 3px color-mix(in srgb, var(--accent) 22%, transparent)}
+199  html.m2d .chips{display:flex;flex-wrap:wrap;gap:10px}
+200  html.m2d .chip{background:var(--surface);border:1.5px solid var(--border);color:var(--ink);
+201    font-family:var(--sans);font-size:.92rem;font-weight:500;
+202    min-height:46px;padding:11px 20px;cursor:pointer;
+203    transition:.25s;border-radius:40px;display:inline-flex;align-items:center}
+204  html.m2d .chip:hover{border-color:var(--accent);color:var(--accent)}
+205  html.m2d .chip.sel{background:var(--accent);border-color:var(--accent);color:var(--bg);font-weight:600}
+206  html.m2d .card{background:var(--surface);border:1.5px solid var(--border);
+207    padding:28px 26px;border-radius:8px;margin-bottom:16px;box-shadow:var(--shadow)}
+208  @media(max-width:600px){
+209  html.m2d .card{padding:22px 17px}
+210  }
+211  html.m2d .card .tag{font-size:.76rem;font-weight:700;letter-spacing:.16em;text-transform:uppercase;
+212    color:var(--accent);margin-bottom:14px}
+213  html.m2d .card p{font-family:var(--serif);font-size:clamp(1.1rem,3.3vw,1.18rem);
+214    line-height:1.68;color:var(--ink);margin-bottom:14px}
+215  html.m2d .card p:last-child{margin-bottom:0}
+216  html.m2d .card.warn{border-color:var(--rose-ink);
+217    background:color-mix(in srgb, var(--rose) 9%, var(--surface))}
+218  html.m2d .card.warn .tag{color:var(--rose-ink)}
+219  html.m2d .card.good{border-color:var(--teal-ink);
+220    background:color-mix(in srgb, var(--teal) 9%, var(--surface))}
+221  html.m2d .card.good .tag{color:var(--teal-ink)}
+222  html.m2d .seal{width:120px;height:120px;margin:10px auto 24px;position:relative}
+223  html.m2d .seal svg{width:100%;height:100%;overflow:visible}
+224  html.m2d .seal .ring{fill:none;stroke:var(--accent);stroke-width:1.5;opacity:.9;
+225    stroke-dasharray:360;stroke-dashoffset:360;animation:ring 2.6s ease forwards .4s}
+226  @keyframes ring{to{stroke-dashoffset:0}}
+227  html.m2d .seal .ring2{fill:none;stroke:var(--line);stroke-width:1}
+228  html.m2d .seal text{font-family:var(--serif);font-size:44px;font-weight:600;fill:var(--accent)}
+229  html.m2d .doors{margin:32px 0 10px}
+230  html.m2d .door{margin-bottom:22px}
+231  html.m2d .dhead{display:flex;justify-content:space-between;align-items:baseline;gap:10px;margin-bottom:8px}
+232  html.m2d .dname{font-family:var(--serif);font-size:1.3rem;font-weight:600;color:var(--ink)}
+233  html.m2d .dpct{font-family:var(--serif);font-size:1.55rem;font-weight:700;color:var(--accent)}
+234  html.m2d .dbar{height:10px;background:var(--track);border-radius:6px;overflow:hidden}
+235  html.m2d .dbar i{display:block;height:100%;width:0;border-radius:6px;
+236    transition:width 1.5s cubic-bezier(.2,.7,.2,1)}
+237  html.m2d .door.win .dname{color:var(--accent)}
+238  html.m2d .dsub{font-size:.88rem;color:var(--mut);margin-top:7px;line-height:1.5}
+239  html.m2d .tlist{margin-top:6px}
+240  html.m2d .trow{display:flex;align-items:center;gap:14px;padding:10px 0;border-bottom:1px solid var(--border)}
+241  html.m2d .trow:last-child{border:none}
+242  html.m2d .tname{flex:0 0 150px;font-size:.92rem;font-weight:500;color:var(--ink)}
+243  html.m2d .tbar{flex:1;height:8px;background:var(--track);border-radius:5px;overflow:hidden}
+244  html.m2d .tbar i{display:block;height:100%;width:0;border-radius:5px;background:var(--accent-g);
+245    transition:width 1.3s cubic-bezier(.2,.7,.2,1)}
+246  html.m2d .tval{flex:0 0 38px;text-align:right;font-family:var(--serif);
+247    font-size:1.14rem;font-weight:700;color:var(--ink)}
+248  html.m2d .tnote{font-size:.86rem;color:var(--mut);margin-top:4px;line-height:1.55}
+249  @media(max-width:600px){
+250  html.m2d .trow{flex-wrap:wrap;gap:8px}
+251  html.m2d .tname{flex:1 1 auto}
+252  html.m2d .tbar{flex:1 1 100%;order:3}
+253  }
+254  html.m2d svg.radar{width:100%;max-width:420px;display:block;margin:8px auto 22px}
+255  html.m2d svg.radar .shape{stroke-dasharray:1400;stroke-dashoffset:1400;animation:draw 2.4s ease forwards .6s}
+256  @keyframes draw{to{stroke-dashoffset:0}}
+257  html.m2d .foot{margin-top:44px;text-align:center;color:var(--mut);font-size:.9rem;line-height:1.8}
+258  html.m2d .acts{display:flex;gap:12px;flex-wrap:wrap;justify-content:center;margin-top:30px}
+259  html.m2d .council{margin:10px 0 6px}
+260  html.m2d .agent{background:var(--surface);border:1.5px solid var(--border);
+261    border-left:4px solid var(--accent-g);border-radius:8px;padding:20px 22px;margin-bottom:12px;
+262    box-shadow:var(--shadow);transition:.3s}
+263  @media(max-width:600px){
+264  html.m2d .agent{padding:18px 16px}
+265  }
+266  html.m2d .agent.benched{opacity:.72;border-left-color:var(--border)}
+267  html.m2d .agent .ahead{display:flex;justify-content:space-between;align-items:baseline;
+268    gap:10px;flex-wrap:wrap;margin-bottom:4px}
+269  html.m2d .agent .aname{font-family:var(--serif);font-size:1.28rem;font-weight:600}
+270  html.m2d .agent .adom{font-size:.82rem;color:var(--mut);letter-spacing:.02em;margin-bottom:14px;line-height:1.5}
+271  html.m2d .agent p{font-family:var(--serif);font-size:clamp(1.05rem,3.2vw,1.12rem);
+272    line-height:1.66;color:var(--ink);margin-bottom:10px}
+273  html.m2d .agent .aconcern{font-size:.94rem;color:var(--mut);font-family:var(--sans);line-height:1.7;
+274    padding-top:12px;border-top:1px solid var(--border)}
+275  html.m2d .aconcern b{color:var(--rose-ink);font-weight:700;letter-spacing:.12em;font-size:.74rem;
+276    text-transform:uppercase;display:block;margin-bottom:6px}
+277  html.m2d .lean{font-size:.76rem;font-weight:600;letter-spacing:.04em;padding:6px 13px;
+278    border-radius:20px;white-space:nowrap;display:inline-block}
+279  html.m2d .lean-love{background:color-mix(in srgb, var(--rose) 16%, var(--surface));
+280    color:var(--rose-ink);border:1.5px solid var(--rose-ink)}
+281  html.m2d .lean-arranged{background:color-mix(in srgb, var(--ind) 16%, var(--surface));
+282    color:var(--ind-ink);border:1.5px solid var(--ind-ink)}
+283  html.m2d .lean-bridge{background:color-mix(in srgb, var(--accent-g) 18%, var(--surface));
+284    color:var(--accent);border:1.5px solid var(--accent)}
+285  html.m2d .lean-none{background:var(--surface);color:var(--mut);border:1.5px solid var(--border)}
+286  html.m2d .lean-veto{background:color-mix(in srgb, var(--rose) 26%, var(--surface));
+287    color:var(--rose-ink);border:2px solid var(--rose-ink)}
+288  html.m2d .wbar{height:8px;background:var(--track);border-radius:5px;overflow:hidden;margin:12px 0 10px}
+289  html.m2d .wbar i{display:block;height:100%;width:0;border-radius:5px;
+290    transition:width 1.3s cubic-bezier(.2,.7,.2,1)}
+291  html.m2d .wmeta{display:flex;justify-content:space-between;gap:12px;font-size:.82rem;
+292    font-weight:500;color:var(--mut);margin-top:0;margin-bottom:14px}
+293  html.m2d .split{background:color-mix(in srgb, var(--rose) 8%, var(--surface));
+294    border:1.5px solid var(--rose-ink);border-radius:8px;padding:16px 18px;margin-bottom:10px}
+295  html.m2d .split .vs{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:8px;
+296    font-family:var(--serif);font-size:1.12rem;font-weight:600}
+297  html.m2d .split .vs span{color:var(--mut);font-size:.78rem;font-weight:700;
+298    font-family:var(--sans);letter-spacing:.12em}
+299  html.m2d :focus-visible{outline:3px solid var(--accent);outline-offset:3px;border-radius:4px}
+300  @media print{
+301  html.m2d body{background:#fff;color:#000}
+302  html.m2d #rail,html.m2d #prog,html.m2d .acts,html.m2d #chapmark,html.m2d #bg,html.m2d #tint,html.m2d #vig,html.m2d #themeBtn{display:none}
+303  html.m2d .card,html.m2d .agent{box-shadow:none;border:1px solid #ccc;break-inside:avoid}
+304  }
+305  @media (prefers-reduced-motion:reduce){
+306  html.m2d *{animation-duration:.01ms !important;animation-iteration-count:1 !important;
+307      transition-duration:.01ms !important}
+308  }
+309  
+310  /* ── the 3D world ── */
+311  html.m3d{--ink:#fff4ec; --mut:#f6d6de; --dim:#e4b9c5;
+312    --panel:rgba(40,10,27,.9); --panel2:rgba(58,16,38,.94);
+313    --line:rgba(255,196,210,.34); --rose:#ff8fab; --gold:#ffd596; --violet:#cdbdff;
+314    --btn:#ffe1e8; --btnink:#4a1026;
+315    --serif:'Cormorant Garamond',Georgia,'Times New Roman',serif;
+316    --sans:'Inter',system-ui,-apple-system,'Segoe UI',sans-serif;}
+317  html.m3d *{box-sizing:border-box;margin:0;padding:0}
+318  html.m3d,html.m3d body{height:100%;overflow:hidden;background:#1a0612;color:var(--ink);font-family:var(--sans);
+319    -webkit-font-smoothing:antialiased;-webkit-tap-highlight-color:transparent}
+320  html.m3d #gl{position:fixed;inset:0;width:100%;height:100%;display:block;touch-action:none;cursor:grab;outline:none}
+321  html.m3d #gl.point{cursor:pointer}
+322  html.m3d #fade{position:fixed;inset:0;background:radial-gradient(circle at 50% 45%,#ffe7ee,#f7b8c8 60%,#b9577a);
+323    opacity:0;pointer-events:none;transition:opacity .75s ease;z-index:60}
+324  html.m3d #fade.on{opacity:1}
+325  html.m3d #hud{position:fixed;left:0;right:0;top:0;z-index:30;pointer-events:none;padding:10px 14px 0;
+326    padding-top:max(10px,env(safe-area-inset-top));display:flex;align-items:center;gap:12px;opacity:0;transition:opacity .8s}
+327  html.m3d #hud.on{opacity:1}
+328  html.m3d #chapmark{font-family:var(--serif);font-size:1.08rem;font-weight:600;letter-spacing:.04em;color:var(--ink);
+329    text-shadow:0 1px 10px rgba(30,5,20,.95);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:40vw}
+330  html.m3d #prog{flex:1;height:6px;border-radius:6px;background:rgba(255,255,255,.24);overflow:hidden;max-width:420px}
+331  html.m3d #prog i{display:block;height:100%;width:0;border-radius:6px;background:linear-gradient(90deg,#ff8fab,#ffd596);transition:width .9s}
+332  html.m3d #rail{display:flex;align-items:flex-end;gap:4px;height:30px}
+333  html.m3d .thread{width:4px;height:30px;background:rgba(255,255,255,.22);border-radius:3px;position:relative;overflow:hidden}
+334  html.m3d .thread i{position:absolute;left:0;right:0;bottom:0;height:50%;border-radius:3px;transition:height 1.1s cubic-bezier(.2,.7,.2,1)}
+335  html.m3d #tools{display:flex;gap:8px;pointer-events:auto;margin-left:auto}
+336  html.m3d .tool{width:42px;height:42px;border-radius:50%;border:1px solid var(--line);background:var(--panel);color:var(--ink);
+337    font-size:1.08rem;cursor:pointer;font-family:var(--sans)}
+338  html.m3d .tool[aria-pressed="true"]{background:var(--btn);color:var(--btnink)}
+339  html.m3d .tool:focus-visible,html.m3d .btn:focus-visible,html.m3d .opt:focus-visible,html.m3d .chip:focus-visible,html.m3d input:focus-visible,html.m3d a:focus-visible{outline:3px solid var(--gold);outline-offset:2px}
+340  html.m3d #cap{position:fixed;left:50%;top:66px;transform:translateX(-50%) translateY(-12px);width:min(760px,calc(100vw - 20px));
+341    max-height:calc(100vh - 90px);overflow-y:auto;
+342    background:var(--panel);border:1px solid var(--line);border-radius:16px;padding:14px 18px 16px;z-index:32;
+343    opacity:0;pointer-events:none;transition:opacity .45s,transform .45s;backdrop-filter:blur(6px);
+344    box-shadow:0 10px 40px rgba(20,2,12,.45)}
+345  html.m3d #cap.on{opacity:1;transform:translateX(-50%);pointer-events:auto}
+346  html.m3d #capK{font-size:.74rem;letter-spacing:.16em;text-transform:uppercase;color:var(--gold);margin-bottom:6px;font-weight:600}
+347  html.m3d #capS{font-family:var(--serif);font-style:italic;font-size:1.06rem;line-height:1.4;color:var(--mut);margin-bottom:8px}
+348  html.m3d #capT{font-family:var(--serif);font-weight:600;font-size:1.36rem;line-height:1.3;color:var(--ink)}
+349  html.m3d #capList{display:none;margin-top:12px;gap:8px;flex-direction:column}
+350  html.m3d #capList.on{display:flex}
+351  html.m3d #capHow{font-size:.8rem;color:var(--mut);margin-top:8px}
+352  html.m3d .opt{display:flex;gap:10px;align-items:flex-start;text-align:left;width:100%;background:#fff4ec;color:#3a1024;border:2px solid #f0a9bb;
+353    border-radius:12px;padding:11px 12px;font-family:var(--serif);font-size:1.12rem;line-height:1.3;cursor:pointer}
+354  html.m3d .opt b{flex:none;width:24px;height:24px;border-radius:50%;background:#c23b62;color:#fff;font:600 .8rem/24px var(--sans);text-align:center}
+355  html.m3d .opt:hover{background:#ffe1e8}
+356  html.m3d .opt.sel{background:#ffd596;border-color:#c98a2e}
+357  html.m3d #mir{position:fixed;left:50%;bottom:12px;transform:translateX(-50%) translateY(14px);width:min(640px,calc(100vw - 20px));
+358    background:var(--panel);border:1px solid var(--line);border-radius:16px;padding:12px 18px 14px;z-index:32;
+359    padding-bottom:max(14px,env(safe-area-inset-bottom));
+360    opacity:0;pointer-events:none;transition:opacity .45s,transform .45s;backdrop-filter:blur(6px)}
+361  html.m3d #mir.on{opacity:1;transform:translateX(-50%);pointer-events:auto}
+362  html.m3d .mrow{margin-bottom:6px}
+363  html.m3d .mlab{display:flex;justify-content:space-between;gap:10px;font-size:.88rem;font-weight:600;margin-bottom:2px}
+364  html.m3d .mrow.a .who{color:var(--rose)}
+365  html.m3d .mrow.b .who{color:var(--violet)}
+366  html.m3d .mlab .val{color:var(--mut);font-weight:400}
+367  html.m3d .ends{display:flex;justify-content:space-between;font-size:.82rem;color:var(--mut)}
+368  html.m3d input[type=range]{width:100%;height:30px;accent-color:#ff8fab;cursor:pointer}
+369  html.m3d .mrow.b input[type=range]{accent-color:#b9a4ff}
+370  html.m3d #dtxt{font-family:var(--serif);font-size:1.04rem;color:var(--ink);line-height:1.35;min-height:2.7em;margin:4px 0 8px}
+371  html.m3d .mfoot{display:flex;justify-content:space-between;align-items:center;gap:12px}
+372  html.m3d #hint{position:fixed;left:50%;bottom:22px;transform:translateX(-50%);z-index:31;max-width:calc(100vw - 300px);
+373    background:var(--panel);border:1px solid var(--line);border-radius:999px;padding:9px 18px;font-size:.92rem;color:var(--ink);
+374    text-align:center;opacity:0;transition:opacity .5s;pointer-events:none}
+375  html.m3d #hint.on{opacity:1}
+376  html.m3d #hint b{color:var(--gold)}
+377  html.m3d #goBtn{position:fixed;right:14px;bottom:18px;z-index:33;display:none}
+378  html.m3d #goBtn.on{display:inline-flex}
+379  html.m3d #joy{position:fixed;left:18px;bottom:22px;width:116px;height:116px;border-radius:50%;z-index:33;display:none;
+380    background:rgba(255,225,232,.16);border:2px solid rgba(255,225,232,.55);touch-action:none}
+381  html.m3d #joy.on{display:block}
+382  html.m3d #joy i{position:absolute;left:50%;top:50%;width:48px;height:48px;margin:-24px 0 0 -24px;border-radius:50%;background:rgba(255,225,232,.88)}
+383  @media (max-width:760px){
+384  html.m3d #hint{bottom:150px;max-width:calc(100vw - 28px);border-radius:14px;font-size:.86rem}
+385  html.m3d #capS{font-size:.98rem}
+386  html.m3d #capT{font-size:1.2rem}
+387  html.m3d #rail{display:none}
+388  html.m3d #chapmark{max-width:46vw;font-size:.98rem}
+389  }
+390  html.m3d .btn{display:inline-flex;align-items:center;justify-content:center;gap:8px;background:var(--btn);color:var(--btnink);
+391    border:0;border-radius:999px;padding:13px 26px;font:600 1rem var(--sans);letter-spacing:.02em;cursor:pointer;
+392    box-shadow:0 6px 22px rgba(255,120,160,.35);transition:transform .15s,box-shadow .15s}
+393  html.m3d .btn:hover{transform:translateY(-1px);box-shadow:0 8px 28px rgba(255,120,160,.5)}
+394  html.m3d .btn:disabled{opacity:.45;cursor:not-allowed;transform:none}
+395  html.m3d .btn.ghost{background:transparent;color:var(--ink);border:1px solid var(--line);box-shadow:none}
+396  html.m3d a.btn{text-decoration:none}
+397  html.m3d #stage{position:fixed;inset:0;z-index:40;overflow-y:auto;display:none;
+398    background:radial-gradient(ellipse at 50% 30%,rgba(60,14,40,.5),rgba(26,6,18,.86))}
+399  html.m3d #stage.on{display:block}
+400  html.m3d #stage.solid{background:linear-gradient(180deg,#2a0b1c,#1a0612)}
+401  html.m3d .wrap{max-width:720px;margin:0 auto;padding:7vh 22px 60px}
+402  html.m3d .kicker{font-size:.78rem;letter-spacing:.2em;text-transform:uppercase;color:var(--gold);font-weight:600;margin-bottom:14px}
+403  html.m3d h1{font-family:var(--serif);font-weight:600;font-size:clamp(3rem,10vw,5.2rem);line-height:.95}
+404  html.m3d h1 span{color:var(--rose)}
+405  html.m3d h2.big{font-family:var(--serif);font-weight:600;font-size:clamp(2rem,6vw,3rem);line-height:1.1}
+406  html.m3d h2.big span{color:var(--gold)}
+407  html.m3d h3{font-family:var(--serif);font-weight:600;font-size:1.5rem;line-height:1.25}
+408  html.m3d .rule{width:64px;height:2px;background:linear-gradient(90deg,var(--rose),var(--gold));margin:22px 0}
+409  html.m3d .lead{font-family:var(--serif);font-size:1.42rem;line-height:1.5;color:var(--ink)}
+410  html.m3d .muted{color:var(--mut);line-height:1.7;font-size:1rem}
+411  html.m3d .slogan{font-family:var(--serif);font-style:italic;font-size:1.18rem;color:var(--mut);margin-top:16px}
+412  html.m3d .chnum{font-family:var(--serif);font-size:5rem;line-height:1;color:var(--rose)}
+413  html.m3d .field{margin:22px 0}
+414  html.m3d .field label,html.m3d .flabel{display:block;font-size:.92rem;font-weight:600;color:var(--ink);margin-bottom:8px}
+415  html.m3d input[type=text]{width:100%;background:rgba(255,255,255,.08);border:1px solid var(--line);border-radius:12px;padding:13px 14px;
+416    color:var(--ink);font:400 1.05rem var(--sans)}
+417  html.m3d input[type=text]::placeholder{color:var(--dim)}
+418  html.m3d .chips{display:flex;flex-wrap:wrap;gap:8px}
+419  html.m3d .chip{padding:10px 16px;border-radius:999px;border:1px solid var(--line);background:rgba(255,255,255,.06);cursor:pointer;font-size:.96rem;color:var(--ink)}
+420  html.m3d .chip.sel{background:var(--btn);color:var(--btnink);border-color:var(--btn);font-weight:600}
+421  html.m3d .tnote{font-size:.88rem;color:var(--mut);line-height:1.6}
+422  html.m3d .keys{display:grid;grid-template-columns:auto 1fr;gap:8px 16px;font-size:.96rem;color:var(--mut)}
+423  html.m3d .keys b{color:var(--ink);font-weight:600;white-space:nowrap}
+424  html.m3d .card{background:var(--panel2);border:1px solid var(--line);border-radius:16px;padding:20px 20px 14px;margin-top:18px}
+425  html.m3d .card.warn{border-color:rgba(255,143,171,.75)}
+426  html.m3d .card.good{border-color:rgba(255,213,150,.75)}
+427  html.m3d .card p{font-family:var(--serif);font-size:1.18rem;line-height:1.55;margin-bottom:12px;color:var(--ink)}
+428  html.m3d .card p em,html.m3d .lead em{color:var(--gold);font-style:italic}
+429  html.m3d .card h3{color:var(--rose);margin-bottom:12px}
+430  html.m3d .tag{font-size:.74rem;letter-spacing:.16em;text-transform:uppercase;color:var(--gold);font-weight:600;margin-bottom:12px}
+431  html.m3d .door{margin:12px 0}
+432  html.m3d .dhead{display:flex;justify-content:space-between;font-family:var(--serif);font-size:1.26rem}
+433  html.m3d .dbar,html.m3d .tbar{height:8px;border-radius:8px;background:rgba(255,255,255,.15);overflow:hidden;margin:6px 0 4px}
+434  html.m3d .dbar i,html.m3d .tbar i{display:block;height:100%;border-radius:8px;width:0;transition:width 1.4s cubic-bezier(.2,.7,.2,1)}
+435  html.m3d .dsub{font-size:.88rem;color:var(--mut)}
+436  html.m3d .door.win .dname{color:var(--gold);font-weight:600}
+437  html.m3d .trow{display:grid;grid-template-columns:150px 1fr 34px;gap:10px;align-items:center;font-size:.94rem;margin-top:10px}
+438  html.m3d .trow .tval{text-align:right;font-weight:600}
+439  html.m3d .agent{border-left:3px solid var(--line);padding:4px 0 4px 12px;margin:14px 0}
+440  html.m3d .agent .ahead{font-weight:600;font-size:.98rem}
+441  html.m3d .agent .ahead span{font-weight:400;color:var(--mut);margin-left:8px;font-size:.86rem}
+442  html.m3d .agent p{font-size:1.06rem;margin:4px 0 0}
+443  html.m3d .acts{display:flex;flex-wrap:wrap;gap:12px;margin-top:26px}
+444  html.m3d .foot{font-size:.88rem;color:var(--mut);line-height:1.7;margin-top:26px}
+445  html.m3d #help{position:fixed;inset:0;z-index:70;background:rgba(26,6,18,.82);display:none;align-items:center;justify-content:center;padding:18px}
+446  html.m3d #help.on{display:flex}
+447  html.m3d #help .box{background:var(--panel2);border:1px solid var(--line);border-radius:18px;padding:24px;max-width:500px;width:100%}
+448  @media (max-width:520px){
+449  html.m3d .trow{grid-template-columns:110px 1fr 30px;font-size:.86rem}
+450  }
+451  @media print{
+452  html.m3d #gl,html.m3d #hud,html.m3d #cap,html.m3d #mir,html.m3d #hint,html.m3d #goBtn,html.m3d #joy,html.m3d #fade,html.m3d #help,html.m3d .acts{display:none!important}
+453  html.m3d,html.m3d body{overflow:visible;height:auto;background:#fff;color:#222}
+454  html.m3d #stage{position:static;display:block;background:#fff!important;overflow:visible}
+455  html.m3d .card{background:#fff;border-color:#bbb;break-inside:avoid}
+456  html.m3d .card p,html.m3d .lead,html.m3d h2.big,html.m3d h3,html.m3d .muted,html.m3d .tnote,html.m3d .dsub,html.m3d .foot,html.m3d .trow,html.m3d .dhead,html.m3d .agent p,html.m3d .agent .ahead{color:#222!important}
+457  html.m3d .tag,html.m3d .kicker,html.m3d .card p em,html.m3d h2.big span{color:#8a2a4a!important}
+458  }
+459  
+460  /* ── the switch between the two views ── */
+461  html.m2d #gl,html.m2d #fade,html.m2d #cap,html.m2d #mir,html.m2d #hint,html.m2d #goBtn,html.m2d #joy,html.m2d #help,html.m2d #tools{display:none!important}
+462  html.m2d #hud{display:contents}
+463  html.m3d #bg,html.m3d #tint,html.m3d #vig,html.m3d #themeBtn,html.m3d #modeBtn2{display:none!important}
+464  #modeBtn2{position:fixed;top:14px;right:128px;z-index:60;display:inline-flex;align-items:center;gap:8px;min-height:44px;padding:10px 16px;
+465    cursor:pointer;background:var(--surface);color:var(--ink);border:1px solid var(--border);border-radius:40px;
+466    font-family:var(--sans);font-size:.8rem;font-weight:600;letter-spacing:.04em;box-shadow:var(--shadow);transition:.25s}
+467  #modeBtn2:hover{border-color:var(--accent);color:var(--accent)}
+468  @media(max-width:600px){#modeBtn2{top:10px;right:104px;padding:10px 13px;font-size:.74rem}}
+469  @media print{#modeBtn2{display:none!important}}
+470  html.m3d .tool.wide{width:auto;padding:0 14px;border-radius:999px;font-size:.84rem;font-weight:600;white-space:nowrap}
+471  @media(max-width:520px){html.m3d .tool.wide{padding:0 11px;font-size:.76rem}}
+472  html.m2d .msw,html.m3d .msw{display:inline-flex;gap:4px;padding:4px;border-radius:999px;margin:0 0 26px;border:1px solid var(--line)}
+473  html.m2d .msw button,html.m3d .msw button{border:0;background:transparent;color:var(--ink);font:600 .9rem var(--sans);padding:10px 18px;border-radius:999px;cursor:pointer;letter-spacing:.02em}
+474  html.m2d .msw button.on{background:var(--rose-ink);color:#fff}
+475  html.m3d .msw button.on{background:var(--btn);color:var(--btnink)}
+476  .msw button:focus-visible{outline:3px solid var(--accent,#ffd596);outline-offset:2px}
+477  html.m2d .mnote,html.m3d .mnote{font-size:.88rem;color:var(--mut);margin:0 0 22px}
+478  
 ```
 
 ---
 
-### 8.3 · `index.html` — application logic
+### 8.3 · `index.html` — the Questions view and the shared engine
 
-Canvas background engine, the eight threads, 26 scenarios with weight vectors, the Mirror mechanic, the three-door scoring engine, the agent council, the report renderer, and cloud persistence.
+The engine (threads, scenarios, Mirror, door scoring, council), storage and cloud, and the classic screens, report and share card.
 
 ```js
    1  
@@ -523,1081 +797,2716 @@ Canvas background engine, the eight threads, 26 scenarios with weight vectors, t
    7     At the verdict they meet — or you see exactly why they can't.
    8     ═══════════════════════════════════════════════════════════════ */
    9  
-  10  /* ── 0. THE LIVING BACKGROUND ────────────────────────────────── */
-  11  const bg = document.getElementById('bg'), bx = bg.getContext('2d');
-  12  let W=0,H=0,DPR=1;
-  13  function sizeBG(){
-  14    DPR=Math.min(2,window.devicePixelRatio||1);
-  15    W=innerWidth;H=innerHeight;
-  16    bg.width=W*DPR;bg.height=H*DPR;
-  17    bg.style.width=W+'px';bg.style.height=H+'px';
-  18    bx.setTransform(DPR,0,0,DPR,0,0);
-  19  }
-  20  sizeBG(); addEventListener('resize',sizeBG);
-  21  
-  22  /* moods — each chapter is a different room of the same night */
-  23  const MOODS={
-  24    intro:   {a:[224,87,122], b:[157,134,232], glow:[217,168,96], n:60, tint:'radial-gradient(1200px 800px at 20% -10%, rgba(122,35,56,.24), transparent 60%),radial-gradient(900px 700px at 90% 110%, rgba(106,86,168,.2), transparent 60%)'},
-  25    house:   {a:[224,140,90],  b:[217,168,96],  glow:[224,140,90], n:55, tint:'radial-gradient(1100px 760px at 30% -10%, rgba(150,84,32,.22), transparent 60%),radial-gradient(800px 600px at 85% 110%, rgba(122,35,56,.18), transparent 60%)'},
-  26    dark:    {a:[95,127,184],  b:[106,86,168],  glow:[120,140,220],n:32, tint:'radial-gradient(1100px 760px at 50% -20%, rgba(30,42,90,.3), transparent 60%),radial-gradient(800px 600px at 50% 120%, rgba(16,10,40,.45), transparent 60%)'},
-  27    fork:    {a:[224,87,122],  b:[79,156,150],  glow:[217,168,96], n:55, tint:'radial-gradient(1000px 760px at 8% 50%, rgba(122,35,56,.26), transparent 55%),radial-gradient(1000px 760px at 92% 50%, rgba(28,84,80,.26), transparent 55%)'},
-  28    mirror:  {a:[200,200,225], b:[157,134,232], glow:[190,180,230],n:45, tint:'radial-gradient(1100px 760px at 50% -10%, rgba(120,110,180,.2), transparent 60%),radial-gradient(800px 600px at 50% 115%, rgba(60,50,110,.28), transparent 60%)'},
-  29    dawn:    {a:[240,180,130], b:[224,120,130], glow:[240,190,140],n:60, tint:'radial-gradient(1200px 800px at 50% 115%, rgba(180,110,60,.24), transparent 60%),radial-gradient(900px 700px at 50% -10%, rgba(122,35,56,.16), transparent 60%)'},
-  30    verdict: {a:[217,168,96],  b:[224,87,122],  glow:[217,168,96], n:80, tint:'radial-gradient(1200px 900px at 50% 30%, rgba(150,105,40,.22), transparent 65%),radial-gradient(900px 700px at 50% 110%, rgba(122,35,56,.2), transparent 60%)'}
-  31  };
-  32  let mood = {...MOODS.intro}, target = MOODS.intro;
-  33  function setMood(name){
-  34    target = MOODS[name];
-  35    document.getElementById('tint').style.background = target.tint;
-  36  }
-  37  const lerp=(a,b,t)=>a+(b-a)*t;
-  38  const lerpC=(a,b,t)=>[lerp(a[0],b[0],t),lerp(a[1],b[1],t),lerp(a[2],b[2],t)];
-  39  
-  40  /* petals of light */
-  41  const P=[];
-  42  function spawn(i){
-  43    return { x:Math.random()*W, y:Math.random()*H,
-  44      r:1+Math.random()*2.6, s:.12+Math.random()*.5,
-  45      ph:Math.random()*Math.PI*2, sw:.3+Math.random()*.9,
-  46      which:Math.random()<.5?0:1, tw:Math.random()*Math.PI*2 };
-  47  }
-  48  for(let i=0;i<90;i++) P.push(spawn(i));
-  49  
-  50  let braid = 0;           // 0 = threads apart, 1 = woven (set by progress)
-  51  let braidT = 0;          // eased
-  52  let heart = 0;           // verdict flourish 0→1
-  53  let t0 = performance.now();
-  54  
-  55  const reduceMotion = matchMedia('(prefers-reduced-motion: reduce)').matches;
-  56  
-  57  function threadY(base, x, t, phase, amp){
-  58    return base
-  59      + Math.sin(x*0.006 + t*0.00042 + phase)*amp
-  60      + Math.sin(x*0.0021 - t*0.00027 + phase*1.7)*amp*0.6;
-  61  }
-  62  function drawThread(col, base, phase, t, alpha){
-  63    bx.beginPath();
-  64    const amp = lerp(H*0.16, H*0.05, braidT);
-  65    for(let x=-20;x<=W+20;x+=14){
-  66      const y=threadY(base,x,t,phase,amp);
-  67      x===-20?bx.moveTo(x,y):bx.lineTo(x,y);
-  68    }
-  69    bx.strokeStyle=`rgba(${col[0]|0},${col[1]|0},${col[2]|0},${alpha})`;
-  70    bx.lineWidth=1.1; bx.stroke();
-  71  }
-  72  
-  73  function frame(now){
-  74    const t=now-t0;
-  75    // ease colors + braid
-  76    ['a','b','glow'].forEach(k=>{ mood[k]=lerpC(mood[k],target[k],.02); });
-  77    mood.n = lerp(mood.n||60, target.n, .02);
-  78    braidT = lerp(braidT, braid, .012);
-  79    bx.clearRect(0,0,W,H);
-  80    bx.globalCompositeOperation='lighter';
+  10  /* ── which view is showing: '3d' (the default) or 'classic' ─────
+  11     Both views share one engine and one reading (S). Switching moves the
+  12     same, half-finished reading from one view to the other. */
+  13  let PLAY_MODE='3d', SWITCHES=0, STARTED=false, FINISHED=false;
+  14  
+  15  /* ── 0. THE LIVING BACKGROUND ────────────────────────────────── */
+  16  /* ── theme ───────────────────────────────────────────────────────
+  17     Light is the default: it reads in daylight and on a phone.
+  18     The choice is remembered per browser. */
+  19  let LIGHT = true;
+  20  function applyTheme(t){
+  21    LIGHT = (t !== 'dark');
+  22    document.documentElement.setAttribute('data-theme', LIGHT ? 'light' : 'dark');
+  23    const i=document.getElementById('themeIcon'), x=document.getElementById('themeTxt');
+  24    if(i) i.textContent = LIGHT ? '\u263E' : '\u2600';
+  25    if(x) x.textContent = LIGHT ? 'Dark' : 'Light';
+  26    try{ localStorage.setItem('bridge_theme', LIGHT ? 'light' : 'dark'); }catch(e){}
+  27    if(typeof buildRail==='function' && document.getElementById('r_AUT')) buildRail();
+  28  }
+  29  (function(){
+  30    let saved=null;
+  31    try{ saved=localStorage.getItem('bridge_theme'); }catch(e){}
+  32    // Light always wins by default. Readability is the point; the dark
+  33    // theme is an opt-in, not something a system setting imposes.
+  34    applyTheme(saved === 'dark' ? 'dark' : 'light');
+  35  })();
+  36  document.getElementById('themeBtn').addEventListener('click',()=>applyTheme(LIGHT?'dark':'light'));
+  37  
+  38  const bg = document.getElementById('bg'), bx = bg.getContext('2d');
+  39  let W=0,H=0,DPR=1;
+  40  function sizeBG(){
+  41    DPR=Math.min(2,window.devicePixelRatio||1);
+  42    W=innerWidth;H=innerHeight;
+  43    bg.width=W*DPR;bg.height=H*DPR;
+  44    bg.style.width=W+'px';bg.style.height=H+'px';
+  45    bx.setTransform(DPR,0,0,DPR,0,0);
+  46  }
+  47  sizeBG(); addEventListener('resize',sizeBG);
+  48  
+  49  /* moods — each chapter is a different room of the same night */
+  50  const MOODS={
+  51    intro:   {a:[224,87,122], b:[157,134,232], glow:[217,168,96], n:60, tint:'radial-gradient(1200px 800px at 20% -10%, rgba(122,35,56,.24), transparent 60%),radial-gradient(900px 700px at 90% 110%, rgba(106,86,168,.2), transparent 60%)'},
+  52    house:   {a:[224,140,90],  b:[217,168,96],  glow:[224,140,90], n:55, tint:'radial-gradient(1100px 760px at 30% -10%, rgba(150,84,32,.22), transparent 60%),radial-gradient(800px 600px at 85% 110%, rgba(122,35,56,.18), transparent 60%)'},
+  53    dark:    {a:[95,127,184],  b:[106,86,168],  glow:[120,140,220],n:32, tint:'radial-gradient(1100px 760px at 50% -20%, rgba(30,42,90,.3), transparent 60%),radial-gradient(800px 600px at 50% 120%, rgba(16,10,40,.45), transparent 60%)'},
+  54    fork:    {a:[224,87,122],  b:[79,156,150],  glow:[217,168,96], n:55, tint:'radial-gradient(1000px 760px at 8% 50%, rgba(122,35,56,.26), transparent 55%),radial-gradient(1000px 760px at 92% 50%, rgba(28,84,80,.26), transparent 55%)'},
+  55    mirror:  {a:[200,200,225], b:[157,134,232], glow:[190,180,230],n:45, tint:'radial-gradient(1100px 760px at 50% -10%, rgba(120,110,180,.2), transparent 60%),radial-gradient(800px 600px at 50% 115%, rgba(60,50,110,.28), transparent 60%)'},
+  56    dawn:    {a:[240,180,130], b:[224,120,130], glow:[240,190,140],n:60, tint:'radial-gradient(1200px 800px at 50% 115%, rgba(180,110,60,.24), transparent 60%),radial-gradient(900px 700px at 50% -10%, rgba(122,35,56,.16), transparent 60%)'},
+  57    verdict: {a:[217,168,96],  b:[224,87,122],  glow:[217,168,96], n:80, tint:'radial-gradient(1200px 900px at 50% 30%, rgba(150,105,40,.22), transparent 65%),radial-gradient(900px 700px at 50% 110%, rgba(122,35,56,.2), transparent 60%)'}
+  58  };
+  59  let mood = {...MOODS.intro}, target = MOODS.intro;
+  60  function setMood(name){
+  61    target = MOODS[name];
+  62    document.getElementById('tint').style.background = target.tint;
+  63  }
+  64  const lerp=(a,b,t)=>a+(b-a)*t;
+  65  const lerpC=(a,b,t)=>[lerp(a[0],b[0],t),lerp(a[1],b[1],t),lerp(a[2],b[2],t)];
+  66  
+  67  /* petals of light */
+  68  const P=[];
+  69  function spawn(i){
+  70    return { x:Math.random()*W, y:Math.random()*H,
+  71      r:1+Math.random()*2.6, s:.12+Math.random()*.5,
+  72      ph:Math.random()*Math.PI*2, sw:.3+Math.random()*.9,
+  73      which:Math.random()<.5?0:1, tw:Math.random()*Math.PI*2 };
+  74  }
+  75  for(let i=0;i<90;i++) P.push(spawn(i));
+  76  
+  77  let braid = 0;           // 0 = threads apart, 1 = woven (set by progress)
+  78  let braidT = 0;          // eased
+  79  let heart = 0;           // verdict flourish 0→1
+  80  let t0 = performance.now();
   81  
-  82    // the two threads — far apart at first, braiding toward centre
-  83    const mid=H*0.52;
-  84    const sep = lerp(H*0.26, 0, braidT);
-  85    const ph2 = lerp(Math.PI, Math.PI*2, braidT);   // phase difference closes → they weave
-  86    for(let pass=0;pass<3;pass++){
-  87      const a=(.05-pass*.013)*(1+heart*.8);
-  88      bx.save(); bx.filter=`blur(${pass*2}px)`;
-  89      drawThread(mood.a, mid-sep, 0,   t, a);
-  90      drawThread(mood.b, mid+sep, ph2, t, a);
-  91      bx.restore();
-  92    }
-  93  
-  94    // petals
-  95    const count=Math.round(mood.n);
-  96    for(let i=0;i<count;i++){
-  97      const p=P[i];
-  98      p.ph+=0.006*p.sw; p.tw+=0.03;
-  99      p.y-=p.s*(reduceMotion?.4:1);
- 100      p.x+=Math.sin(p.ph)*.35;
- 101      if(p.y<-10){Object.assign(p,spawn(i));p.y=H+8;}
- 102      const c=p.which? mood.a: mood.b;
- 103      const twinkle=.35+.3*Math.sin(p.tw);
- 104      const g=bx.createRadialGradient(p.x,p.y,0,p.x,p.y,p.r*4);
- 105      g.addColorStop(0,`rgba(${c[0]|0},${c[1]|0},${c[2]|0},${twinkle})`);
- 106      g.addColorStop(1,'rgba(0,0,0,0)');
- 107      bx.fillStyle=g;
- 108      bx.beginPath();bx.arc(p.x,p.y,p.r*4,0,7);bx.fill();
- 109    }
- 110  
- 111    // verdict heart of light where the threads meet
- 112    if(heart>0.01){
- 113      const g=bx.createRadialGradient(W/2,mid,0,W/2,mid,220);
- 114      const gl=mood.glow;
- 115      g.addColorStop(0,`rgba(${gl[0]|0},${gl[1]|0},${gl[2]|0},${.14*heart})`);
- 116      g.addColorStop(1,'rgba(0,0,0,0)');
- 117      bx.fillStyle=g;bx.beginPath();bx.arc(W/2,mid,220,0,7);bx.fill();
- 118    }
- 119  
- 120    bx.globalCompositeOperation='source-over';
- 121    requestAnimationFrame(frame);
- 122  }
- 123  requestAnimationFrame(frame);
- 124  
- 125  /* ── 1. THE THREADS (the eight measures) ─────────────────────── */
- 126  const THREADS = [
- 127    {k:'AUT', name:'Self-Authorship',    c:'#d9a860'},
- 128    {k:'KIN', name:'Kinship Pull',       c:'#e0577a'},
- 129    {k:'ANX', name:'Anxious Wiring',     c:'#c96f4a'},
- 130    {k:'AVO', name:'Avoidant Wiring',    c:'#5f7fb8'},
- 131    {k:'AMB', name:'Ambiguity Tolerance',c:'#4f9c96'},
- 132    {k:'REG', name:'Regret of Inaction', c:'#9d86e8'},
- 133    {k:'PRS', name:'Inherited Pressure', c:'#b8556e'},
- 134    {k:'RDY', name:'Readiness',          c:'#cbb27a'}
- 135  ];
- 136  
- 137  const S = {
- 138    name:'', gender:'', age:'', familyVolume:50,
- 139    T:{AUT:50,KIN:50,ANX:40,AVO:40,AMB:50,REG:50,PRS:0,RDY:50},
- 140    coh:100, mirrors:[], answers:[], external:false
- 141  };
- 142  
- 143  /* ── 2. THE SCENARIOS ────────────────────────────────────────── */
- 144  const CHAPTERS = [
- 145    {n:'I', mood:'house', t:'The House You Grew Up In',
- 146     b:'Before anyone asks who you will marry, someone already taught you what a marriage is. Usually without saying a word. Walk back through that house. The lights are still on.'},
- 147    {n:'II', mood:'dark', t:'The Room With No Lights',
- 148     b:'This chapter is not about romance. It is about what you do when the person you love goes quiet, and you cannot see their face, and the only voice left in the room is yours.'},
- 149    {n:'III', mood:'fork', t:'The Fork',
- 150     b:'Two doors. One you open. One is opened for you. The difference is not comfort — it is who holds the story afterwards, and who you get to blame when the story turns.'},
- 151    {n:'IV', mood:'mirror', t:'The Mirror',
- 152     b:'Here you answer everything twice. Once as yourself. Once as the person the world expects you to be. The distance between those two answers is the most honest number in this whole reading — and no one has ever measured yours.'},
- 153    {n:'V', mood:'dawn', t:'Ten Years From Now',
- 154     b:'You are older now. The choice is long made; the wedding photographs have started to look like photographs of other people. These are not questions about the future. They are questions about what you can forgive yourself for.'}
- 155  ];
- 156  
- 157  const Q = [
- 158  /* ── CHAPTER I · KINSHIP ─────────────────────────────────────── */
- 159  {ch:0, s:"Dinner. The good plates, which means something is being discussed. Your chair is the one you have sat in since you were seven.",
- 160   t:"You are nineteen. You've made a decision your parents disagree with — nothing dramatic. A course. A city. Nobody shouts. Your mother just goes quiet.",
- 161   o:[
- 162    {t:"The silence works. I fold before dessert.",                  w:{KIN:14,AUT:-10,RDY:-3}},
- 163    {t:"I hold. But I carry that silence around for weeks.",         w:{KIN:8,AUT:4,ANX:6}},
- 164    {t:"I hold, and I let her carry it.",                            w:{KIN:-8,AUT:12}},
- 165    {t:"I never made the decision. I checked first.",                w:{KIN:16,AUT:-14,RDY:-4}}]},
- 166  
- 167  {ch:0, s:"Every house has a weather. Some houses you could cry in. Some houses you learned to close the door first.",
- 168   t:"Be honest about that house. When something went wrong for you, what did it become?",
- 169   o:[
- 170    {t:"A place that closed around me. Warm.",                       w:{KIN:14,RDY:7,AVO:-6}},
- 171    {t:"A place that had strong opinions about it.",                 w:{KIN:8,ANX:6}},
- 172    {t:"A place I didn't tell.",                                     w:{KIN:-12,AVO:10,RDY:-4}},
- 173    {t:"A place that needed me to be fine.",                         w:{KIN:4,AVO:8,RDY:-6,ANX:4}}]},
- 174  
- 175  {ch:0, s:"A living room full of relatives. Sweets on a tray. Two families performing ease at each other, and in the middle of it, your cousin — smiling the smile you know is their public one.",
- 176   t:"The match is good on paper. Everyone is pleased. Watching it happen — what actually moves in your chest?",
- 177   o:[
- 178    {t:"Relief. Somebody is holding the map.",                       w:{KIN:12,AMB:-10,AUT:-8}},
- 179    {t:"Curiosity. It could work. It often does.",                   w:{KIN:6,AMB:4,RDY:3}},
- 180    {t:"A small cold thing. It looks like a transaction.",           w:{KIN:-10,AUT:12}},
- 181    {t:"Nothing about them. I'm calculating when it's my turn.",     w:{ANX:8,RDY:-5}}]},
- 182  
- 183  {ch:0, s:"Imagine the wedding happened anyway. Your side of the hall, half empty. The photographs are beautiful and everyone in them is doing arithmetic.",
- 184   t:"You married someone your family never accepted. Never cruel — just never warm. How long before that costs you something real?",
- 185   o:[
- 186    {t:"Day one. It would cost me on day one.",                      w:{KIN:16,AUT:-6}},
- 187    {t:"Three or four years. Around the first child.",               w:{KIN:10,AMB:4}},
- 188    {t:"It would cost them. Not me.",                                w:{KIN:-14,AUT:10,AVO:6}},
- 189    {t:"I don't know. And that not-knowing is the frightening part.",w:{AMB:-8,KIN:4,RDY:-3}}]},
- 190  
- 191  {ch:0, s:"You have the receipts, the dates, the screenshot. You are, for once, unambiguously right. The proof is warm in your pocket all through dinner.",
- 192   t:"Your parents are wrong about something that matters, and you can prove it. What do you do with the proof?",
- 193   o:[
- 194    {t:"Keep it. Being right isn't worth the room.",                 w:{KIN:12,AUT:-10,AVO:5}},
- 195    {t:"Show it gently, and let them keep their face.",              w:{KIN:8,AUT:6,RDY:9}},
- 196    {t:"Put it on the table.",                                       w:{AUT:14,KIN:-8}},
- 197    {t:"Show it to everyone except them.",                           w:{KIN:-6,AVO:8,RDY:-7,c:-8}}]},
- 198  
- 199  /* ── CHAPTER II · ATTACHMENT ─────────────────────────────────── */
- 200  {ch:1, s:"The phone is face-down. You turned it face-down on purpose, which is how you know it has already won.",
- 201   t:"Someone you love hasn't replied in nine hours. Nothing is wrong. Nine hours.",
- 202   o:[
- 203    {t:"I haven't checked. Genuinely.",                              w:{ANX:-12,AVO:6}},
- 204    {t:"I've checked. I'm fine. I've checked again.",                w:{ANX:14}},
- 205    {t:"I've built three explanations and two of them end with me alone.", w:{ANX:18,RDY:-5}},
- 206    {t:"I noticed. And I let it be nine hours.",                     w:{ANX:-14,RDY:9}}]},
- 207  
- 208  {ch:1, s:"The kind of fight where afterwards you both stand very still, surprised at the size of what came out. And then — they move first.",
- 209   t:"A real fight. Voices. Then they stop, and step toward you.",
- 210   o:[
- 211    {t:"I step toward them.",                                        w:{ANX:-6,AVO:-12,RDY:9}},
- 212    {t:"I need the room first. Then I can.",                         w:{AVO:8,RDY:3}},
- 213    {t:"I hold on, so they can't leave the room.",                   w:{ANX:16}},
- 214    {t:"I go very calm and very far away — still standing there.",   w:{AVO:16}}]},
- 215  
- 216  {ch:1, s:"They call you before they call anyone else. For everything. The good news, the flat tire, the 2am spiral. You are the first number.",
- 217   t:"What does it feel like when someone needs you a great deal?",
- 218   o:[
- 219    {t:"Like being chosen.",                                         w:{ANX:8,AVO:-8}},
- 220    {t:"Like being useful — which I confuse with being loved.",      w:{ANX:12,RDY:-6}},
- 221    {t:"Like a weight I agreed to carry.",                           w:{AVO:12}},
- 222    {t:"Like an ordinary Tuesday.",                                  w:{AVO:-6,ANX:-6,RDY:10}}]},
- 223  
- 224  {ch:1, s:"Sunday morning. Tea going cold. They are reading in the next room and you can hear the pages turn. Nothing is happening. Nothing has happened for months.",
- 225   t:"The relationship is calm. Six months of calm. No drama, no crisis, no proving.",
- 226   o:[
- 227    {t:"That is the entire point.",                                  w:{ANX:-14,RDY:11}},
- 228    {t:"I keep waiting for the part where it turns.",                w:{ANX:14,AMB:-6}},
- 229    {t:"I get restless. I miss the electricity.",                    w:{ANX:10,AMB:6,RDY:-4}},
- 230    {t:"I start pulling back without deciding to.",                  w:{AVO:14,RDY:-6}}]},
- 231  
- 232  {ch:1, s:"There is a door in you that certain conversations walk past. Everyone who loves you has stood outside it at some point, not knowing it was there.",
- 233   t:"You have been hurt in a way you have never told anyone. Where does it live now?",
- 234   o:[
- 235    {t:"I told someone. It's smaller now.",                          w:{RDY:13,ANX:-5,AVO:-5}},
- 236    {t:"It lives in how quickly I leave.",                           w:{AVO:14,RDY:-8}},
- 237    {t:"It lives in how hard I hold.",                               w:{ANX:14,RDY:-8}},
- 238    {t:"Still sealed. I'd rather not open it.",                      w:{AVO:10,RDY:-11}}]},
- 239  
- 240  /* ── CHAPTER III · AUTONOMY & AMBIGUITY ──────────────────────── */
- 241  {ch:2, s:"A thought experiment with teeth. Two whole lives, laid out side by side like coats. You may put on exactly one.",
- 242   t:"In one life, you chose — and it is harder. In the other, it was chosen for you — and it is easier. Both end well. Both.",
- 243   o:[
- 244    {t:"The one I chose. Obviously.",                                w:{AUT:16}},
- 245    {t:"The one I chose — and I'd need to say that out loud sometimes.", w:{AUT:12,ANX:5}},
- 246    {t:"The easier one. I'm not performing anything for anyone.",    w:{AUT:-14,KIN:6,RDY:4}},
- 247    {t:"I want to have chosen the easier one.",                      w:{AUT:6,AMB:-8,RDY:-4,c:-10}}]},
- 248  
- 249  {ch:2, s:"You know their coffee order and their mother's name and the exact sound of their key in the door. And still — the question sits with you at breakfast.",
- 250   t:"Six months in, and you still do not know if this is it.",
- 251   o:[
- 252    {t:"Six months is nothing. Keep going.",                         w:{AMB:16}},
- 253    {t:"Six months means something is already wrong.",               w:{AMB:-14}},
- 254    {t:"I'd ask them where we are.",                                 w:{AMB:-4,RDY:11}},
- 255    {t:"I'd stay, and quietly start locating the exit.",             w:{AMB:-8,AVO:10,RDY:-7,c:-8}}]},
- 256  
- 257  {ch:2, s:"An aunt did the work. Photographs, professions, families known for two generations. It arrives folded, like a menu, like a blessing, like a trap — you can't decide which.",
- 258   t:"Someone hands you a shortlist. Three people. All genuinely good, all vetted, all willing.",
- 259   o:[
- 260    {t:"Thank god. Let's start.",                                    w:{AUT:-14,KIN:10,AMB:-8}},
- 261    {t:"I'll meet them. My terms, my pace, my no.",                  w:{AUT:8,KIN:8,RDY:7}},
- 262    {t:"A list of people is not a list of people.",                  w:{AUT:14,KIN:-8}},
- 263    {t:"I'd meet all three, choose none, and do it again next year.",w:{AMB:8,AUT:6,RDY:-7,c:-6}}]},
- 264  
- 265  {ch:2, s:"Years from now, someone young will ask you — half joking, entirely serious — how you knew. You will give them one sentence. This one.",
- 266   t:"What actually makes a marriage <em>yours</em>?",
- 267   o:[
- 268    {t:"That I picked it.",                                          w:{AUT:16}},
- 269    {t:"That I stayed in it.",                                       w:{AUT:-6,KIN:6,RDY:9}},
- 270    {t:"That both families are in the photograph.",                  w:{KIN:14,AUT:-4}},
- 271    {t:"That I could have left, and didn't.",                        w:{AUT:12,KIN:8,RDY:6}}]},
- 272  
- 273  {ch:2, s:"A sealed envelope on the left. An open horizon on the right. Whichever you touch, the other one turns to smoke — and you will remember the smoke.",
- 274   t:"Certainty now, or the possibility of something better later. No take-backs either way.",
- 275   o:[
- 276    {t:"Certainty. I know what uncertainty does to me.",             w:{AMB:-16,KIN:6}},
- 277    {t:"Possibility. I'd rather ache than settle.",                  w:{AMB:16,REG:8}},
- 278    {t:"Certainty — and I'd wonder about it for years.",             w:{AMB:-8,REG:10,RDY:-4,c:-6}},
- 279    {t:"Depends entirely on the day you ask me.",                    w:{AMB:4,RDY:-7,c:-12}}]},
- 280  
- 281  /* ── CHAPTER V · REGRET ──────────────────────────────────────── */
- 282  {ch:4, s:"Rain on the windscreen. The groceries going warm in the back seat. You could go inside. You don't, not yet. This is the only room in your life that is entirely yours.",
- 283   t:"Ten years from now. You are alone in a parked car, engine off. Which sentence arrives?",
- 284   o:[
- 285    {t:"“I should have tried.”",                            w:{REG:18}},
- 286    {t:"“I shouldn't have blown up my life for that.”",     w:{REG:-16}},
- 287    {t:"“I did it right, and I still don't know if it was mine.”", w:{REG:10,AUT:8}},
- 288    {t:"No sentence arrives. I'm alright.",                          w:{REG:-6,RDY:9}}]},
- 289  
- 290  {ch:4, s:"They are sixteen and furious and standing in your kitchen, asking how you could possibly understand. And you realise you are about to hand them the sentence you built your life on.",
- 291   t:"Which regret would you rather one day explain to a child of your own?",
- 292   o:[
- 293    {t:"“I chose someone, and it was hard.”",               w:{REG:14,AUT:8}},
- 294    {t:"“I listened to people who loved me.”",              w:{REG:-14,KIN:10}},
- 295    {t:"“I waited too long to be sure.”",                   w:{REG:8,AMB:-6,RDY:-4}},
- 296    {t:"Neither. I want a third answer.",                            w:{AUT:6,KIN:6,AMB:5}}]},
- 297  
- 298  {ch:4, s:"An anniversary dinner, the twentieth. The waiter assumes you're happy, and he is not wrong, exactly. Across the table: the most familiar face in the world.",
- 299   t:"Twenty years in. The marriage is good. Not thrilling — steady, kind, unsurprising.",
- 300   o:[
- 301    {t:"That is the definition of success.",                         w:{REG:-12,AMB:-6,RDY:11}},
- 302    {t:"That's a slow death, and I'd feel it by year five.",         w:{REG:14,AMB:8}},
- 303    {t:"Good. And I'd need one thing that is only mine.",            w:{REG:6,AUT:10,RDY:9}},
- 304    {t:"I'd stay, and quietly stop being there.",                    w:{AVO:14,RDY:-11}}]},
- 305  
- 306  {ch:4, s:"Not the list you'd post. Not the list your friends would clap for. The real one — the one you'd only say with the lights off.",
- 307   t:"Right now, honestly — could you name what you <em>need</em> from a partner? Not what you like. Need.",
- 308   o:[
- 309    {t:"Yes. Three things. I could say them out loud right now.",    w:{RDY:18}},
- 310    {t:"Roughly. I'd fumble it.",                                    w:{RDY:4}},
- 311    {t:"No. I'd describe a person instead of a need.",               w:{RDY:-9}},
- 312    {t:"Nobody has ever asked me that.",                             w:{RDY:-5}}]},
- 313  
- 314  {ch:4, s:"Last one. Close your eyes if you need to. Empty hall. No audience, no aunties, no group chat, no God watching through anyone else's eyes. Just you and the choice.",
- 315   t:"If no one — not one single person — would ever know or judge your choice, does the choice change?",
- 316   o:[
- 317    {t:"No. Same answer.",                                           w:{RDY:14,c:12}},
- 318    {t:"Yes. Completely.",                                           w:{RDY:-9,c:-20,ext:1}},
- 319    {t:"It gets easier. Not different.",                             w:{RDY:9,AUT:6,c:6}},
- 320    {t:"I don't know who I'd be without the judging.",               w:{RDY:-13,c:-16,ext:1}}]}
- 321  ];
- 322  
- 323  /* ── 3. THE MIRROR ───────────────────────────────────────────── */
- 324  const MIRROR = [
- 325   {s:"Two people at the edge of becoming something. One of them has to say it first, and saying it first is a kind of falling.",
- 326    t:"Who moves first? Who says the thing that cannot be taken back?",
- 327    L:"They should", R:"I should", w:{AUT:6}},
- 328   {s:"Two careers, one city between them. The boxes are flat-packed in the hallway, waiting to find out whose books go in them.",
- 329    t:"One of you gives up a city for the other's work. Who packs?",
- 330    L:"I do", R:"They do", w:{}},
- 331   {s:"The bill arrives. One of you reaches faster, and both of you notice, and neither of you says anything about what it means.",
- 332    t:"One of you earns significantly more. How much does that reshape the marriage?",
- 333    L:"Not at all", R:"It defines it", w:{}},
- 334   {s:"Mid-argument. Something true and hot is rising in your throat, and somewhere behind your eyes a voice says: careful — remember what you're supposed to be.",
- 335    t:"In a fight, how much feeling is allowed to show on your face?",
- 336    L:"None. Stay level.", R:"All of it.", w:{AVO:6}},
- 337   {s:"Another birthday. The candles get counted twice — once by you, once by everyone who loves you and has opinions about your timeline.",
- 338    t:"The clock. How much does age press on the decision?",
- 339    L:"It doesn't", R:"It runs everything", w:{AMB:-5,RDY:-4}},
- 340   {s:"A phone call in the night, a parent's voice suddenly older than you remembered. Someone will rearrange their whole life now. The question is whose life bends.",
- 341    t:"After the wedding — whose parents get cared for, and by whom?",
- 342    L:"Each side carries its own", R:"It lands on me", w:{}}
- 343  ];
+  82  const reduceMotion = matchMedia('(prefers-reduced-motion: reduce)').matches;
+  83  
+  84  function threadY(base, x, t, phase, amp){
+  85    return base
+  86      + Math.sin(x*0.006 + t*0.00042 + phase)*amp
+  87      + Math.sin(x*0.0021 - t*0.00027 + phase*1.7)*amp*0.6;
+  88  }
+  89  function drawThread(col, base, phase, t, alpha){
+  90    bx.beginPath();
+  91    const amp = lerp(H*0.16, H*0.05, braidT);
+  92    for(let x=-20;x<=W+20;x+=14){
+  93      const y=threadY(base,x,t,phase,amp);
+  94      x===-20?bx.moveTo(x,y):bx.lineTo(x,y);
+  95    }
+  96    bx.strokeStyle=`rgba(${col[0]|0},${col[1]|0},${col[2]|0},${alpha})`;
+  97    bx.lineWidth=1.1; bx.stroke();
+  98  }
+  99  
+ 100  function frame(now){
+ 101    if(PLAY_MODE==='3d'){ requestAnimationFrame(frame); return; }   // paused while the 3D world is showing
+ 102    const t=reduceMotion?0:now-t0; // frozen wave shape under reduced motion — no continuous crawl
+ 103    // ease colors + braid
+ 104    ['a','b','glow'].forEach(k=>{ mood[k]=lerpC(mood[k],target[k],.02); });
+ 105    mood.n = lerp(mood.n||60, target.n, .02);
+ 106    braidT = lerp(braidT, braid, .012);
+ 107    bx.clearRect(0,0,W,H);
+ 108    bx.globalCompositeOperation = LIGHT ? 'source-over' : 'lighter';
+ 109  
+ 110    // the two threads — far apart at first, braiding toward centre
+ 111    const mid=H*0.52;
+ 112    const sep = lerp(H*0.26, 0, braidT);
+ 113    const ph2 = lerp(Math.PI, Math.PI*2, braidT);   // phase difference closes → they weave
+ 114    for(let pass=0;pass<3;pass++){
+ 115      const a=(.05-pass*.013)*(1+heart*.8)*(LIGHT?3.1:1);
+ 116      bx.save(); bx.filter=`blur(${pass*2}px)`;
+ 117      drawThread(mood.a, mid-sep, 0,   t, a);
+ 118      drawThread(mood.b, mid+sep, ph2, t, a);
+ 119      bx.restore();
+ 120    }
+ 121  
+ 122    // petals
+ 123    const count=Math.round(mood.n);
+ 124    for(let i=0;i<count;i++){
+ 125      const p=P[i];
+ 126      p.tw+=0.03;
+ 127      if(!reduceMotion){ // spatial drift is skipped under reduced motion; the twinkle (opacity only) stays
+ 128        p.ph+=0.006*p.sw;
+ 129        p.y-=p.s;
+ 130        p.x+=Math.sin(p.ph)*.35;
+ 131        if(p.y<-10){Object.assign(p,spawn(i));p.y=H+8;}
+ 132      }
+ 133      const c=p.which? mood.a: mood.b;
+ 134      const twinkle=(.35+.3*Math.sin(p.tw))*(LIGHT?.5:1);
+ 135      const g=bx.createRadialGradient(p.x,p.y,0,p.x,p.y,p.r*4);
+ 136      g.addColorStop(0,`rgba(${c[0]|0},${c[1]|0},${c[2]|0},${twinkle})`);
+ 137      g.addColorStop(1,'rgba(0,0,0,0)');
+ 138      bx.fillStyle=g;
+ 139      bx.beginPath();bx.arc(p.x,p.y,p.r*4,0,7);bx.fill();
+ 140    }
+ 141  
+ 142    // verdict heart of light where the threads meet
+ 143    if(heart>0.01 && !LIGHT){
+ 144      const g=bx.createRadialGradient(W/2,mid,0,W/2,mid,220);
+ 145      const gl=mood.glow;
+ 146      g.addColorStop(0,`rgba(${gl[0]|0},${gl[1]|0},${gl[2]|0},${.14*heart})`);
+ 147      g.addColorStop(1,'rgba(0,0,0,0)');
+ 148      bx.fillStyle=g;bx.beginPath();bx.arc(W/2,mid,220,0,7);bx.fill();
+ 149    }
+ 150  
+ 151    bx.globalCompositeOperation='source-over';
+ 152    requestAnimationFrame(frame);
+ 153  }
+ 154  requestAnimationFrame(frame);
+ 155  
+ 156  /* ── 1. THE THREADS (the eight measures) ─────────────────────── */
+ 157  const THREADS = [
+ 158    {k:'AUT', name:'Self-Authorship',    c:'#d9a860', cl:'#8a5a12'},
+ 159    {k:'KIN', name:'Kinship Pull',       c:'#e0577a', cl:'#a32d52'},
+ 160    {k:'ANX', name:'Anxious Wiring',     c:'#c96f4a', cl:'#8f4521'},
+ 161    {k:'AVO', name:'Avoidant Wiring',    c:'#5f7fb8', cl:'#3c5a90'},
+ 162    {k:'AMB', name:'Ambiguity Tolerance',c:'#4f9c96', cl:'#1f655e'},
+ 163    {k:'REG', name:'Regret of Inaction', c:'#9d86e8', cl:'#4b3a96'},
+ 164    {k:'PRS', name:'Inherited Pressure', c:'#b8556e', cl:'#8d2b45'},
+ 165    {k:'RDY', name:'Readiness',          c:'#cbb27a', cl:'#7a6526'}
+ 166  ];
+ 167  
+ 168  const S = {
+ 169    name:'', gender:'', age:'', familyVolume:50,
+ 170    T:{AUT:50,KIN:50,ANX:40,AVO:40,AMB:50,REG:50,PRS:0,RDY:50},
+ 171    coh:100, mirrors:[], answers:[], external:false,
+ 172    acc:{expected:null, importance:null}   // family acceptance: recorded, never scored
+ 173  };
+ 174  // Stamped on every saved reading so that data collected under different
+ 175  // calibrations is never mixed by accident. Readings with no "v" are v1.
+ 176  const INSTRUMENT_VERSION='2.0';
+ 177  
+ 178  /* ── 2. THE SCENARIOS ────────────────────────────────────────── */
+ 179  const CHAPTERS = [
+ 180    {n:'I', mood:'house', t:'The House You Grew Up In',
+ 181     b:'Before anyone asks who you will marry, someone already taught you what a marriage is. Usually without saying a word. Walk back through that house. The lights are still on.'},
+ 182    {n:'II', mood:'dark', t:'The Room With No Lights',
+ 183     b:'This chapter is not about romance. It is about what you do when the person you love goes quiet, and you cannot see their face, and the only voice left in the room is yours.'},
+ 184    {n:'III', mood:'fork', t:'The Fork',
+ 185     b:'Two doors. One you open. One is opened for you. The difference is not comfort — it is who holds the story afterwards, and who you get to blame when the story turns.'},
+ 186    {n:'IV', mood:'mirror', t:'The Mirror',
+ 187     b:'Here you answer everything twice. Once as yourself. Once as the person the world expects you to be. The distance between those two answers is the most honest number in this whole reading — and no one has ever measured yours.'},
+ 188    {n:'V', mood:'dawn', t:'Ten Years From Now',
+ 189     b:'You are older now. The choice is long made; the wedding photographs have started to look like photographs of other people. These are not questions about the future. They are questions about what you can forgive yourself for.'},
+ 190    {n:'VI', mood:'intro', t:'The Doorstep',
+ 191     b:'One last room, and it is not about which door. It is about whether you are standing in front of any door yet, and who is standing behind you when you knock.'}
+ 192  ];
+ 193  
+ 194  const Q = [
+ 195  /* Calibration v2.0 (16 Nov 2026). Rules this table now follows, and which
+ 196     test/engine.test.mjs enforces:
+ 197       - a scenario moves at most two traits;
+ 198       - Readiness is moved only by its own items in Chapter VI;
+ 199       - every scored trait is fed by at least four scenarios;
+ 200       - from its starting value each trait can reach both ends of the scale.
+ 201     The two acceptance items carry no weights: they are recorded for
+ 202     research and never change a door. */
+ 203  /* ── CHAPTER I · KINSHIP (with self-authorship) ────────────── */
+ 204  
+ 205  {ch:0, s:"Dinner. The good plates, which means something is being discussed. Your chair is the one you have sat in since you were seven.",
+ 206   t:"You are nineteen. You've made a decision your parents disagree with — nothing dramatic. A course. A city. Nobody shouts. Your mother just goes quiet.",
+ 207   o:[
+ 208    {t:"The silence works. I fold before dessert.",                  w:{KIN:8,AUT:-8}},
+ 209    {t:"I hold. But I carry that silence around for weeks.",         w:{KIN:3,AUT:3}},
+ 210    {t:"I hold, and I let her carry it.",                            w:{KIN:-8,AUT:9}},
+ 211    {t:"I never made the decision. I checked first.",                w:{KIN:6,AUT:-10}}]},
+ 212  
+ 213  {ch:0, s:"Every house has a weather. Some houses you could cry in. Some houses you learned to close the door first.",
+ 214   t:"Be honest about that house. When something went wrong for you, what did it become?",
+ 215   o:[
+ 216    {t:"A place that closed around me. Warm.",                       w:{KIN:8}},
+ 217    {t:"A place that had strong opinions about it.",                 w:{KIN:2}},
+ 218    {t:"A place I didn't tell.",                                     w:{KIN:-10}},
+ 219    {t:"A place that needed me to be fine.",                         w:{KIN:-3}}]},
+ 220  
+ 221  {ch:0, s:"A living room full of relatives. Sweets on a tray. Two families performing ease at each other, and in the middle of it, your cousin — smiling the smile you know is their public one.",
+ 222   t:"The match is good on paper. Everyone is pleased. Watching it happen — what actually moves in your chest?",
+ 223   o:[
+ 224    {t:"Relief. Somebody is holding the map.",                       w:{KIN:8}},
+ 225    {t:"Curiosity. It could work. It often does.",                   w:{KIN:2}},
+ 226    {t:"A small cold thing. It looks like a transaction.",           w:{KIN:-8}},
+ 227    {t:"Nothing about them. I'm calculating when it's my turn.",     w:{}}]},
+ 228  
+ 229  {ch:0, s:"Imagine the wedding happened anyway. Your side of the hall, half empty. The photographs are beautiful and everyone in them is doing arithmetic.",
+ 230   t:"You married someone your family never accepted. Never cruel — just never warm. How long before that costs you something real?",
+ 231   o:[
+ 232    {t:"Day one. It would cost me on day one.",                      w:{KIN:8}},
+ 233    {t:"Three or four years. Around the first child.",               w:{KIN:3}},
+ 234    {t:"It would cost them. Not me.",                                w:{KIN:-8}},
+ 235    {t:"I don't know. And that not-knowing is the frightening part.",w:{}}]},
+ 236  
+ 237  {ch:0, s:"You have the receipts, the dates, the screenshot. You are, for once, unambiguously right. The proof is warm in your pocket all through dinner.",
+ 238   t:"Your parents are wrong about something that matters, and you can prove it. What do you do with the proof?",
+ 239   o:[
+ 240    {t:"Keep it. Being right isn't worth the room.",                 w:{KIN:8,AUT:-8}},
+ 241    {t:"Show it gently, and let them keep their face.",              w:{KIN:2,AUT:4}},
+ 242    {t:"Put it on the table.",                                       w:{AUT:9,KIN:-6}},
+ 243    {t:"Show it to everyone except them.",                           w:{KIN:-4,c:-8}}]},
+ 244  
+ 245  /* ── CHAPTER II · ATTACHMENT (anxious, avoidant) ───────────── */
+ 246  
+ 247  {ch:1, s:"The phone is face-down. You turned it face-down on purpose, which is how you know it has already won.",
+ 248   t:"Someone you love hasn't replied in nine hours. Nothing is wrong. Nine hours.",
+ 249   o:[
+ 250    {t:"I haven't checked. Genuinely.",                              w:{ANX:-6,AVO:4}},
+ 251    {t:"I've checked. I'm fine. I've checked again.",                w:{ANX:8}},
+ 252    {t:"I've built three explanations and two of them end with me alone.", w:{ANX:11}},
+ 253    {t:"I noticed. And I let it be nine hours.",                     w:{ANX:-12,AVO:-6}}]},
+ 254  
+ 255  {ch:1, s:"The kind of fight where afterwards you both stand very still, surprised at the size of what came out. And then — they move first.",
+ 256   t:"A real fight. Voices. Then they stop, and step toward you.",
+ 257   o:[
+ 258    {t:"I step toward them.",                                        w:{ANX:-8,AVO:-10}},
+ 259    {t:"I need the room first. Then I can.",                         w:{AVO:5}},
+ 260    {t:"I hold on, so they can't leave the room.",                   w:{ANX:11}},
+ 261    {t:"I go very calm and very far away — still standing there.",   w:{AVO:11}}]},
+ 262  
+ 263  {ch:1, s:"They call you before they call anyone else. For everything. The good news, the flat tire, the 2am spiral. You are the first number.",
+ 264   t:"What does it feel like when someone needs you a great deal?",
+ 265   o:[
+ 266    {t:"Like being chosen.",                                         w:{ANX:5,AVO:-6}},
+ 267    {t:"Like being useful — which I confuse with being loved.",      w:{ANX:9}},
+ 268    {t:"Like a weight I agreed to carry.",                           w:{AVO:10}},
+ 269    {t:"Like an ordinary Tuesday.",                                  w:{ANX:-10,AVO:-8}}]},
+ 270  
+ 271  {ch:1, s:"Sunday morning. Tea going cold. They are reading in the next room and you can hear the pages turn. Nothing is happening. Nothing has happened for months.",
+ 272   t:"The relationship is calm. Six months of calm. No drama, no crisis, no proving.",
+ 273   o:[
+ 274    {t:"That is the entire point.",                                  w:{ANX:-12,AVO:-8}},
+ 275    {t:"I keep waiting for the part where it turns.",                w:{ANX:9}},
+ 276    {t:"I get restless. I miss the electricity.",                    w:{ANX:7}},
+ 277    {t:"I start pulling back without deciding to.",                  w:{AVO:11}}]},
+ 278  
+ 279  {ch:1, s:"There is a door in you that certain conversations walk past. Everyone who loves you has stood outside it at some point, not knowing it was there.",
+ 280   t:"You have been hurt in a way you have never told anyone. Where does it live now?",
+ 281   o:[
+ 282    {t:"I told someone. It's smaller now.",                          w:{ANX:-10,AVO:-10}},
+ 283    {t:"It lives in how quickly I leave.",                           w:{AVO:11}},
+ 284    {t:"It lives in how hard I hold.",                               w:{ANX:11}},
+ 285    {t:"Still sealed. I'd rather not open it.",                      w:{AVO:6}}]},
+ 286  
+ 287  /* ── CHAPTER III · SELF-AUTHORSHIP & AMBIGUITY ─────────────── */
+ 288  
+ 289  {ch:2, s:"A thought experiment with teeth. Two whole lives, laid out side by side like coats. You may put on exactly one.",
+ 290   t:"In one life, you chose — and it is harder. In the other, it was chosen for you — and it is easier. Both end well. Both.",
+ 291   o:[
+ 292    {t:"The one I chose. Obviously.",                                w:{AUT:9}},
+ 293    {t:"The one I chose — and I'd need to say that out loud sometimes.", w:{AUT:4}},
+ 294    {t:"The easier one. I'm not performing anything for anyone.",    w:{AUT:-10}},
+ 295    {t:"I want to have chosen the easier one.",                      w:{AUT:2,c:-10}}]},
+ 296  
+ 297  {ch:2, s:"You know their coffee order and their mother's name and the exact sound of their key in the door. And still — the question sits with you at breakfast.",
+ 298   t:"Six months in, and you still do not know if this is it.",
+ 299   o:[
+ 300    {t:"Six months is nothing. Keep going.",                         w:{AMB:12}},
+ 301    {t:"Six months means something is already wrong.",               w:{AMB:-12}},
+ 302    {t:"I'd ask them where we are.",                                 w:{AMB:-3}},
+ 303    {t:"I'd stay, and quietly start locating the exit.",             w:{AMB:-5,c:-8}}]},
+ 304  
+ 305  {ch:2, s:"An aunt did the work. Photographs, professions, families known for two generations. It arrives folded, like a menu, like a blessing, like a trap — you can't decide which.",
+ 306   t:"Someone hands you a shortlist. Three people. All genuinely good, all vetted, all willing.",
+ 307   o:[
+ 308    {t:"Thank god. Let's start.",                                    w:{AUT:-10,KIN:4}},
+ 309    {t:"I'll meet them. My terms, my pace, my no.",                  w:{AUT:6,KIN:4}},
+ 310    {t:"A list of people is not a list of people.",                  w:{AUT:9,KIN:-4}},
+ 311    {t:"I'd meet all three, choose none, and do it again next year.",w:{c:-6}}]},
+ 312  
+ 313  {ch:2, s:"Years from now, someone young will ask you — half joking, entirely serious — how you knew. You will give them one sentence. This one.",
+ 314   t:"What actually makes a marriage <em>yours</em>?",
+ 315   o:[
+ 316    {t:"That I picked it.",                                          w:{AUT:9,KIN:-4}},
+ 317    {t:"That I stayed in it.",                                       w:{AUT:-4,KIN:3}},
+ 318    {t:"That both families are in the photograph.",                  w:{KIN:6,AUT:-3}},
+ 319    {t:"That I could have left, and didn't.",                        w:{AUT:5,KIN:3}}]},
+ 320  
+ 321  {ch:2, s:"A sealed envelope on the left. An open horizon on the right. Whichever you touch, the other one turns to smoke — and you will remember the smoke.",
+ 322   t:"Certainty now, or the possibility of something better later. No take-backs either way.",
+ 323   o:[
+ 324    {t:"Certainty. I know what uncertainty does to me.",             w:{AMB:-12}},
+ 325    {t:"Possibility. I'd rather ache than settle.",                  w:{AMB:12}},
+ 326    {t:"Certainty — and I'd wonder about it for years.",             w:{AMB:-4,c:-6}},
+ 327    {t:"Depends entirely on the day you ask me.",                    w:{AMB:2,c:-12}}]},
+ 328  
+ 329  {ch:2, s:"A date is being discussed. Hall, guest list, the colour of things. And there is still one part of this person you have not worked out — nothing alarming, only unknown.",
+ 330   t:"The date is being set and there is something about them you still have not figured out. What do you do with that?",
+ 331   o:[
+ 332    {t:"Go ahead. Nobody is ever fully known.", w:{AMB:12}},
+ 333    {t:"Go ahead, though it keeps me up some nights.", w:{AMB:4}},
+ 334    {t:"Slow everything down until I know.", w:{AMB:-6}},
+ 335    {t:"I cannot sign anything with a question still open.", w:{AMB:-12}}]},
+ 336  
+ 337  {ch:2, s:"Which city. Whose work comes first. Where the money goes. Two months to the day, and none of it has been settled.",
+ 338   t:"Large parts of the future are still undecided this close to the wedding. How does that sit with you?",
+ 339   o:[
+ 340    {t:"Fine. We will work it out as we go.", w:{AMB:12}},
+ 341    {t:"A little tight, but I can carry it.", w:{AMB:4}},
+ 342    {t:"I need at least the main things fixed first.", w:{AMB:-6}},
+ 343    {t:"I cannot rest until there is a plan.", w:{AMB:-12}}]},
  344  
- 345  /* ── 4. ENGINE ───────────────────────────────────────────────── */
- 346  const clamp=(v,a=0,b=100)=>Math.max(a,Math.min(b,v));
- 347  const el=id=>document.getElementById(id);
- 348  const stage=el('stage');
- 349  
- 350  function apply(w){
- 351    for(const k in w){
- 352      if(k==='c'){ S.coh=clamp(S.coh+w.c); continue; }
- 353      if(k==='ext'){ S.external=true; continue; }
- 354      S.T[k]=clamp(S.T[k]+w[k]);
- 355    }
- 356    paintRail();
- 357  }
- 358  function buildRail(){
- 359    el('rail').innerHTML = THREADS.map(t=>
- 360      `<div class="thread"><i id="r_${t.k}" style="background:${t.c};color:${t.c};height:${S.T[t.k]}%"></i></div>`).join('');
- 361  }
- 362  function paintRail(){
- 363    THREADS.forEach(t=>{ const n=el('r_'+t.k); if(n) n.style.height=S.T[t.k]+'%'; });
- 364  }
- 365  
- 366  const TOTAL = Q.length + MIRROR.length;
- 367  let answered = 0;
- 368  function progress(){
- 369    el('prog').firstElementChild.style.width = (answered/TOTAL*100)+'%';
- 370    braid = answered/TOTAL;          // the threads weave as you answer
- 371  }
- 372  
- 373  function score(){
- 374    const T=S.T, SEC = clamp(100 - Math.max(T.ANX,T.AVO) + 8);
- 375    // insecurity costs every door, just in different currencies — avoidance weighs
- 376    // heavier on the chosen path, anxiety heavier on the given one
- 377    const SECL = clamp(100 - (0.65*T.AVO + 0.45*T.ANX));
- 378    let love = .30*T.AUT + .20*T.AMB + .20*T.REG + .15*(100-T.KIN) + .15*SECL;
- 379    let arr  = .30*T.KIN + .20*(100-T.AMB) + .20*(100-T.REG) + .15*(100-T.AUT) + .15*SEC;
- 380    let bri  = .45*Math.min(T.AUT,T.KIN) + .25*(100-Math.abs(T.AUT-T.KIN)) + .15*T.AMB + .15*SEC;
- 381  
- 382    // inherited pressure taxes the doors that require standing against the room
- 383    love -= T.PRS*0.14;
- 384    bri  -= T.PRS*0.05;
- 385  
- 386    const sum=love+arr+bri;
- 387    const pct={love:love/sum*100, arranged:arr/sum*100, bridge:bri/sum*100};
- 388    const rank=Object.keys(pct).sort((a,b)=>pct[b]-pct[a]);
- 389    const gap=pct[rank[0]]-pct[rank[1]];
- 390    const conf = gap>14?'Clear' : gap>6?'Leaning' : 'Split';
- 391    return {pct,rank,gap,conf,SEC};
- 392  }
- 393  
- 394  const DOOR={
- 395    love:{n:'The Chosen', s:'Love marriage', c:'linear-gradient(90deg,#7a2338,#e0577a)', g:'♥',
- 396      line:'You need the decision to be yours. Not because you are stubborn — because a life handed to you would never quite feel like it happened to you.'},
- 397    arranged:{n:'The Given', s:'Arranged marriage', c:'linear-gradient(90deg,#3b2f6b,#9d86e8)', g:'◈',
- 398      line:'You draw strength from structure and from being held by something larger than yourself. Certainty first. Intimacy earned afterwards, slowly, on purpose.'},
- 399    bridge:{n:'The Bridge', s:'Assisted — family opens the door, you walk through it', g:'⌒',
- 400      c:'linear-gradient(90deg,#6b5220,#d9a860)',
- 401      line:'You hold two needs at once: to belong, and to have chosen. You are not fence-sitting. You are asking for both, and both is a real architecture — with its own real cost.'}
- 402  };
- 403  
- 404  function failure(top){
- 405    const T=S.T;
- 406    if(T.RDY<45) return {n:'Neither door yet',
- 407      p:["Not a verdict against you — a verdict about timing. Your readiness reads at "+Math.round(T.RDY)+", and readiness is not the same thing as wanting it. Everything above this line describes the shape you'll have when you get there.",
- 408         "Right now the honest instruction is: don't pick a door. Pick a year."]};
- 409    if(S.coh<50) return {n:'The unnamed fight',
- 410      p:["Your answers contradict each other in a specific, patterned way — that isn't carelessness, it's a person arguing with somebody who isn't in the room.",
- 411         "You will bring that argument into a marriage and your partner will think it is about them. Name the other voice before you marry anyone. Say the name out loud."]};
- 412    if(top==='love' && T.ANX>60) return {n:'Disillusionment through intensity',
- 413      p:["You are wired to read intensity as proof. The chase feels like aliveness; the calm that comes after feels, quietly, like loss.",
- 414         "The risk is not that you pick the wrong person. It's that you pick the right one and mistake peace for the end of love. Watch for the month it goes still. That month is the test, not the ending."]};
- 415    if(top==='love' && T.PRS>35) return {n:'The price you did not read',
- 416      p:["You'll win the fight. That part I'd bet on. The instalments are the part nobody warns you about — the ten years of small cold rooms and half-invitations afterwards.",
- 417         "You can absolutely pay it. But price it out loud, with the actual person, before the wedding — not during the third year, in a kitchen, at midnight."]};
- 418    if(top==='arranged' && T.AUT>60) return {n:'The quiet resignation',
- 419      p:["Nothing will be wrong. That is precisely the problem. Your self-authorship reads at "+Math.round(T.AUT)+", which means a good life you didn't choose will eventually register as a life that happened near you.",
- 420         "If you take this door, take it loudly. Insist on the veto. Insist on the meetings, the no, the second no. A door you walked through is survivable; a door you were carried through is not."]};
- 421    if(top==='arranged' && T.AVO>60) return {n:'Two polite strangers',
- 422      p:["This is the most deceptive failure in the whole system, because from the outside it looks like a successful marriage — for twenty years.",
- 423         "Structure lets you be married without being known, and you are wired to accept that trade without noticing you made it. Build one deliberate ritual of disclosure. Something small and regular and non-negotiable."]};
- 424    if(top==='bridge' && T.AMB<40) return {n:'Paralysis at the bridge',
- 425      p:["Infinite optionality plus a permanent safety net means no choice ever has to become final — and you have a low tolerance for the unresolved, so this will grind you.",
- 426         "Set a real limit. A number of meetings, a date on a calendar. The Bridge only works for people who are willing to eventually burn it."]};
- 427    return {n:'The drift',
- 428      p:["No single fault line dominates your profile, which is genuinely good news — but under stress, people don't stay at their strongest door. They drift to their second.",
- 429         "Yours is "+DOOR[score().rank[1]].n+". Know that in advance, so that when you drift you can at least see yourself doing it."]};
- 430  }
- 431  
- 432  function theAsk(top){
- 433    const T=S.T, a=[];
- 434    if(T.ANX>58) a.push("Someone whose reassurance is <em>boring</em> — steady, unprompted, unearned. You do not need a person who proves it. You need a person who doesn't make you ask.");
- 435    if(T.AVO>58) a.push("Someone who can be near you without needing you to perform closeness on demand — and who will still, gently, refuse to let you disappear.");
- 436    if(T.AUT>62) a.push("Someone who has their own life and does not require you to be the plot of theirs. Being needed too much will read to you as being spent.");
- 437    if(T.KIN>62) a.push("Someone who is genuinely good with your family — not tolerant of them. Tolerance runs out around year four.");
- 438    if(T.AMB<42) a.push("Someone who states things plainly. Ambiguity is not romance to you; it is a low-grade fever.");
- 439    if(T.PRS>35) a.push("Someone who can hear the inherited script in your head and not take it personally when it speaks louder than you do.");
- 440    if(T.REG>62) a.push("Someone worth the story. You will be telling yourself this story for fifty years — make sure it holds up in the retelling.");
- 441    if(!a.length) a.push("Someone unremarkable in the best possible sense: consistent, curious about you after the novelty ends, and unbothered by silence.");
- 442    return a.slice(0,4);
- 443  }
+ 345  /* ── CHAPTER V · REGRET ────────────────────────────────────── */
+ 346  
+ 347  {ch:4, s:"Rain on the windscreen. The groceries going warm in the back seat. You could go inside. You don't, not yet. This is the only room in your life that is entirely yours.",
+ 348   t:"Ten years from now. You are alone in a parked car, engine off. Which sentence arrives?",
+ 349   o:[
+ 350    {t:"“I should have tried.”",                            w:{REG:9}},
+ 351    {t:"“I shouldn't have blown up my life for that.”",     w:{REG:-9}},
+ 352    {t:"“I did it right, and I still don't know if it was mine.”", w:{REG:5}},
+ 353    {t:"No sentence arrives. I'm alright.",                          w:{REG:-3}}]},
+ 354  
+ 355  {ch:4, s:"They are sixteen and furious and standing in your kitchen, asking how you could possibly understand. And you realise you are about to hand them the sentence you built your life on.",
+ 356   t:"Which regret would you rather one day explain to a child of your own?",
+ 357   o:[
+ 358    {t:"“I chose someone, and it was hard.”",               w:{REG:8}},
+ 359    {t:"“I listened to people who loved me.”",              w:{REG:-8}},
+ 360    {t:"“I waited too long to be sure.”",                   w:{REG:4}},
+ 361    {t:"Neither. I want a third answer.",                            w:{}}]},
+ 362  
+ 363  {ch:4, s:"An anniversary dinner, the twentieth. The waiter assumes you're happy, and he is not wrong, exactly. Across the table: the most familiar face in the world.",
+ 364   t:"Twenty years in. The marriage is good. Not thrilling — steady, kind, unsurprising.",
+ 365   o:[
+ 366    {t:"That is the definition of success.",                         w:{REG:-8}},
+ 367    {t:"That's a slow death, and I'd feel it by year five.",         w:{REG:9}},
+ 368    {t:"Good. And I'd need one thing that is only mine.",            w:{REG:3}},
+ 369    {t:"I'd stay, and quietly stop being there.",                    w:{REG:4}}]},
+ 370  
+ 371  {ch:4, s:"A friend from years back married the person everyone warned them about. It lasted six years and ended badly. Over tea they tell you, quite calmly, that they would do it again.",
+ 372   t:"Your friend says the marriage that failed was still worth choosing. What do you feel as you hear it?",
+ 373   o:[
+ 374    {t:"I understand completely.", w:{REG:9}},
+ 375    {t:"I admire it, but I could not live it.", w:{REG:3}},
+ 376    {t:"That sounds like pride talking.", w:{REG:-5}},
+ 377    {t:"Six lost years are six lost years.", w:{REG:-9}}]},
+ 378  
+ 379  {ch:4, s:"You are clearing out an old phone. In the drafts there is a message you wrote to someone, years ago, and never sent.",
+ 380   t:"An unsent message to someone you never told. What is the feeling now?",
+ 381   o:[
+ 382    {t:"It still stings. I should have sent it.", w:{REG:9}},
+ 383    {t:"A small ache, and then it passes.", w:{REG:4}},
+ 384    {t:"Relief. Sending it would have complicated everything.", w:{REG:-6}},
+ 385    {t:"Nothing much. I rarely think about roads not taken.", w:{REG:-9}}]},
+ 386  
+ 387  {ch:4, s:"Two versions of you at sixty, on the same bench. One took the risk and paid for it. The other played safe and still wonders.",
+ 388   t:"Which of those two older versions of you would you rather sit beside?",
+ 389   o:[
+ 390    {t:"The one who took the risk, scars and all.", w:{REG:9}},
+ 391    {t:"The risk-taker, though I would want to know the cost first.", w:{REG:4}},
+ 392    {t:"The careful one. Wondering is cheaper than losing.", w:{REG:-6}},
+ 393    {t:"The careful one, without a second thought.", w:{REG:-9}}]},
+ 394  
+ 395  /* ── CHAPTER VI · ACCEPTANCE (recorded, not scored) & READINESS ──── */
+ 396  
+ 397  {ch:5, acc:'expected', s:"Picture bringing home someone you found entirely by yourself. No introduction, no aunt, no family hand in it at all.",
+ 398   t:"If you chose your own partner, how would your family most likely respond?",
+ 399   o:[
+ 400    {t:"They would welcome them.", v:3, w:{}},
+ 401    {t:"They would come round, given time.", v:2, w:{}},
+ 402    {t:"They would tolerate it, coldly.", v:1, w:{}},
+ 403    {t:"They would not accept it.", v:0, w:{}}]},
+ 404  
+ 405  {ch:5, acc:'importance', s:"Now move the picture forward some years. The marriage is real and ordinary, with their blessing or without it.",
+ 406   t:"How much does your family's acceptance of your partner matter to how the marriage would feel to you?",
+ 407   o:[
+ 408    {t:"It is essential. I could not be at peace without it.", v:3, w:{}},
+ 409    {t:"It matters a great deal, but I could live without it.", v:2, w:{}},
+ 410    {t:"It would be good to have. It would not change much.", v:1, w:{}},
+ 411    {t:"It does not matter to me.", v:0, w:{}}]},
+ 412  
+ 413  {ch:5, s:"Not the list you'd post. Not the list your friends would clap for. The real one — the one you'd only say with the lights off.",
+ 414   t:"Right now, honestly — could you name what you <em>need</em> from a partner? Not what you like. Need.",
+ 415   o:[
+ 416    {t:"Yes. Three things. I could say them out loud right now.",    w:{RDY:10}},
+ 417    {t:"Roughly. I'd fumble it.",                                    w:{RDY:3}},
+ 418    {t:"No. I'd describe a person instead of a need.",               w:{RDY:-6}},
+ 419    {t:"Nobody has ever asked me that.",                             w:{RDY:-8}}]},
+ 420  
+ 421  {ch:5, s:"Think of the last real disagreement you had with someone close to you. Not the subject. The part afterwards.",
+ 422   t:"When you turn out to be the one who was wrong, what usually happens next?",
+ 423   o:[
+ 424    {t:"I say so, usually the same day.", w:{RDY:10}},
+ 425    {t:"I say so in the end, once I have cooled down.", w:{RDY:4}},
+ 426    {t:"I show it by being kind. I do not say the words.", w:{RDY:-5}},
+ 427    {t:"I wait for it to be forgotten.", w:{RDY:-10}}]},
+ 428  
+ 429  {ch:5, s:"Your ordinary week exactly as it is now: the work, the sleep, the money, the people you already answer to.",
+ 430   t:"If a partner joined your life this month, how much room is there for them?",
+ 431   o:[
+ 432    {t:"Real room. I could change things without resenting it.", w:{RDY:10}},
+ 433    {t:"Some room, if they are patient with me.", w:{RDY:4}},
+ 434    {t:"Very little. My life is full, or not yet settled.", w:{RDY:-6}},
+ 435    {t:"None. I would be adding a person to a fire.", w:{RDY:-10}}]},
+ 436  
+ 437  {ch:5, s:"Much of a marriage is a list of dull things. Bills. Relatives. Illness. Whose turn it is.",
+ 438   t:"How do you honestly feel about the unromantic part of sharing a life?",
+ 439   o:[
+ 440    {t:"That is most of it, and I am ready for that.", w:{RDY:10}},
+ 441    {t:"I accept it. I do not look forward to it.", w:{RDY:4}},
+ 442    {t:"I would rather not think about it yet.", w:{RDY:-5}},
+ 443    {t:"If it comes to that, something has gone wrong.", w:{RDY:-10}}]},
  444  
- 445  const INVOICE={
- 446    love:"You will not be able to blame anyone. Every hard year is a year you signed for. That is the freedom and that is the bill — they are the same item.",
- 447    arranged:"You are trading the peak for the floor. There will very likely never be a night you describe as the best of your life. In exchange, there will very likely never be a night you cannot get through.",
- 448    bridge:"You are asking two systems to both approve of you — yourself and your family. When they disagree, and they will, no one can break the tie. You'll have to, and you'll have to do it alone."
- 449  };
- 450  
- 451  /* ═══════════════════════════════════════════════════════════════
- 452     THE COUNCIL — six specialists, a router, and a synthesiser.
- 453     The arithmetic engine above produces a number. The council
- 454     produces an argument. They are allowed to disagree, and when
- 455     they do, the reader gets to watch.
- 456     ═══════════════════════════════════════════════════════════════ */
- 457  const dev=(v,mid)=>Math.abs(v-mid);
- 458  
- 459  const AGENTS=[
- 460  { id:'attachment', name:'Attachment', domain:'Chapter II · the room with no lights', c:'#5f7fb8',
- 461    run(T){
- 462      const rel=clamp(28+Math.max(dev(T.ANX,40),dev(T.AVO,40))*1.5);
- 463      if(T.ANX>58&&T.AVO>58) return {rel:100,lean:null,conf:35,
- 464        finding:"You reach for closeness and brace against it in the same breath. From where you stand every door looks like a trap — not because the doors are bad, but because your wiring reads arrival itself as risk.",
- 465        concern:"This is the profile most likely to leave a good marriage for reasons it cannot name afterwards."};
- 466      if(T.ANX>58) return {rel,lean:'bridge',conf:66,
- 467        finding:"You read silence as information; it usually isn't. A door your family opened <em>and</em> you walked through hands you two guarantees instead of one — and you are someone who needs two.",
- 468        concern:"Watch the month it goes calm. You are built to read peace as withdrawal."};
- 469      if(T.AVO>58) return {rel,lean:'arranged',conf:62,
- 470        finding:"Structure genuinely suits you. It lets a marriage run without requiring you to perform closeness on a schedule you did not set.",
- 471        concern:"That is also the trap. Structure will let you stay married twenty years without ever being known inside it."};
- 472      return {rel:Math.min(rel,42),lean:null,conf:24,
- 473        finding:"Attachment is not what decides this for you. You move toward people under stress, which is the most protective thing in this entire reading.",
- 474        concern:"None worth naming. You will survive either door."};
- 475    }},
- 476  
- 477  { id:'kinship', name:'Kinship', domain:'Chapter I · the house you grew up in', c:'#e0577a',
- 478    run(T){
- 479      const rel=clamp(34+dev(T.KIN,50)*1.5);
- 480      if(T.KIN>=65&&T.AUT>=58) return {rel,lean:'bridge',conf:78,
- 481        finding:"You need the blessing and you need the choice. Read that again — not one softened by the other. Both, at full strength, which is why one door alone has never sounded right to you.",
- 482        concern:"When the two disagree, nobody can break the tie for you."};
- 483      if(T.KIN>=65) return {rel,lean:'arranged',conf:72,
- 484        finding:"You marry into a net rather than a void. That net has weight, and weight is not the same thing as a cage — the pull you feel is a resource, not a failure of nerve.",
- 485        concern:"A partner your family merely tolerates will not survive year four."};
- 486      if(T.KIN<=38) return {rel,lean:'love',conf:70,
- 487        finding:"You are unusually free of the room's opinion. Freedom of this shape is often the residue of a net that failed you once, which is worth knowing before you call it strength.",
- 488        concern:"You may underestimate how much you will want that net back at thirty-five."};
- 489      return {rel:Math.min(rel,55),lean:'bridge',conf:38,
- 490        finding:"Family registers at a normal, negotiable volume. It will shape this decision without deciding it.",
- 491        concern:"Nothing structural. Keep it that way by asking early rather than assuming."};
- 492    }},
- 493  
- 494  { id:'mirror', name:'Mirror', domain:'Chapter IV · want versus expectation', c:'#b8556e',
- 495    run(T,ctx){
- 496      const rel=clamp(12+T.PRS*1.2);
- 497      const widest=(ctx.mirrors||[]).slice().sort((a,b)=>b.d-a.d)[0];
- 498      const q=widest?`"${widest.t}"`:'the widest scenario';
- 499      if(T.PRS<18) return {rel,lean:null,conf:20,
- 500        finding:"Almost nothing to report, and that is the report. You want roughly what you were taught to want — genuinely low friction, and a strength rather than a lack of imagination.",
- 501        concern:"None. This is the quietest result this agent can return."};
- 502      if(T.PRS>=45&&T.AUT>58) return {rel,lean:'bridge',conf:74,
- 503        finding:"You carry a loud inherited script and a strong will, and they do not agree. Your widest gap was "+q+". A door the room already sanctions costs you far less to walk through.",
- 504        concern:"Love marriage is not wrong for you — it is <em>expensive</em> for you, and nobody prices it out loud beforehand."};
- 505      if(T.PRS>=45) return {rel,lean:'arranged',conf:58,
- 506        finding:"The gap between what you want and what is expected of you is wide, but your will is not pushing hard against it. Your widest gap was "+q+".",
- 507        concern:"Compliance and agreement look identical from outside. Only one of them lasts."};
- 508      return {rel,lean:'bridge',conf:40,
- 509        finding:"A script exists and it is not running you. Your widest gap was "+q+" — the one place the room still speaks louder than you do.",
- 510        concern:"Small gaps surface in small decisions, repeatedly, for years."};
- 511    }},
- 512  
- 513  { id:'regret', name:'Regret', domain:'Chapter V · ten years from now', c:'#9d86e8',
- 514    run(T){
- 515      const rel=clamp(30+dev(T.REG,50)*1.7);
- 516      if(T.REG>62) return {rel,lean:'love',conf:76,
- 517        finding:"The unchosen door is what will haunt you — not the wrong one. You forgive your own mistakes far more readily than your own hesitation.",
- 518        concern:"You may choose <em>something</em> just to have chosen. That is a different mistake wearing the same coat."};
- 519      if(T.REG<38) return {rel,lean:'arranged',conf:72,
- 520        finding:"You regret action more than inaction. A decision you made alone and got wrong would sit in you for years; a decision you were guided into would not.",
- 521        concern:"This is real self-knowledge, not timidity. Do not let anyone talk you out of it in the name of romance."};
- 522      return {rel:Math.min(rel,48),lean:null,conf:26,
- 523        finding:"Balanced. You will forgive yourself either way, eventually — which means regret should not be the thing that decides this.",
- 524        concern:"None. Let the other agents carry this one."};
- 525    }},
+ 445  {ch:5, s:"Last one. Close your eyes if you need to. Empty hall. No audience, no aunties, no group chat, no God watching through anyone else's eyes. Just you and the choice.",
+ 446   t:"If no one — not one single person — would ever know or judge your choice, does the choice change?",
+ 447   o:[
+ 448    {t:"No. Same answer.",                                           w:{RDY:10,c:12}},
+ 449    {t:"Yes. Completely.",                                           w:{RDY:-8,c:-20,ext:1}},
+ 450    {t:"It gets easier. Not different.",                             w:{RDY:5,c:6}},
+ 451    {t:"I don't know who I'd be without the judging.",               w:{RDY:-10,c:-16,ext:1}}]}
+ 452  ];
+ 453  
+ 454  /* ── 3. THE MIRROR ───────────────────────────────────────────── */
+ 455  const MIRROR = [
+ 456   {s:"Two people at the edge of becoming something. One of them has to say it first, and saying it first is a kind of falling.",
+ 457    t:"Who moves first? Who says the thing that cannot be taken back?",
+ 458    L:"They should", R:"I should"},
+ 459   {s:"Two careers, one city between them. The boxes are flat-packed in the hallway, waiting to find out whose books go in them.",
+ 460    t:"One of you gives up a city for the other's work. Who packs?",
+ 461    L:"I do", R:"They do"},
+ 462   {s:"The bill arrives. One of you reaches faster, and both of you notice, and neither of you says anything about what it means.",
+ 463    t:"One of you earns significantly more. How much does that reshape the marriage?",
+ 464    L:"Not at all", R:"It defines it"},
+ 465   {s:"Mid-argument. Something true and hot is rising in your throat, and somewhere behind your eyes a voice says: careful — remember what you're supposed to be.",
+ 466    t:"In a fight, how much feeling is allowed to show on your face?",
+ 467    L:"None. Stay level.", R:"All of it."},
+ 468   {s:"Another birthday. The candles get counted twice — once by you, once by everyone who loves you and has opinions about your timeline.",
+ 469    t:"The clock. How much does age press on the decision?",
+ 470    L:"It doesn't", R:"It runs everything"},
+ 471   {s:"A phone call in the night, a parent's voice suddenly older than you remembered. Someone will rearrange their whole life now. The question is whose life bends.",
+ 472    t:"After the wedding — whose parents get cared for, and by whom?",
+ 473    L:"Each side carries its own", R:"It lands on me"}
+ 474  ];
+ 475  
+ 476  /* ── 4. ENGINE ───────────────────────────────────────────────── */
+ 477  const clamp=(v,a=0,b=100)=>Math.max(a,Math.min(b,v));
+ 478  const tc=t=>(LIGHT&&t.cl)?t.cl:t.c;   // theme-correct thread colour
+ 479  const agc=a=>(LIGHT&&a.cl)?a.cl:a.c;  // same, for council agents
+ 480  const el=id=>document.getElementById(id);
+ 481  const stage=el('stage');
+ 482  
+ 483  function apply(w){
+ 484    for(const k in w){
+ 485      if(k==='c'){ S.coh=clamp(S.coh+w.c); continue; }
+ 486      if(k==='ext'){ S.external=true; continue; }
+ 487      S.T[k]=clamp(S.T[k]+w[k]);
+ 488    }
+ 489    paintRail();
+ 490  }
+ 491  function buildRail(){
+ 492    el('rail').innerHTML = THREADS.map(t=>
+ 493      `<div class="thread"><i id="r_${t.k}" style="background:${tc(t)};height:${S.T[t.k]}%"></i></div>`).join('');
+ 494  }
+ 495  function paintRail(){
+ 496    THREADS.forEach(t=>{ const n=el('r_'+t.k); if(n) n.style.height=S.T[t.k]+'%'; });
+ 497  }
+ 498  
+ 499  const TOTAL = Q.length + MIRROR.length;
+ 500  let answered = 0;
+ 501  function progress(){
+ 502    el('prog').firstElementChild.style.width = (answered/TOTAL*100)+'%';
+ 503    braid = answered/TOTAL;          // the threads weave as you answer
+ 504  }
+ 505  
+ 506  function score(){
+ 507    const T=S.T, SEC = clamp(100 - Math.max(T.ANX,T.AVO) + 8);
+ 508    // insecurity costs every door, just in different currencies — avoidance weighs
+ 509    // heavier on the chosen path, anxiety heavier on the given one
+ 510    const SECL = clamp(100 - (0.65*T.AVO + 0.45*T.ANX));
+ 511    let love = .30*T.AUT + .20*T.AMB + .20*T.REG + .15*(100-T.KIN) + .15*SECL;
+ 512    let arr  = .30*T.KIN + .20*(100-T.AMB) + .20*(100-T.REG) + .15*(100-T.AUT) + .15*SEC;
+ 513    let bri  = .45*Math.min(T.AUT,T.KIN) + .25*(100-Math.abs(T.AUT-T.KIN)) + .15*T.AMB + .15*SEC;
+ 514  
+ 515    // inherited pressure taxes the doors that require standing against the room
+ 516    love -= T.PRS*0.14;
+ 517    bri  -= T.PRS*0.05;
+ 518  
+ 519    const sum=love+arr+bri;
+ 520    const pct={love:love/sum*100, arranged:arr/sum*100, bridge:bri/sum*100};
+ 521    const rank=Object.keys(pct).sort((a,b)=>pct[b]-pct[a]);
+ 522    const gap=pct[rank[0]]-pct[rank[1]];
+ 523    const conf = gap>14?'Clear' : gap>6?'Leaning' : 'Split';
+ 524    return {pct,rank,gap,conf,SEC};
+ 525  }
  526  
- 527  { id:'readiness', name:'Readiness', domain:'all chapters · holds the veto', c:'#cbb27a',
- 528    run(T,ctx){
- 529      if(T.RDY<45) return {rel:100,lean:null,conf:95,veto:true,
- 530        finding:"Readiness reads "+Math.round(T.RDY)+", below the gate. Wanting a marriage and being ready for one are different questions, and almost every tool in this space confuses them.",
- 531        concern:"I am overriding the door. Everything the others found still holds — it describes the shape you will have when you arrive, not the shape you are in now."};
- 532      if(ctx.coh<50) return {rel:100,lean:null,conf:80,veto:false,flag:'coherence',
- 533        finding:"Ready enough, at "+Math.round(T.RDY)+". But your answers contradict each other in a patterned way, which is the signature of someone arguing with a person who is not in the room.",
- 534        concern:"You will carry that argument into a marriage and your partner will think it is about them."};
- 535      if(T.RDY>65) return {rel:70,lean:null,conf:85,veto:false,
- 536        finding:"Readiness reads "+Math.round(T.RDY)+". You can name what you need, not just what you like — rarer at this stage than anyone admits.",
- 537        concern:"None. The door below is safe to walk through this year."};
- 538      return {rel:85,lean:null,conf:55,veto:false,
- 539        finding:"Readiness reads "+Math.round(T.RDY)+" — roughly ready, with a few things still sealed.",
- 540        concern:"Not disqualifying. But open the sealed thing before you promise anyone the whole of you."};
- 541    }}
- 542  ];
- 543  
- 544  const SEAT_THRESHOLD=45;
- 545  
- 546  function convene(r){
- 547    const T=S.T, ctx={mirrors:S.mirrors, coh:S.coh, external:S.external};
- 548    const reports=AGENTS.map(a=>{
- 549      const out=a.run(T,ctx);
- 550      return {id:a.id,name:a.name,domain:a.domain,c:a.c,
- 551        rel:Math.round(out.rel),lean:out.lean,conf:out.conf,
- 552        finding:out.finding,concern:out.concern,veto:!!out.veto,flag:out.flag||null,
- 553        seated: a.id==='readiness' ? true : out.rel>=SEAT_THRESHOLD};
- 554    });
- 555  
- 556    /* ── router ─────────────────────────────────────────────── */
- 557    const seated=reports.filter(x=>x.seated), benched=reports.filter(x=>!x.seated);
- 558    const routerNote = benched.length
- 559      ? "Seated "+seated.length+" of "+reports.length+". "+
- 560        benched.map(b=>b.name+" was consulted but not seated — "+
- 561          (b.id==='mirror' ? "your want and your expectation barely diverge, so there is little for it to weigh"
- 562          : b.id==='attachment' ? "your attachment is steady enough that it does not tilt the decision"
- 563          : b.id==='regret' ? "you regret action and inaction about equally, so it has no thumb to put on the scale"
- 564          : "its domain reads close to neutral for you")).join(" ")
- 565      : "All "+reports.length+" agents seated — every domain reads strongly enough to matter for you.";
- 566  
- 567    /* ── weighted vote ──────────────────────────────────────── */
- 568    const tally={love:0,arranged:0,bridge:0};
- 569    seated.forEach(x=>{ if(x.lean) tally[x.lean]+= (x.rel/100)*(x.conf/100)*100; });
- 570    const voted=Object.keys(tally).sort((a,b)=>tally[b]-tally[a]);
- 571    const totalW=tally.love+tally.arranged+tally.bridge;
- 572    const councilTop = totalW>0 ? voted[0] : null;
- 573    const councilShare = totalW>0 ? Math.round(tally[councilTop]/totalW*100) : 0;
- 574  
- 575    /* ── disagreement ───────────────────────────────────────── */
- 576    const voters=seated.filter(x=>x.lean&&x.conf>=55);
- 577    const splits=[];
- 578    for(let i=0;i<voters.length;i++)
- 579      for(let j=i+1;j<voters.length;j++)
- 580        if(voters[i].lean!==voters[j].lean)
- 581          splits.push({a:voters[i],b:voters[j]});
- 582    splits.sort((x,y)=>(y.a.conf+y.b.conf)-(x.a.conf+x.b.conf));
+ 527  const DOOR={
+ 528    love:{n:'The Chosen', s:'Love marriage', c:'linear-gradient(90deg,#7a2338,#e0577a)', g:'♥',
+ 529      line:'You need the decision to be yours. Not because you are stubborn — because a life handed to you would never quite feel like it happened to you.'},
+ 530    arranged:{n:'The Given', s:'Arranged marriage', c:'linear-gradient(90deg,#3b2f6b,#9d86e8)', g:'◈',
+ 531      line:'You draw strength from structure and from being held by something larger than yourself. Certainty first. Intimacy earned afterwards, slowly, on purpose.'},
+ 532    bridge:{n:'The Bridge', s:'Assisted — family opens the door, you walk through it', g:'⌒',
+ 533      c:'linear-gradient(90deg,#6b5220,#d9a860)',
+ 534      line:'You hold two needs at once: to belong, and to have chosen. You are not fence-sitting. You are asking for both, and both is a real architecture — with its own real cost.'}
+ 535  };
+ 536  
+ 537  function failure(top){
+ 538    const T=S.T;
+ 539    if(T.RDY<45) return {n:'Neither door yet',
+ 540      p:["Not a verdict against you — a verdict about timing. Your readiness reads at "+Math.round(T.RDY)+", and readiness is not the same thing as wanting it. Everything above this line describes the shape you'll have when you get there.",
+ 541         "Right now the honest instruction is: don't pick a door. Pick a year."]};
+ 542    if(S.coh<50) return {n:'The unnamed fight',
+ 543      p:["Your answers contradict each other in a specific, patterned way — that isn't carelessness, it's a person arguing with somebody who isn't in the room.",
+ 544         "You will bring that argument into a marriage and your partner will think it is about them. Name the other voice before you marry anyone. Say the name out loud."]};
+ 545    if(top==='love' && T.ANX>60) return {n:'Disillusionment through intensity',
+ 546      p:["You are wired to read intensity as proof. The chase feels like aliveness; the calm that comes after feels, quietly, like loss.",
+ 547         "The risk is not that you pick the wrong person. It's that you pick the right one and mistake peace for the end of love. Watch for the month it goes still. That month is the test, not the ending."]};
+ 548    if(top==='love' && T.PRS>35) return {n:'The price you did not read',
+ 549      p:["You'll win the fight. That part I'd bet on. The instalments are the part nobody warns you about — the ten years of small cold rooms and half-invitations afterwards.",
+ 550         "You can absolutely pay it. But price it out loud, with the actual person, before the wedding — not during the third year, in a kitchen, at midnight."]};
+ 551    if(top==='arranged' && T.AUT>60) return {n:'The quiet resignation',
+ 552      p:["Nothing will be wrong. That is precisely the problem. Your self-authorship reads at "+Math.round(T.AUT)+", which means a good life you didn't choose will eventually register as a life that happened near you.",
+ 553         "If you take this door, take it loudly. Insist on the veto. Insist on the meetings, the no, the second no. A door you walked through is survivable; a door you were carried through is not."]};
+ 554    if(top==='arranged' && T.AVO>60) return {n:'Two polite strangers',
+ 555      p:["This is the most deceptive failure in the whole system, because from the outside it looks like a successful marriage — for twenty years.",
+ 556         "Structure lets you be married without being known, and you are wired to accept that trade without noticing you made it. Build one deliberate ritual of disclosure. Something small and regular and non-negotiable."]};
+ 557    if(top==='bridge' && T.AMB<40) return {n:'Paralysis at the bridge',
+ 558      p:["Infinite optionality plus a permanent safety net means no choice ever has to become final — and you have a low tolerance for the unresolved, so this will grind you.",
+ 559         "Set a real limit. A number of meetings, a date on a calendar. The Bridge only works for people who are willing to eventually burn it."]};
+ 560    return {n:'The drift',
+ 561      p:["No single fault line dominates your profile, which is genuinely good news — but under stress, people don't stay at their strongest door. They drift to their second.",
+ 562         "Yours is "+DOOR[score().rank[1]].n+". Know that in advance, so that when you drift you can at least see yourself doing it."]};
+ 563  }
+ 564  
+ 565  function theAsk(top){
+ 566    const T=S.T, a=[];
+ 567    if(T.ANX>58) a.push("Someone whose reassurance is <em>boring</em> — steady, unprompted, unearned. You do not need a person who proves it. You need a person who doesn't make you ask.");
+ 568    if(T.AVO>58) a.push("Someone who can be near you without needing you to perform closeness on demand — and who will still, gently, refuse to let you disappear.");
+ 569    if(T.AUT>62) a.push("Someone who has their own life and does not require you to be the plot of theirs. Being needed too much will read to you as being spent.");
+ 570    if(T.KIN>62) a.push("Someone who is genuinely good with your family — not tolerant of them. Tolerance runs out around year four.");
+ 571    if(T.AMB<42) a.push("Someone who states things plainly. Ambiguity is not romance to you; it is a low-grade fever.");
+ 572    if(T.PRS>35) a.push("Someone who can hear the inherited script in your head and not take it personally when it speaks louder than you do.");
+ 573    if(T.REG>62) a.push("Someone worth the story. You will be telling yourself this story for fifty years — make sure it holds up in the retelling.");
+ 574    if(!a.length) a.push("Someone unremarkable in the best possible sense: consistent, curious about you after the novelty ends, and unbothered by silence.");
+ 575    return a.slice(0,4);
+ 576  }
+ 577  
+ 578  const INVOICE={
+ 579    love:"You will not be able to blame anyone. Every hard year is a year you signed for. That is the freedom and that is the bill — they are the same item.",
+ 580    arranged:"You are trading the peak for the floor. There will very likely never be a night you describe as the best of your life. In exchange, there will very likely never be a night you cannot get through.",
+ 581    bridge:"You are asking two systems to both approve of you — yourself and your family. When they disagree, and they will, no one can break the tie. You'll have to, and you'll have to do it alone."
+ 582  };
  583  
- 584    /* ── does the council dissent from the arithmetic? ──────── */
- 585    const engineTop=r.rank[0];
- 586    const dissent = !!councilTop && councilTop!==engineTop;
- 587  
- 588    /* ── synthesiser ────────────────────────────────────────── */
- 589    const readiness=reports.find(x=>x.id==='readiness');
- 590    let verdict, note;
- 591    if(readiness.veto){
- 592      verdict=engineTop;
- 593      note="The council reached a door and the Readiness agent held it shut. That is not a contradiction — the door is still yours, the year is not. Read everything above as a description of who you will be standing there, not who is standing there now.";
- 594    }else if(dissent){
- 595      verdict=engineTop;
- 596      note="The arithmetic and the council disagree, and I am not going to hide that. The numbers put you at <em>"+DOOR[engineTop].n+"</em>; the agents, weighting what they each know best, lean <em>"+DOOR[councilTop].n+"</em>. The gap is usually one loud thread pulling the sum around while the specialists see a different shape. Take the arithmetic as your door and the council as your warning.";
- 597    }else if(!councilTop){
- 598      verdict=engineTop;
- 599      note="The council abstained. Not one seated agent found its domain loud enough in you to argue for a door \u2014 no dominant attachment pattern, no strong family pull, no wide inherited script, no lopsided regret. That is a real result and a fairly enviable one: it means nothing in your wiring is fighting you. The arithmetic still points to <em>"+DOOR[engineTop].n+"</em>, but it does so by a narrow margin over an ordinary person, not by pulling you away from a fault line. Choose with less fear than most people get to.";
- 600    }else if(splits.length){
- 601      verdict=engineTop;
- 602      note="The council reached <em>"+DOOR[engineTop].n+"</em>, but not quietly. "+splits[0].a.name+" and "+splits[0].b.name+" want different things for you, and neither is wrong — they are simply protecting different parts of you. That tension does not resolve when you pick a door. It comes with you.";
- 603    }else{
- 604      verdict=engineTop;
- 605      note="Rare: every seated agent points the same way. The arithmetic and the council agree on <em>"+DOOR[engineTop].n+"</em>. When a reading is this consistent, the risk stops being <em>which door</em> and becomes <em>whether you'll actually walk through it</em>.";
- 606    }
- 607  
- 608    return {reports,seated,benched,routerNote,tally,councilTop,councilShare,
- 609            dissent,engineTop,splits:splits.slice(0,2),verdict,note,
- 610            vetoed:readiness.veto};
- 611  }
- 612  
- 613  /* ── 5. RENDER ───────────────────────────────────────────────── */
- 614  function go(fn){ stage.innerHTML=''; fn(); window.scrollTo({top:0,behavior:'instant'}); }
- 615  function reveal(){ // stagger every .rv child
- 616    stage.querySelectorAll('.rv').forEach((n,i)=>{ n.style.animationDelay=(i*0.14)+'s'; });
- 617  }
- 618  
- 619  function scrIntro(){
- 620    setMood('intro');
- 621    stage.innerHTML=`
- 622    <div style="padding-top:8vh">
- 623      <div class="kicker rv">Impulse</div>
- 624      <h1 class="rv">The<br><span style="color:var(--gold)">Bridge</span></h1>
- 625      <p class="rv" style="font-family:var(--serif);font-style:italic;font-weight:300;font-size:1.08rem;color:var(--mut);margin-top:18px;letter-spacing:.02em">If you have lost your path in love, Impulse shows you the direction — not the path.</p>
- 626      <div class="rule rv"></div>
- 627      <p class="lead rv">Both doors lead to a room where something breaks.<br>
- 628      This asks which breakage you can live inside.</p>
- 629      <div style="height:28px"></div>
- 630      <p class="muted rv">Love marriage fails through <em>disillusionment</em> — you chose from a peak, and peaks flatten. Arranged marriage fails through <em>resignation</em> — you never had the peak, so nothing flattens, and a slow question builds instead.</p>
- 631      <div style="height:16px"></div>
- 632      <p class="muted rv">Neither failure is worse. They are different shapes of pain, and people are not equally built for both. Twenty-six questions. Ten minutes. There are no right answers — the engine scores the distance between your answers, not the answers themselves, so it cannot be flattered and it cannot be gamed.</p>
- 633      <div style="height:16px"></div>
- 634      <p class="muted rv" style="font-size:.82rem;opacity:.7">The two threads of light behind this page are the two doors. They begin apart. Watch what they do as you answer.</p>
- 635      <div style="height:40px"></div>
- 636      <button class="btn rv" onclick="go(scrThreshold)">Cross</button>
- 637    </div>`;
- 638    reveal();
- 639  }
- 640  
- 641  function scrThreshold(){
- 642    stage.innerHTML=`
- 643    <div class="fade">
- 644      <div class="kicker">Chapter Zero — The Threshold</div>
- 645      <h2>Before anything else.</h2>
- 646      <div class="rule"></div>
- 647      <div class="field">
- 648        <label>What should this reading call you</label>
- 649        <input type="text" id="nm" placeholder="a name, or anything" autocomplete="off">
- 650      </div>
- 651      <div class="field">
- 652        <label>You are</label>
- 653        <div class="chips" id="gd">
- 654          ${['A man','A woman','Neither / other'].map(g=>`<div class="chip" data-v="${g}">${g}</div>`).join('')}
- 655        </div>
- 656        <p class="tnote" style="margin-top:10px">Nothing in this engine is scored by gender. This only decides whose expectation you are reading against in Chapter IV.</p>
- 657      </div>
- 658      <div class="field">
- 659        <label>Roughly</label>
- 660        <div class="chips" id="ag">
- 661          ${['Under 22','22–26','27–31','32–37','38+'].map(g=>`<div class="chip" data-v="${g}">${g}</div>`).join('')}
- 662        </div>
- 663      </div>
- 664      <div class="field">
- 665        <label>How loudly does your family's opinion live in your head</label>
- 666        <input type="range" id="fv" min="0" max="100" value="50">
- 667        <div class="ends"><span>a distant radio</span><span>a voice in the room</span></div>
- 668      </div>
- 669      <div style="height:26px"></div>
- 670      <button class="btn" id="goB" disabled onclick="startPlay()">Begin</button>
- 671    </div>`;
- 672    const check=()=>{ el('goB').disabled = !(S.name && S.gender && S.age); };
- 673    el('nm').oninput = e=>{ S.name=e.target.value.trim(); check(); };
- 674    ['gd','ag'].forEach(id=>{
- 675      el(id).querySelectorAll('.chip').forEach(c=>c.onclick=()=>{
- 676        el(id).querySelectorAll('.chip').forEach(x=>x.classList.remove('sel'));
- 677        c.classList.add('sel');
- 678        if(id==='gd') S.gender=c.dataset.v; else S.age=c.dataset.v;
- 679        check();
- 680      });
- 681    });
- 682    el('fv').oninput = e=>{ S.familyVolume=+e.target.value; };
- 683  }
- 684  
- 685  function startPlay(){
- 686    S.T.KIN = clamp(S.T.KIN + (S.familyVolume-50)*0.30);
- 687    buildRail(); el('rail').classList.add('on');
- 688    chapterCard(0);
- 689  }
- 690  
- 691  function chapterCard(ci){
- 692    const c=CHAPTERS[ci];
- 693    setMood(c.mood);
- 694    el('chapmark').textContent='Chapter '+c.n;
- 695    stage.innerHTML=`
- 696    <div style="padding-top:10vh">
- 697      <div class="chnum rv">${c.n}</div>
- 698      <div class="kicker rv">Chapter ${c.n}</div>
- 699      <h2 class="rv">${c.t}</h2>
- 700      <div class="rule rv"></div>
- 701      <p class="lead rv">${c.b}</p>
- 702      <div style="height:40px"></div>
- 703      <button class="btn rv" onclick="enterChapter(${ci})">Continue</button>
- 704    </div>`;
- 705    reveal();
- 706  }
+ 584  /* ═══════════════════════════════════════════════════════════════
+ 585     THE COUNCIL — six specialists, a router, and a synthesiser.
+ 586     The arithmetic engine above produces a number. The council
+ 587     produces an argument. They are allowed to disagree, and when
+ 588     they do, the reader gets to watch.
+ 589     ═══════════════════════════════════════════════════════════════ */
+ 590  const dev=(v,mid)=>Math.abs(v-mid);
+ 591  
+ 592  const AGENTS=[
+ 593  { id:'attachment', name:'Attachment', domain:'Chapter II · the room with no lights', c:'#5f7fb8', cl:'#3c5a90',
+ 594    run(T){
+ 595      const rel=clamp(28+Math.max(dev(T.ANX,40),dev(T.AVO,40))*1.5);
+ 596      if(T.ANX>58&&T.AVO>58) return {rel:100,lean:null,conf:35,
+ 597        finding:"You reach for closeness and brace against it in the same breath. From where you stand every door looks like a trap — not because the doors are bad, but because your wiring reads arrival itself as risk.",
+ 598        concern:"This is the profile most likely to leave a good marriage for reasons it cannot name afterwards."};
+ 599      if(T.ANX>58) return {rel,lean:'bridge',conf:66,
+ 600        finding:"You read silence as information; it usually isn't. A door your family opened <em>and</em> you walked through hands you two guarantees instead of one — and you are someone who needs two.",
+ 601        concern:"Watch the month it goes calm. You are built to read peace as withdrawal."};
+ 602      if(T.AVO>58) return {rel,lean:'arranged',conf:62,
+ 603        finding:"Structure genuinely suits you. It lets a marriage run without requiring you to perform closeness on a schedule you did not set.",
+ 604        concern:"That is also the trap. Structure will let you stay married twenty years without ever being known inside it."};
+ 605      return {rel:Math.min(rel,42),lean:null,conf:24,
+ 606        finding:"Attachment is not what decides this for you. You move toward people under stress, which is the most protective thing in this entire reading.",
+ 607        concern:"None worth naming. You will survive either door."};
+ 608    }},
+ 609  
+ 610  { id:'kinship', name:'Kinship', domain:'Chapter I · the house you grew up in', c:'#e0577a', cl:'#a32d52',
+ 611    run(T){
+ 612      const rel=clamp(34+dev(T.KIN,50)*1.5);
+ 613      if(T.KIN>=65&&T.AUT>=58) return {rel,lean:'bridge',conf:78,
+ 614        finding:"You need the blessing and you need the choice. Read that again — not one softened by the other. Both, at full strength, which is why one door alone has never sounded right to you.",
+ 615        concern:"When the two disagree, nobody can break the tie for you."};
+ 616      if(T.KIN>=65) return {rel,lean:'arranged',conf:72,
+ 617        finding:"You marry into a net rather than a void. That net has weight, and weight is not the same thing as a cage — the pull you feel is a resource, not a failure of nerve.",
+ 618        concern:"A partner your family merely tolerates will not survive year four."};
+ 619      if(T.KIN<=38) return {rel,lean:'love',conf:70,
+ 620        finding:"You are unusually free of the room's opinion. Freedom of this shape is often the residue of a net that failed you once, which is worth knowing before you call it strength.",
+ 621        concern:"You may underestimate how much you will want that net back at thirty-five."};
+ 622      return {rel:Math.min(rel,55),lean:'bridge',conf:38,
+ 623        finding:"Family registers at a normal, negotiable volume. It will shape this decision without deciding it.",
+ 624        concern:"Nothing structural. Keep it that way by asking early rather than assuming."};
+ 625    }},
+ 626  
+ 627  { id:'mirror', name:'Mirror', domain:'Chapter IV · want versus expectation', c:'#b8556e', cl:'#8d2b45',
+ 628    run(T,ctx){
+ 629      const rel=clamp(12+T.PRS*1.2);
+ 630      const widest=(ctx.mirrors||[]).slice().sort((a,b)=>b.d-a.d)[0];
+ 631      const q=widest?`"${widest.t}"`:'the widest scenario';
+ 632      if(T.PRS<18) return {rel,lean:null,conf:20,
+ 633        finding:"Almost nothing to report, and that is the report. You want roughly what you were taught to want — genuinely low friction, and a strength rather than a lack of imagination.",
+ 634        concern:"None. This is the quietest result this agent can return."};
+ 635      if(T.PRS>=45&&T.AUT>58) return {rel,lean:'bridge',conf:74,
+ 636        finding:"You carry a loud inherited script and a strong will, and they do not agree. Your widest gap was "+q+". A door the room already sanctions costs you far less to walk through.",
+ 637        concern:"Love marriage is not wrong for you — it is <em>expensive</em> for you, and nobody prices it out loud beforehand."};
+ 638      if(T.PRS>=45) return {rel,lean:'arranged',conf:58,
+ 639        finding:"The gap between what you want and what is expected of you is wide, but your will is not pushing hard against it. Your widest gap was "+q+".",
+ 640        concern:"Compliance and agreement look identical from outside. Only one of them lasts."};
+ 641      return {rel,lean:'bridge',conf:40,
+ 642        finding:"A script exists and it is not running you. Your widest gap was "+q+" — the one place the room still speaks louder than you do.",
+ 643        concern:"Small gaps surface in small decisions, repeatedly, for years."};
+ 644    }},
+ 645  
+ 646  { id:'regret', name:'Regret', domain:'Chapter V · ten years from now', c:'#9d86e8', cl:'#4b3a96',
+ 647    run(T){
+ 648      const rel=clamp(30+dev(T.REG,50)*1.7);
+ 649      if(T.REG>62) return {rel,lean:'love',conf:76,
+ 650        finding:"The unchosen door is what will haunt you — not the wrong one. You forgive your own mistakes far more readily than your own hesitation.",
+ 651        concern:"You may choose <em>something</em> just to have chosen. That is a different mistake wearing the same coat."};
+ 652      if(T.REG<38) return {rel,lean:'arranged',conf:72,
+ 653        finding:"You regret action more than inaction. A decision you made alone and got wrong would sit in you for years; a decision you were guided into would not.",
+ 654        concern:"This is real self-knowledge, not timidity. Do not let anyone talk you out of it in the name of romance."};
+ 655      return {rel:Math.min(rel,48),lean:null,conf:26,
+ 656        finding:"Balanced. You will forgive yourself either way, eventually — which means regret should not be the thing that decides this.",
+ 657        concern:"None. Let the other agents carry this one."};
+ 658    }},
+ 659  
+ 660  { id:'readiness', name:'Readiness', domain:'Chapter VI · the doorstep · holds the veto', c:'#cbb27a', cl:'#7a6526',
+ 661    run(T,ctx){
+ 662      if(T.RDY<45) return {rel:100,lean:null,conf:95,veto:true,
+ 663        finding:"Readiness reads "+Math.round(T.RDY)+", below the gate. Wanting a marriage and being ready for one are different questions, and almost every tool in this space confuses them.",
+ 664        concern:"I am overriding the door. Everything the others found still holds — it describes the shape you will have when you arrive, not the shape you are in now."};
+ 665      if(ctx.coh<50) return {rel:100,lean:null,conf:80,veto:false,flag:'coherence',
+ 666        finding:"Ready enough, at "+Math.round(T.RDY)+". But your answers contradict each other in a patterned way, which is the signature of someone arguing with a person who is not in the room.",
+ 667        concern:"You will carry that argument into a marriage and your partner will think it is about them."};
+ 668      if(T.RDY>65) return {rel:70,lean:null,conf:85,veto:false,
+ 669        finding:"Readiness reads "+Math.round(T.RDY)+". You can name what you need, not just what you like — rarer at this stage than anyone admits.",
+ 670        concern:"None. The door below is safe to walk through this year."};
+ 671      return {rel:85,lean:null,conf:55,veto:false,
+ 672        finding:"Readiness reads "+Math.round(T.RDY)+" — roughly ready, with a few things still sealed.",
+ 673        concern:"Not disqualifying. But open the sealed thing before you promise anyone the whole of you."};
+ 674    }}
+ 675  ];
+ 676  
+ 677  const SEAT_THRESHOLD=45;
+ 678  
+ 679  function convene(r){
+ 680    const T=S.T, ctx={mirrors:S.mirrors, coh:S.coh, external:S.external};
+ 681    const reports=AGENTS.map(a=>{
+ 682      const out=a.run(T,ctx);
+ 683      return {id:a.id,name:a.name,domain:a.domain,c:a.c,
+ 684        rel:Math.round(out.rel),lean:out.lean,conf:out.conf,
+ 685        finding:out.finding,concern:out.concern,veto:!!out.veto,flag:out.flag||null,
+ 686        seated: a.id==='readiness' ? true : out.rel>=SEAT_THRESHOLD};
+ 687    });
+ 688  
+ 689    /* ── router ─────────────────────────────────────────────── */
+ 690    const seated=reports.filter(x=>x.seated), benched=reports.filter(x=>!x.seated);
+ 691    const routerNote = benched.length
+ 692      ? "Seated "+seated.length+" of "+reports.length+". "+
+ 693        benched.map(b=>b.name+" was consulted but not seated — "+
+ 694          (b.id==='mirror' ? "your want and your expectation barely diverge, so there is little for it to weigh"
+ 695          : b.id==='attachment' ? "your attachment is steady enough that it does not tilt the decision"
+ 696          : b.id==='regret' ? "you regret action and inaction about equally, so it has no thumb to put on the scale"
+ 697          : "its domain reads close to neutral for you")).join(" ")
+ 698      : "All "+reports.length+" agents seated — every domain reads strongly enough to matter for you.";
+ 699  
+ 700    /* ── weighted vote ──────────────────────────────────────── */
+ 701    const tally={love:0,arranged:0,bridge:0};
+ 702    seated.forEach(x=>{ if(x.lean) tally[x.lean]+= (x.rel/100)*(x.conf/100)*100; });
+ 703    const voted=Object.keys(tally).sort((a,b)=>tally[b]-tally[a]);
+ 704    const totalW=tally.love+tally.arranged+tally.bridge;
+ 705    const councilTop = totalW>0 ? voted[0] : null;
+ 706    const councilShare = totalW>0 ? Math.round(tally[councilTop]/totalW*100) : 0;
  707  
- 708  let queue=[], qi=0, curChapter=0;
- 709  function enterChapter(ci){
- 710    curChapter=ci;
- 711    if(ci===3){ mi=0; return go(mirrorScreen); }
- 712    queue = Q.filter(q=>q.ch===ci); qi=0;
- 713    go(qScreen);
- 714  }
- 715  
- 716  function qScreen(){
- 717    const q=queue[qi];
- 718    stage.innerHTML=`
- 719    <div style="padding-top:8vh">
- 720      <div class="kicker rv">Chapter ${CHAPTERS[curChapter].n} · ${qi+1} of ${queue.length}</div>
- 721      <p class="scene rv">${q.s}</p>
- 722      <h3 class="rv" style="font-size:1.7rem;line-height:1.35;font-weight:300">${q.t}</h3>
- 723      <div class="opts">
- 724        ${q.o.map((o,i)=>`<button class="opt rv" onclick="pick(${i})">${o.t}</button>`).join('')}
- 725      </div>
- 726    </div>`;
- 727    reveal();
- 728  }
- 729  
- 730  function pick(i){
- 731    const q=queue[qi];
- 732    document.querySelectorAll('.opt')[i].classList.add('sel');
- 733    apply(q.o[i].w);
- 734    S.answers.push({q:q.t, a:q.o[i].t});
- 735    answered++; progress();
- 736    setTimeout(()=>{
- 737      qi++;
- 738      if(qi<queue.length) go(qScreen);
- 739      else nextChapter();
- 740    },360);
- 741  }
- 742  
- 743  function nextChapter(){
- 744    const order=[0,1,2,3,4];
- 745    const pos=order.indexOf(curChapter);
- 746    if(pos<order.length-1) chapterCard(order[pos+1]);
- 747    else finish();
- 748  }
- 749  
- 750  /* ── the mirror screen ───────────────────────────────────────── */
- 751  let mi=0;
- 752  function mirrorScreen(){
- 753    const m=MIRROR[mi];
- 754    el('chapmark').textContent='Chapter IV';
- 755    stage.innerHTML=`
- 756    <div style="padding-top:6vh">
- 757      <div class="kicker rv">Chapter IV · The Mirror · ${mi+1} of ${MIRROR.length}</div>
- 758      <p class="scene rv">${m.s}</p>
- 759      <h3 class="rv" style="font-size:1.6rem;line-height:1.35;font-weight:300">${m.t}</h3>
- 760      <div class="mirror rv">
- 761        <div class="mrow a">
- 762          <div class="mlab"><span class="who">What I actually want</span><span class="val" id="va"></span></div>
- 763          <input type="range" id="sa" min="0" max="100" value="50">
- 764          <div class="ends"><span>${m.L}</span><span>${m.R}</span></div>
- 765        </div>
- 766        <div class="mrow b">
- 767          <div class="mlab"><span class="who">What's expected of ${expectedOf()}</span><span class="val" id="vb"></span></div>
- 768          <input type="range" id="sb" min="0" max="100" value="50">
- 769          <div class="ends"><span>${m.L}</span><span>${m.R}</span></div>
- 770        </div>
- 771        <div class="gapviz">
- 772          <div class="base"></div>
- 773          <div class="span" id="gspan"></div>
- 774          <div class="dot da" id="gda"></div>
- 775          <div class="dot db" id="gdb"></div>
- 776        </div>
- 777        <div class="delta"><span id="dtxt">Move both. The gap between the two lights is the measurement.</span><b id="dval">—</b></div>
- 778      </div>
- 779      <div style="height:28px"></div>
- 780      <button class="btn rv" onclick="mirrorNext()">Set</button>
- 781    </div>`;
- 782    reveal();
- 783  
- 784    const upd=()=>{
- 785      const a=+el('sa').value, b=+el('sb').value, d=Math.abs(a-b);
- 786      el('va').textContent=word(a); el('vb').textContent=word(b);
- 787      el('dval').textContent=d;
- 788      const lo=Math.min(a,b), hi=Math.max(a,b);
- 789      el('gda').style.left=`calc(${a}% - 7px)`;
- 790      el('gdb').style.left=`calc(${b}% - 7px)`;
- 791      el('gspan').style.left=lo+'%';
- 792      el('gspan').style.width=(hi-lo)+'%';
- 793      el('gspan').style.opacity = d<6? .15 : 1;
- 794      el('dtxt').textContent = d<8 ? 'Aligned. You want what you were taught to want — that is low friction, and it is a strength.'
- 795        : d<25 ? 'A small gap. Manageable, but it will show up in the small decisions.'
- 796        : d<45 ? 'A real gap. You are carrying a script that is not yours.'
- 797        : 'A wide gap. Every decision here will be a negotiation with a room that is not present.';
- 798    };
- 799    el('sa').oninput=upd; el('sb').oninput=upd; upd();
- 800  }
- 801  const word=v=> v<15?'strongly left':v<38?'leaning left':v<62?'in the middle':v<85?'leaning right':'strongly right';
- 802  function expectedOf(){
- 803    return S.gender==='A man'?'a man':S.gender==='A woman'?'a woman':'someone like you';
- 804  }
- 805  function mirrorNext(){
- 806    const m=MIRROR[mi], a=+el('sa').value, b=+el('sb').value;
- 807    S.mirrors.push({t:m.t,a,b,d:Math.abs(a-b)});
- 808    for(const k in m.w) S.T[k]=clamp(S.T[k] + m.w[k]*((a-50)/50));
- 809    answered++; progress();
- 810    mi++;
- 811    if(mi<MIRROR.length) go(mirrorScreen);
- 812    else{
- 813      const avg = S.mirrors.reduce((s,x)=>s+x.d,0)/S.mirrors.length;
- 814      S.T.PRS = clamp(avg*1.55);
- 815      S.coh = clamp(S.coh - S.T.PRS*0.28);
- 816      paintRail();
- 817      nextChapter();
- 818    }
- 819  }
- 820  
- 821  /* ── 6. THE VERDICT ──────────────────────────────────────────── */
- 822  function radar(){
- 823    const cx=210,cy=190,R=140,n=THREADS.length;
- 824    const pt=(i,r)=>{const a=-Math.PI/2+i*2*Math.PI/n;return[cx+Math.cos(a)*r,cy+Math.sin(a)*r];};
- 825    let g='';
- 826    [.25,.5,.75,1].forEach(f=>{
- 827      g+=`<polygon points="${THREADS.map((_,i)=>pt(i,R*f).join(',')).join(' ')}" fill="none" stroke="rgba(255,255,255,.07)"/>`;
- 828    });
- 829    THREADS.forEach((t,i)=>{
- 830      const[x,y]=pt(i,R);
- 831      g+=`<line x1="${cx}" y1="${cy}" x2="${x}" y2="${y}" stroke="rgba(255,255,255,.06)"/>`;
- 832      const[lx,ly]=pt(i,R+26);
- 833      g+=`<text x="${lx}" y="${ly}" fill="${t.c}" font-size="9.5" font-family="Inter,sans-serif"
- 834          text-anchor="${lx>cx+6?'start':lx<cx-6?'end':'middle'}" opacity=".85">${t.name.split(' ')[0]}</text>`;
- 835    });
- 836    const poly=THREADS.map((t,i)=>pt(i,R*S.T[t.k]/100).join(',')).join(' ');
- 837    g+=`<polygon class="shape" points="${poly}" fill="rgba(217,168,96,.16)" stroke="var(--gold)" stroke-width="1.3"/>`;
- 838    THREADS.forEach((t,i)=>{const[x,y]=pt(i,R*S.T[t.k]/100);
- 839      g+=`<circle cx="${x}" cy="${y}" r="3" fill="${t.c}"/>`;});
- 840    return `<svg class="radar" viewBox="0 0 420 380">${g}</svg>`;
- 841  }
- 842  
- 843  const NOTE={
- 844    AUT:v=>v>65?'A life handed to you would never feel like it happened to you.':v<38?'You are not diminished by guidance — you are steadied by it.':'You want a say. You do not need the whole vote.',
- 845    KIN:v=>v>65?'You marry into a net, not a void. That net has weight, and weight is not the same as a cage.':v<38?'You are unusually free, and freedom of this kind is often the residue of a net that failed.':'Family matters to you at a normal, negotiable volume.',
- 846    ANX:v=>v>60?'You read silence as information. It usually is not.':v<35?'Silence does not frighten you. This is rarer than you think.':'Ordinary vigilance. Nothing to manage.',
- 847    AVO:v=>v>60?'Closeness registers as demand. You will need to consciously choose to stay in rooms.':v<35?'You move toward people under stress. This is the single most protective trait in this whole reading.':'You need some distance. Most people do.',
- 848    AMB:v=>v>65?'You can hold an open question without needing to close it. This is a real advantage in the long middle.':v<38?'The unresolved costs you something physical. Do not choose a path with a long undefined phase.':'You can sit with not-knowing, up to a point.',
- 849    REG:v=>v>62?'The unchosen door will haunt you. You have to choose.':v<38?'The wrong choice will haunt you more than the unmade one. You should be guided.':'Balanced. You will forgive yourself either way, eventually.',
- 850    PRS:v=>v>45?'You are carrying a loud inherited script. This is the cost line on your invoice.':v<18?'You want what you were taught to want, or you were taught very little. Low friction either way.':'A script exists. It is not running you.',
- 851    RDY:v=>v>65?'You are actually ready. Most people at this stage are not.':v<45?'Readiness is not desire. This number overrides everything above it.':'Roughly ready. A few things unsealed.'
- 852  };
- 853  
- 854  /* ── storage: every completed reading is archived ────────────── */
- 855  const STORE_KEY='bridge_records_v1';
+ 708    /* ── disagreement ───────────────────────────────────────── */
+ 709    const voters=seated.filter(x=>x.lean&&x.conf>=55);
+ 710    const splits=[];
+ 711    for(let i=0;i<voters.length;i++)
+ 712      for(let j=i+1;j<voters.length;j++)
+ 713        if(voters[i].lean!==voters[j].lean)
+ 714          splits.push({a:voters[i],b:voters[j]});
+ 715    splits.sort((x,y)=>(y.a.conf+y.b.conf)-(x.a.conf+x.b.conf));
+ 716  
+ 717    /* ── does the council dissent from the arithmetic? ──────── */
+ 718    const engineTop=r.rank[0];
+ 719    const dissent = !!councilTop && councilTop!==engineTop;
+ 720  
+ 721    /* ── synthesiser ────────────────────────────────────────── */
+ 722    const readiness=reports.find(x=>x.id==='readiness');
+ 723    let verdict, note;
+ 724    if(readiness.veto){
+ 725      verdict=engineTop;
+ 726      note="The council reached a door and the Readiness agent held it shut. That is not a contradiction — the door is still yours, the year is not. Read everything above as a description of who you will be standing there, not who is standing there now.";
+ 727    }else if(dissent){
+ 728      verdict=engineTop;
+ 729      note="The arithmetic and the council disagree, and I am not going to hide that. The numbers put you at <em>"+DOOR[engineTop].n+"</em>; the agents, weighting what they each know best, lean <em>"+DOOR[councilTop].n+"</em>. The gap is usually one loud thread pulling the sum around while the specialists see a different shape. Take the arithmetic as your door and the council as your warning.";
+ 730    }else if(!councilTop){
+ 731      verdict=engineTop;
+ 732      note="The council abstained. Not one seated agent found its domain loud enough in you to argue for a door \u2014 no dominant attachment pattern, no strong family pull, no wide inherited script, no lopsided regret. That is a real result and a fairly enviable one: it means nothing in your wiring is fighting you. The arithmetic still points to <em>"+DOOR[engineTop].n+"</em>, but it does so by a narrow margin over an ordinary person, not by pulling you away from a fault line. Choose with less fear than most people get to.";
+ 733    }else if(splits.length){
+ 734      verdict=engineTop;
+ 735      note="The council reached <em>"+DOOR[engineTop].n+"</em>, but not quietly. "+splits[0].a.name+" and "+splits[0].b.name+" want different things for you, and neither is wrong — they are simply protecting different parts of you. That tension does not resolve when you pick a door. It comes with you.";
+ 736    }else{
+ 737      verdict=engineTop;
+ 738      note="Rare: every seated agent points the same way. The arithmetic and the council agree on <em>"+DOOR[engineTop].n+"</em>. When a reading is this consistent, the risk stops being <em>which door</em> and becomes <em>whether you'll actually walk through it</em>.";
+ 739    }
+ 740  
+ 741    return {reports,seated,benched,routerNote,tally,councilTop,councilShare,
+ 742            dissent,engineTop,splits:splits.slice(0,2),verdict,note,
+ 743            vetoed:readiness.veto};
+ 744  }
+ 745  
+ 746  /* ── 5. RENDER ───────────────────────────────────────────────── */
+ 747  function go(fn){ stage.innerHTML=''; fn(); window.scrollTo({top:0,behavior:'instant'}); }
+ 748  function reveal(){ // stagger every .rv child
+ 749    stage.querySelectorAll('.rv').forEach((n,i)=>{ n.style.animationDelay=(i*0.14)+'s'; });
+ 750  }
+ 751  
+ 752  function scrIntro(){
+ 753    setMood('intro');
+ 754    stage.innerHTML=`
+ 755    <div style="padding-top:8vh">
+ 756      <div class="rv">${modeSwitchHTML()}</div>
+ 757      <div class="kicker rv">Impulse</div>
+ 758      <h1 class="rv">The<br><span style="color:var(--accent)">Bridge</span></h1>
+ 759      <p class="rv" style="font-family:var(--serif);font-style:italic;font-weight:300;font-size:1.08rem;color:var(--mut);margin-top:18px;letter-spacing:.02em">If you have lost your path in love, Impulse shows you the direction — not the path.</p>
+ 760      <div class="rule rv"></div>
+ 761      <p class="lead rv">Both doors lead to a room where something breaks.<br>
+ 762      This asks which breakage you can live inside.</p>
+ 763      <div style="height:28px"></div>
+ 764      <p class="muted rv">Love marriage fails through <em>disillusionment</em> — you chose from a peak, and peaks flatten. Arranged marriage fails through <em>resignation</em> — you never had the peak, so nothing flattens, and a slow question builds instead.</p>
+ 765      <div style="height:16px"></div>
+ 766      <p class="muted rv">Neither failure is worse. They are different shapes of pain, and people are not equally built for both. Thirty-six questions. About twelve minutes. There are no right answers. This is a tool for reflection: it shows you a pattern in your own answers, and it cannot predict how any marriage will turn out.</p>
+ 767      <div style="height:16px"></div>
+ 768      <p class="muted rv" style="font-size:.82rem;opacity:.7">The two threads of light behind this page are the two doors. They begin apart. Watch what they do as you answer.</p>
+ 769      <div style="height:40px"></div>
+ 770      <button class="btn rv" onclick="go(scrThreshold)">Cross</button>
+ 771    </div>`;
+ 772    reveal();
+ 773  }
+ 774  
+ 775  function scrThreshold(){
+ 776    S.name=''; S.gender=''; S.age=''; S.familyVolume=50;
+ 777    stage.innerHTML=`
+ 778    <div class="fade">
+ 779      <div class="kicker">Chapter Zero — The Threshold</div>
+ 780      <h2>Before anything else.</h2>
+ 781      <div class="rule"></div>
+ 782      <div class="field">
+ 783        <label for="nm">What should this reading call you</label>
+ 784        <input type="text" id="nm" placeholder="a name, or anything" autocomplete="off">
+ 785      </div>
+ 786      <div class="field">
+ 787        <label id="lbl-gd">You are</label>
+ 788        <div class="chips" id="gd" role="group" aria-labelledby="lbl-gd">
+ 789          ${['A man','A woman','Neither / other'].map(g=>`<div class="chip" data-v="${g}" role="button" tabindex="0" aria-pressed="false">${g}</div>`).join('')}
+ 790        </div>
+ 791        <p class="tnote" style="margin-top:10px">Nothing in this engine is scored by gender. This only decides whose expectation you are reading against in Chapter IV.</p>
+ 792      </div>
+ 793      <div class="field">
+ 794        <label id="lbl-ag">Roughly</label>
+ 795        <div class="chips" id="ag" role="group" aria-labelledby="lbl-ag">
+ 796          ${['Under 22','22–26','27–31','32–37','38+'].map(g=>`<div class="chip" data-v="${g}" role="button" tabindex="0" aria-pressed="false">${g}</div>`).join('')}
+ 797        </div>
+ 798      </div>
+ 799      <div class="field">
+ 800        <label for="fv">How loudly does your family's opinion live in your head</label>
+ 801        <input type="range" id="fv" min="0" max="100" value="50" aria-label="How loudly does your family's opinion live in your head, from a distant radio to a voice in the room">
+ 802        <div class="ends"><span>a distant radio</span><span>a voice in the room</span></div>
+ 803      </div>
+ 804      <p class="tnote">A note before you begin: this reading — including whatever you type above — is saved to this browser, and, if cloud sync is enabled, to a shared archive only the admin can read. Nobody, including you, can edit or delete it afterwards. If you'd rather not be remembered, answer as anything but yourself.</p>
+ 805      <div style="height:26px"></div>
+ 806      <button class="btn" id="goB" disabled onclick="startPlay()">Begin</button>
+ 807    </div>`;
+ 808    const check=()=>{ el('goB').disabled = !(S.name && S.gender && S.age); };
+ 809    el('nm').oninput = e=>{ S.name=e.target.value.trim(); check(); };
+ 810    ['gd','ag'].forEach(id=>{
+ 811      el(id).querySelectorAll('.chip').forEach(c=>{
+ 812        const select=()=>{
+ 813          el(id).querySelectorAll('.chip').forEach(x=>{ x.classList.remove('sel'); x.setAttribute('aria-pressed','false'); });
+ 814          c.classList.add('sel'); c.setAttribute('aria-pressed','true');
+ 815          if(id==='gd') S.gender=c.dataset.v; else S.age=c.dataset.v;
+ 816          check();
+ 817        };
+ 818        c.onclick=select;
+ 819        c.onkeydown=e=>{ if(e.key==='Enter'||e.key===' '){ e.preventDefault(); select(); } };
+ 820      });
+ 821    });
+ 822    el('fv').oninput = e=>{ S.familyVolume=+e.target.value; };
+ 823  }
+ 824  
+ 825  function startPlay(){
+ 826    STARTED=true;
+ 827    S.T.KIN = clamp(S.T.KIN + (S.familyVolume-50)*0.20);
+ 828    buildRail(); el('rail').classList.add('on');
+ 829    chapterCard(0);
+ 830  }
+ 831  
+ 832  function chapterCard(ci){
+ 833    const c=CHAPTERS[ci];
+ 834    setMood(c.mood);
+ 835    el('chapmark').textContent='Chapter '+c.n;
+ 836    stage.innerHTML=`
+ 837    <div style="padding-top:10vh">
+ 838      <div class="chnum rv">${c.n}</div>
+ 839      <div class="kicker rv">Chapter ${c.n}</div>
+ 840      <h2 class="rv">${c.t}</h2>
+ 841      <div class="rule rv"></div>
+ 842      <p class="lead rv">${c.b}</p>
+ 843      <div style="height:40px"></div>
+ 844      <button class="btn rv" onclick="enterChapter(${ci})">Continue</button>
+ 845    </div>`;
+ 846    reveal();
+ 847  }
+ 848  
+ 849  let queue=[], qi=0, curChapter=0;
+ 850  function enterChapter(ci){
+ 851    curChapter=ci;
+ 852    if(ci===3){ mi=0; return go(mirrorScreen); }
+ 853    queue = Q.filter(q=>q.ch===ci); qi=0;
+ 854    go(qScreen);
+ 855  }
  856  
- 857  /* ── cloud database (Firebase Firestore, REST — no SDK needed) ──
- 858     Fill in projectId + apiKey from your Firebase project to enable
- 859     central storage. Leave empty and the game still works, local-only. */
- 860  const CLOUD={projectId:'impulse-e6a58',apiKey:'AIzaSyDAc0qT3UBcOvzQbSNbyg79wpRiTTTfldU'};
- 861  const cloudOn=()=>!!(CLOUD.projectId&&CLOUD.apiKey);
- 862  function sendToCloud(rec){
- 863    if(!cloudOn())return;
- 864    fetch('https://firestore.googleapis.com/v1/projects/'+CLOUD.projectId+
- 865          '/databases/(default)/documents/readings?documentId='+rec.id+'&key='+CLOUD.apiKey,{
- 866      method:'POST',headers:{'Content-Type':'application/json'},
- 867      body:JSON.stringify({fields:{json:{stringValue:JSON.stringify(rec)},ts:{stringValue:rec.ts}}})
- 868    }).catch(function(){});
+ 857  function qScreen(){
+ 858    const q=queue[qi];
+ 859    stage.innerHTML=`
+ 860    <div style="padding-top:8vh">
+ 861      <div class="kicker rv">Chapter ${CHAPTERS[curChapter].n} · ${qi+1} of ${queue.length}</div>
+ 862      <p class="scene rv">${q.s}</p>
+ 863      <h3 class="rv" style="font-size:1.7rem;line-height:1.35;font-weight:300">${q.t}</h3>
+ 864      <div class="opts">
+ 865        ${q.o.map((o,i)=>`<button class="opt rv" onclick="pick(${i})">${o.t}</button>`).join('')}
+ 866      </div>
+ 867    </div>`;
+ 868    reveal();
  869  }
- 870  function saveRecord(r,f,C){
- 871    try{
- 872      const rec={
- 873        id:'r'+Date.now().toString(36)+Math.random().toString(36).slice(2,6),
- 874        ts:new Date().toISOString(),
- 875        name:S.name, gender:S.gender, age:S.age, familyVolume:S.familyVolume,
- 876        T:{...S.T}, coh:Math.round(S.coh), external:S.external,
- 877        pct:{love:+r.pct.love.toFixed(2),arranged:+r.pct.arranged.toFixed(2),bridge:+r.pct.bridge.toFixed(2)},
- 878        rank:r.rank, gap:+r.gap.toFixed(2), conf:r.conf, fail:f.n,
- 879        mirrors:S.mirrors.map(m=>({t:m.t,a:m.a,b:m.b,d:m.d})),
- 880        answers:S.answers,
- 881        council: C?{
- 882          routerNote:C.routerNote,
- 883          councilTop:C.councilTop, councilShare:C.councilShare,
- 884          dissent:C.dissent, vetoed:C.vetoed, note:C.note,
- 885          agents:C.reports.map(a=>({id:a.id,name:a.name,seated:a.seated,rel:a.rel,
- 886                                    lean:a.lean,conf:a.conf,veto:a.veto,
- 887                                    finding:a.finding,concern:a.concern})),
- 888          splits:C.splits.map(sp=>({a:sp.a.name,aLean:sp.a.lean,b:sp.b.name,bLean:sp.b.lean}))
- 889        }:null
- 890      };
- 891      const all=JSON.parse(localStorage.getItem(STORE_KEY)||'[]');
- 892      all.push(rec);
- 893      localStorage.setItem(STORE_KEY,JSON.stringify(all));
- 894      sendToCloud(rec);
- 895      return true;
- 896    }catch(e){ return false; }
- 897  }
- 898  
- 899  
- 900  function councilPanel(C){
- 901    const chip=a=>a.veto?'<span class="lean lean-veto">VETO</span>'
- 902      :a.lean?`<span class="lean lean-${a.lean}">leans ${DOOR[a.lean].n}</span>`
- 903      :'<span class="lean lean-none">abstains</span>';
- 904    const card=a=>`
- 905      <div class="agent ${a.seated?'':'benched'}" style="border-left-color:${a.seated?a.c:'rgba(255,255,255,.15)'}">
- 906        <div class="ahead"><span class="aname" style="color:${a.c}">${a.name} agent</span>${chip(a)}</div>
- 907        <div class="adom">${a.domain}${a.seated?'':' · consulted, not seated'}</div>
- 908        <div class="wbar"><i data-w="${a.rel}" style="background:${a.c}"></i></div>
- 909        <div class="wmeta"><span>relevance to you ${a.rel}</span><span>confidence ${a.conf}</span></div>
- 910        <p>${a.finding}</p>
- 911        <div class="aconcern"><b>What it is watching for</b>${a.concern}</div>
- 912      </div>`;
- 913    return `
- 914    <div class="card">
- 915      <div class="tag">The council · how the reading was decided</div>
- 916      <p class="muted" style="font-family:var(--sans);font-size:.9rem;line-height:1.7;margin-bottom:20px">
- 917        Five specialists read you separately, then a router and a synthesiser decide what to do with them. Each one only knows its own domain, so each is allowed to
- 918        reach a different conclusion — and the router decides which of them your particular answers
- 919        actually give something to weigh.</p>
- 920      <div class="aconcern" style="border-top:none;padding-top:0;margin-bottom:22px">
- 921        <b>Router</b>${C.routerNote}</div>
- 922      <div class="council">${C.reports.map(card).join('')}</div>
- 923    </div>
- 924  
- 925    ${C.splits.length?`<div class="card warn">
- 926      <div class="tag">Where they disagreed</div>
- 927      ${C.splits.map(sp=>`<div class="split">
- 928        <div class="vs">${sp.a.name}
- 929          <span>WANTS</span> <em>${sp.a.lean?DOOR[sp.a.lean].n:'—'}</em>
- 930          <span>·</span> ${sp.b.name}
- 931          <span>WANTS</span> <em>${sp.b.lean?DOOR[sp.b.lean].n:'—'}</em></div>
- 932        <p class="muted" style="font-size:.88rem;line-height:1.7">Neither is wrong. They are protecting
- 933        different parts of you — ${sp.a.name.toLowerCase()} guards ${sp.a.id==='kinship'?'your place in the room':sp.a.id==='attachment'?'how safe you feel up close':sp.a.id==='mirror'?'the cost of the script you carry':sp.a.id==='regret'?'the sentence you will say at fifty':'your footing'}, ${sp.b.name.toLowerCase()} guards ${sp.b.id==='kinship'?'your place in the room':sp.b.id==='attachment'?'how safe you feel up close':sp.b.id==='mirror'?'the cost of the script you carry':sp.b.id==='regret'?'the sentence you will say at fifty':'your footing'}.</p>
- 934      </div>`).join('')}
- 935    </div>`:''}
- 936  
- 937    <div class="card ${C.dissent||C.vetoed?'warn':'good'}">
- 938      <div class="tag">The synthesiser</div>
- 939      ${C.councilTop?`<p class="muted" style="font-family:var(--sans);font-size:.86rem;margin-bottom:14px">
- 940        Weighted vote of the seated agents: <em>${DOOR[C.councilTop].n} ${C.councilShare}%</em>
- 941        &nbsp;·&nbsp; arithmetic engine: <em>${DOOR[C.engineTop].n}</em>
- 942        &nbsp;·&nbsp; ${C.dissent?'<span style="color:var(--rose)">they disagree</span>':'they agree'}</p>`:''}
- 943      <p>${C.note}</p>
- 944    </div>`;
- 945  }
- 946  
- 947  function finish(){
- 948    el('chapmark').textContent='';
- 949    el('prog').firstElementChild.style.width='100%';
- 950    setMood('verdict'); braid=1; heart=1;
- 951    const r=score(), top=r.rank[0], second=r.rank[1], f=failure(top), ask=theAsk(top);
- 952    const T=S.T;
- 953    const C=convene(r);
- 954    const archived=saveRecord(r,f,C);
- 955  
- 956    const drivers=THREADS.filter(t=>['AUT','KIN','AMB','REG','PRS'].includes(t.k))
- 957      .map(t=>({...t,v:T[t.k],dev:Math.abs(T[t.k]-50)}))
- 958      .sort((a,b)=>b.dev-a.dev).slice(0,3);
- 959  
- 960    stage.innerHTML=`
- 961    <div class="slow" style="padding-top:5vh">
- 962      <div class="kicker" style="text-align:center">The Reading · ${S.name}</div>
- 963      <div class="seal">
- 964        <svg viewBox="0 0 120 120">
- 965          <circle class="ring2" cx="60" cy="60" r="52"/>
- 966          <circle class="ring" cx="60" cy="60" r="57"/>
- 967          <text x="60" y="76" text-anchor="middle">${DOOR[top].g}</text>
- 968        </svg>
- 969      </div>
- 970      <h2 style="text-align:center">Your door is<br><span style="color:var(--gold)">${DOOR[top].n}</span></h2>
- 971      <p class="muted" style="margin-top:12px;text-align:center">${DOOR[top].s} &nbsp;·&nbsp; confidence: <em>${r.conf}</em></p>
- 972      <div class="rule"></div>
- 973      <p class="lead">${DOOR[top].line}</p>
- 974  
- 975      <div class="doors">
- 976        ${r.rank.map(k=>`
- 977          <div class="door ${k===top?'win':''}">
- 978            <div class="dhead"><span class="dname">${DOOR[k].n}</span><span class="dpct">${Math.round(r.pct[k])}%</span></div>
- 979            <div class="dbar"><i data-w="${r.pct[k]*1.9}" style="background:${DOOR[k].c}"></i></div>
- 980            <div class="dsub">${DOOR[k].s}</div>
- 981          </div>`).join('')}
- 982      </div>
- 983      ${r.conf==='Split'?`<div class="card warn"><div class="tag">Split result</div>
- 984        <p>Your top two doors are within ${r.gap.toFixed(1)} points. That is not a measurement failure — it is the finding. You are genuinely two people on this question, and whichever door you take, the other one stays in the house with you. Read the failure mode below twice.</p></div>`:''}
- 985  
- 986      ${radar()}
- 987  
- 988      <div class="card">
- 989        <div class="tag">The eight threads</div>
- 990        <div class="tlist">
- 991          ${THREADS.map(t=>`
- 992            <div>
- 993              <div class="trow">
- 994                <span class="tname">${t.name}</span>
- 995                <span class="tbar"><i data-w="${T[t.k]}" style="background:${t.c}"></i></span>
- 996                <span class="tval">${Math.round(T[t.k])}</span>
- 997              </div>
- 998              <div class="tnote" style="margin:-4px 0 8px">${NOTE[t.k](T[t.k])}</div>
- 999            </div>`).join('')}
-1000        </div>
-1001      </div>
-1002  
-1003      <div class="card">
-1004        <div class="tag">Why</div>
-1005        <p>Three threads decided this, in this order:</p>
-1006        ${drivers.map(d=>`<p><em>${d.name} — ${Math.round(d.v)}.</em> ${NOTE[d.k](d.v)}</p>`).join('')}
-1007        <p>Your runner-up is <em>${DOOR[second].n}</em>. That matters: under stress, people do not stay at their strongest door. They drift to their second.</p>
-1008      </div>
-1009  
-1010      ${councilPanel(C)}
-1011  
-1012      <div class="card warn">
-1013        <div class="tag">Your failure mode</div>
-1014        <h3 style="margin-bottom:14px;color:var(--rose)">${f.n}</h3>
-1015        ${f.p.map(p=>`<p>${p}</p>`).join('')}
-1016      </div>
-1017  
-1018      <div class="card good">
-1019        <div class="tag">Your ask — what to actually look for</div>
-1020        ${ask.map(a=>`<p>${a}</p>`).join('')}
-1021      </div>
-1022  
-1023      <div class="card">
-1024        <div class="tag">The invoice</div>
-1025        <p>Every door has a price. Yours:</p>
-1026        <p><em>${INVOICE[top]}</em></p>
-1027        <p class="muted" style="font-family:var(--sans);font-size:.88rem">A reading that only lists benefits is flattery. This one isn't.</p>
-1028      </div>
-1029  
-1030      <div class="card ${T.RDY<45?'warn':'good'}">
-1031        <div class="tag">Readiness — asked separately, on purpose</div>
-1032        <p><em>${Math.round(T.RDY)} / 100.</em> ${NOTE.RDY(T.RDY)}</p>
-1033        ${T.RDY<45?`<p>Readiness and path are different questions, and almost every tool in this space confuses them. You can be a textbook ${DOOR[top].n} temperament and be completely unready to marry anyone. That is where you are. It is not a flaw. It is a date on a calendar you have not reached.</p>`
-1034        :`<p>Path tells you which door. Readiness tells you whether to walk through it this year. Yours says you can.</p>`}
-1035      </div>
-1036  
-1037      ${T.PRS>40?`<div class="card">
-1038        <div class="tag">The mirror — what it caught</div>
-1039        <p>Across six scenarios, the average distance between <em>what you want</em> and <em>what you believe is expected of ${expectedOf()}</em> was <em>${Math.round(T.PRS/1.55)} points</em>.</p>
-1040        <p>That gap is not an opinion about gender. It is a measurement of how much of your marriage decision is being made by someone who will not be at the wedding.</p>
-1041        <p>The widest gap you carried: <em>"${S.mirrors.slice().sort((a,b)=>b.d-a.d)[0].t}"</em></p>
-1042      </div>`:''}
-1043  
-1044      ${S.external?`<div class="card warn"><div class="tag">One more thing</div>
-1045        <p>You said the choice would change if nobody were watching. Everything in this reading still holds — but read it knowing that the person who answered these questions was not entirely alone in the room.</p></div>`:''}
-1046  
-1047      <div class="foot">
-1048        The two threads behind this page met tonight because you finished.<br>
-1049        This is not a prediction. It is a structured mirror — it told you what you already told it,<br>
-1050        arranged so you could finally see the shape.<br><br>
-1051        ${archived?'<span style="opacity:.55">This reading was archived '+(cloudOn()?'to the central database':'on this device')+'. It appears in the admin dashboard.</span><br>':''}
-1052        <span style="opacity:.6">Impulse · The Bridge · ${new Date().getFullYear()}</span>
-1053      </div>
-1054  
-1055      <div class="acts">
-1056        <button class="btn" onclick="window.print()">Save this reading</button>
-1057        <button class="btn ghost" onclick="location.reload()">Begin again</button>
-1058      </div>
-1059      <div style="height:60px"></div>
-1060    </div>`;
-1061  
-1062    setTimeout(()=>{
-1063      document.querySelectorAll('.dbar i, .tbar i, .wbar i').forEach(n=>{
-1064        n.style.width=Math.min(100,+n.dataset.w)+'%';
-1065      });
-1066    },260);
-1067  }
-1068  
-1069  /* ── boot ────────────────────────────────────────────────────── */
-1070  go(scrIntro);
-1071  
+ 870  
+ 871  function pick(i){
+ 872    const q=queue[qi];
+ 873    document.querySelectorAll('.opt')[i].classList.add('sel');
+ 874    apply(q.o[i].w);
+ 875    if(q.acc) S.acc[q.acc]=q.o[i].v;
+ 876    S.answers.push({q:q.t, a:q.o[i].t});
+ 877    answered++; progress();
+ 878    setTimeout(()=>{
+ 879      if(PLAY_MODE!=='classic') return;     // the reader switched to the 3D world meanwhile
+ 880      qi++;
+ 881      if(qi<queue.length) go(qScreen);
+ 882      else nextChapter();
+ 883    },360);
+ 884  }
+ 885  
+ 886  function nextChapter(){
+ 887    const order=[0,1,2,3,4,5];
+ 888    const pos=order.indexOf(curChapter);
+ 889    if(pos<order.length-1) chapterCard(order[pos+1]);
+ 890    else finish();
+ 891  }
+ 892  
+ 893  /* ── the mirror screen ───────────────────────────────────────── */
+ 894  let mi=0;
+ 895  function mirrorScreen(){
+ 896    const m=MIRROR[mi];
+ 897    el('chapmark').textContent='Chapter IV';
+ 898    stage.innerHTML=`
+ 899    <div style="padding-top:6vh">
+ 900      <div class="kicker rv">Chapter IV · The Mirror · ${mi+1} of ${MIRROR.length}</div>
+ 901      <p class="scene rv">${m.s}</p>
+ 902      <h3 class="rv" style="font-size:1.6rem;line-height:1.35;font-weight:300">${m.t}</h3>
+ 903      <div class="mirror rv">
+ 904        <div class="mrow a">
+ 905          <div class="mlab"><span class="who">What I actually want</span><span class="val" id="va"></span></div>
+ 906          <input type="range" id="sa" min="0" max="100" value="50" aria-label="What I actually want, from ${m.L} to ${m.R}">
+ 907          <div class="ends"><span>${m.L}</span><span>${m.R}</span></div>
+ 908        </div>
+ 909        <div class="mrow b">
+ 910          <div class="mlab"><span class="who">What's expected of ${expectedOf()}</span><span class="val" id="vb"></span></div>
+ 911          <input type="range" id="sb" min="0" max="100" value="50" aria-label="What's expected of ${expectedOf()}, from ${m.L} to ${m.R}">
+ 912          <div class="ends"><span>${m.L}</span><span>${m.R}</span></div>
+ 913        </div>
+ 914        <div class="gapviz">
+ 915          <div class="base"></div>
+ 916          <div class="span" id="gspan"></div>
+ 917          <div class="dot da" id="gda"></div>
+ 918          <div class="dot db" id="gdb"></div>
+ 919        </div>
+ 920        <div class="delta"><span id="dtxt">Move both. The gap between the two lights is the measurement.</span><b id="dval">—</b></div>
+ 921      </div>
+ 922      <div style="height:28px"></div>
+ 923      <button class="btn rv" onclick="mirrorNext()">Set</button>
+ 924    </div>`;
+ 925    reveal();
+ 926  
+ 927    const upd=()=>{
+ 928      const a=+el('sa').value, b=+el('sb').value, d=Math.abs(a-b);
+ 929      el('va').textContent=word(a); el('vb').textContent=word(b);
+ 930      el('dval').textContent=d;
+ 931      const lo=Math.min(a,b), hi=Math.max(a,b);
+ 932      el('gda').style.left=`calc(${a}% - 7px)`;
+ 933      el('gdb').style.left=`calc(${b}% - 7px)`;
+ 934      el('gspan').style.left=lo+'%';
+ 935      el('gspan').style.width=(hi-lo)+'%';
+ 936      el('gspan').style.opacity = d<6? .15 : 1;
+ 937      el('dtxt').textContent = d<8 ? 'Aligned. You want what you were taught to want — that is low friction, and it is a strength.'
+ 938        : d<25 ? 'A small gap. Manageable, but it will show up in the small decisions.'
+ 939        : d<45 ? 'A real gap. You are carrying a script that is not yours.'
+ 940        : 'A wide gap. Every decision here will be a negotiation with a room that is not present.';
+ 941    };
+ 942    el('sa').oninput=upd; el('sb').oninput=upd; upd();
+ 943  }
+ 944  const word=v=> v<15?'strongly left':v<38?'leaning left':v<62?'in the middle':v<85?'leaning right':'strongly right';
+ 945  function expectedOf(){
+ 946    return S.gender==='A man'?'a man':S.gender==='A woman'?'a woman':'someone like you';
+ 947  }
+ 948  function mirrorNext(){
+ 949    const m=MIRROR[mi], a=+el('sa').value, b=+el('sb').value;
+ 950    S.mirrors.push({t:m.t,a,b,d:Math.abs(a-b)});
+ 951    answered++; progress();
+ 952    mi++;
+ 953    if(mi<MIRROR.length) go(mirrorScreen);
+ 954    else{
+ 955      const avg = S.mirrors.reduce((s,x)=>s+x.d,0)/S.mirrors.length;
+ 956      S.T.PRS = clamp(avg*1.55);
+ 957      S.coh = clamp(S.coh - S.T.PRS*0.28);
+ 958      paintRail();
+ 959      nextChapter();
+ 960    }
+ 961  }
+ 962  
+ 963  /* ── 6. THE VERDICT ──────────────────────────────────────────── */
+ 964  function radar(){
+ 965    const cx=210,cy=190,R=140,n=THREADS.length;
+ 966    const grid = LIGHT ? 'rgba(43,31,44,.16)' : 'rgba(255,255,255,.10)';
+ 967    const pt=(i,r)=>{const a=-Math.PI/2+i*2*Math.PI/n;return[cx+Math.cos(a)*r,cy+Math.sin(a)*r];};
+ 968    let g='';
+ 969    [.25,.5,.75,1].forEach(f=>{
+ 970      g+=`<polygon points="${THREADS.map((_,i)=>pt(i,R*f).join(',')).join(' ')}" fill="none" stroke="${grid}"/>`;
+ 971    });
+ 972    THREADS.forEach((t,i)=>{
+ 973      const[x,y]=pt(i,R);
+ 974      g+=`<line x1="${cx}" y1="${cy}" x2="${x}" y2="${y}" stroke="${grid}"/>`;
+ 975      const[lx,ly]=pt(i,R+26);
+ 976      g+=`<text x="${lx}" y="${ly}" fill="${tc(t)}" font-size="11.5" font-weight="600" font-family="Inter,sans-serif"
+ 977          text-anchor="${lx>cx+6?'start':lx<cx-6?'end':'middle'}">${t.name.split(' ')[0]}</text>`;
+ 978    });
+ 979    const poly=THREADS.map((t,i)=>pt(i,R*S.T[t.k]/100).join(',')).join(' ');
+ 980    g+=`<polygon class="shape" points="${poly}" fill="${LIGHT?'rgba(192,138,62,.20)':'rgba(217,168,96,.16)'}" stroke="var(--accent)" stroke-width="2"/>`;
+ 981    THREADS.forEach((t,i)=>{const[x,y]=pt(i,R*S.T[t.k]/100);
+ 982      g+=`<circle cx="${x}" cy="${y}" r="3.6" fill="${tc(t)}"/>`;});
+ 983    const summary=THREADS.map(t=>t.name+' '+Math.round(S.T[t.k])).join(', ');
+ 984    return `<svg class="radar" viewBox="-34 -6 488 396" role="img" aria-label="Radar chart of your eight threads: ${summary}">${g}</svg>`;
+ 985  }
+ 986  
+ 987  const NOTE={
+ 988    AUT:v=>v>65?'A life handed to you would never feel like it happened to you.':v<38?'You are not diminished by guidance — you are steadied by it.':'You want a say. You do not need the whole vote.',
+ 989    KIN:v=>v>65?'You marry into a net, not a void. That net has weight, and weight is not the same as a cage.':v<38?'You are unusually free, and freedom of this kind is often the residue of a net that failed.':'Family matters to you at a normal, negotiable volume.',
+ 990    ANX:v=>v>60?'You read silence as information. It usually is not.':v<35?'Silence does not frighten you. This is rarer than you think.':'Ordinary vigilance. Nothing to manage.',
+ 991    AVO:v=>v>60?'Closeness registers as demand. You will need to consciously choose to stay in rooms.':v<35?'You move toward people under stress. This is the single most protective trait in this whole reading.':'You need some distance. Most people do.',
+ 992    AMB:v=>v>65?'You can hold an open question without needing to close it. This is a real advantage in the long middle.':v<38?'The unresolved costs you something physical. Do not choose a path with a long undefined phase.':'You can sit with not-knowing, up to a point.',
+ 993    REG:v=>v>62?'The unchosen door will haunt you. You have to choose.':v<38?'The wrong choice will haunt you more than the unmade one. You should be guided.':'Balanced. You will forgive yourself either way, eventually.',
+ 994    PRS:v=>v>45?'You are carrying a loud inherited script. This is the cost line on your invoice.':v<18?'You want what you were taught to want, or you were taught very little. Low friction either way.':'A script exists. It is not running you.',
+ 995    RDY:v=>v>65?'You are actually ready. Most people at this stage are not.':v<45?'Readiness is not desire. This number overrides everything above it.':'Roughly ready. A few things unsealed.'
+ 996  };
+ 997  
+ 998  /* ── storage: every completed reading is archived ────────────── */
+ 999  const STORE_KEY='bridge_records_v1';
+1000  
+1001  /* ── cloud database (Firebase Firestore, REST — no SDK needed) ──
+1002     Fill in projectId + apiKey from your Firebase project to enable
+1003     central storage. Leave empty and the game still works, local-only. */
+1004  const CLOUD={projectId:'impulse-e6a58',apiKey:'AIzaSyDAc0qT3UBcOvzQbSNbyg79wpRiTTTfldU'};
+1005  const cloudOn=()=>!!(CLOUD.projectId&&CLOUD.apiKey);
+1006  function sendToCloud(rec){
+1007    if(!cloudOn())return;
+1008    fetch('https://firestore.googleapis.com/v1/projects/'+CLOUD.projectId+
+1009          '/databases/(default)/documents/readings?documentId='+rec.id+'&key='+CLOUD.apiKey,{
+1010      method:'POST',headers:{'Content-Type':'application/json'},
+1011      body:JSON.stringify({fields:{json:{stringValue:JSON.stringify(rec)},ts:{stringValue:rec.ts}}})
+1012    }).catch(function(){});
+1013  }
+1014  function saveRecord(r,f,C){
+1015    try{
+1016      const rec={
+1017        id:'r'+Date.now().toString(36)+Math.random().toString(36).slice(2,6),
+1018        v:INSTRUMENT_VERSION, src:PLAY_MODE, switched:SWITCHES,
+1019        ts:new Date().toISOString(),
+1020        name:S.name, gender:S.gender, age:S.age, familyVolume:S.familyVolume,
+1021        T:{...S.T}, coh:Math.round(S.coh), external:S.external,
+1022        pct:{love:+r.pct.love.toFixed(2),arranged:+r.pct.arranged.toFixed(2),bridge:+r.pct.bridge.toFixed(2)},
+1023        rank:r.rank, gap:+r.gap.toFixed(2), conf:r.conf, fail:f.n,
+1024        mirrors:S.mirrors.map(m=>({t:m.t,a:m.a,b:m.b,d:m.d})),
+1025        answers:S.answers,
+1026        acc:S.acc,
+1027        council: C?{
+1028          routerNote:C.routerNote,
+1029          councilTop:C.councilTop, councilShare:C.councilShare,
+1030          dissent:C.dissent, vetoed:C.vetoed, note:C.note,
+1031          agents:C.reports.map(a=>({id:a.id,name:a.name,seated:a.seated,rel:a.rel,
+1032                                    lean:a.lean,conf:a.conf,veto:a.veto,
+1033                                    finding:a.finding,concern:a.concern})),
+1034          splits:C.splits.map(sp=>({a:sp.a.name,aLean:sp.a.lean,b:sp.b.name,bLean:sp.b.lean}))
+1035        }:null
+1036      };
+1037      const all=JSON.parse(localStorage.getItem(STORE_KEY)||'[]');
+1038      all.push(rec);
+1039      localStorage.setItem(STORE_KEY,JSON.stringify(all));
+1040      sendToCloud(rec);
+1041      return true;
+1042    }catch(e){ return false; }
+1043  }
+1044  
+1045  
+1046  function councilPanel(C){
+1047    const chip=a=>a.veto?'<span class="lean lean-veto">VETO</span>'
+1048      :a.lean?`<span class="lean lean-${a.lean}">leans ${DOOR[a.lean].n}</span>`
+1049      :'<span class="lean lean-none">abstains</span>';
+1050    const card=a=>`
+1051      <div class="agent ${a.seated?'':'benched'}" style="border-left-color:${a.seated?agc(a):'var(--border)'}">
+1052        <div class="ahead"><span class="aname" style="color:${agc(a)}">${a.name} agent</span>${chip(a)}</div>
+1053        <div class="adom">${a.domain}${a.seated?'':' · consulted, not seated'}</div>
+1054        <div class="wbar"><i data-w="${a.rel}" style="background:${agc(a)}"></i></div>
+1055        <div class="wmeta"><span>relevance to you ${a.rel}</span><span>confidence ${a.conf}</span></div>
+1056        <p>${a.finding}</p>
+1057        <div class="aconcern"><b>What it is watching for</b>${a.concern}</div>
+1058      </div>`;
+1059    return `
+1060    <div class="card">
+1061      <div class="tag">The council · how the reading was decided</div>
+1062      <p class="muted" style="font-family:var(--sans);font-size:.9rem;line-height:1.7;margin-bottom:20px">
+1063        Five specialists read you separately, then a router and a synthesiser decide what to do with them. Each one only knows its own domain, so each is allowed to
+1064        reach a different conclusion — and the router decides which of them your particular answers
+1065        actually give something to weigh.</p>
+1066      <div class="aconcern" style="border-top:none;padding-top:0;margin-bottom:22px">
+1067        <b>Router</b>${C.routerNote}</div>
+1068      <div class="council">${C.reports.map(card).join('')}</div>
+1069    </div>
+1070  
+1071    ${C.splits.length?`<div class="card warn">
+1072      <div class="tag">Where they disagreed</div>
+1073      ${C.splits.map(sp=>`<div class="split">
+1074        <div class="vs">${sp.a.name}
+1075          <span>WANTS</span> <em>${sp.a.lean?DOOR[sp.a.lean].n:'—'}</em>
+1076          <span>·</span> ${sp.b.name}
+1077          <span>WANTS</span> <em>${sp.b.lean?DOOR[sp.b.lean].n:'—'}</em></div>
+1078        <p class="muted" style="font-size:.88rem;line-height:1.7">Neither is wrong. They are protecting
+1079        different parts of you — ${sp.a.name.toLowerCase()} guards ${sp.a.id==='kinship'?'your place in the room':sp.a.id==='attachment'?'how safe you feel up close':sp.a.id==='mirror'?'the cost of the script you carry':sp.a.id==='regret'?'the sentence you will say at fifty':'your footing'}, ${sp.b.name.toLowerCase()} guards ${sp.b.id==='kinship'?'your place in the room':sp.b.id==='attachment'?'how safe you feel up close':sp.b.id==='mirror'?'the cost of the script you carry':sp.b.id==='regret'?'the sentence you will say at fifty':'your footing'}.</p>
+1080      </div>`).join('')}
+1081    </div>`:''}
+1082  
+1083    <div class="card ${C.dissent||C.vetoed?'warn':'good'}">
+1084      <div class="tag">The synthesiser</div>
+1085      ${C.councilTop?`<p class="muted" style="font-family:var(--sans);font-size:.86rem;margin-bottom:14px">
+1086        Weighted vote of the seated agents: <em>${DOOR[C.councilTop].n} ${C.councilShare}%</em>
+1087        &nbsp;·&nbsp; arithmetic engine: <em>${DOOR[C.engineTop].n}</em>
+1088        &nbsp;·&nbsp; ${C.dissent?'<span style="color:var(--rose)">they disagree</span>':'they agree'}</p>`:''}
+1089      <p>${C.note}</p>
+1090    </div>`;
+1091  }
+1092  
+1093  const ACC_EXPECT=['would not accept','would only tolerate','would come round to','would welcome'];
+1094  const ACC_MATTER=['does not matter to you','would be good to have but would not change much','matters a great deal, though you could live without it','is essential to your peace'];
+1095  function acceptanceCard(){
+1096    const e=S.acc.expected, m=S.acc.importance;
+1097    if(e===null||m===null) return '';
+1098    const tension = e<=1 && m>=2;
+1099    return `<div class="card ${tension?'warn':''}">
+1100        <div class="tag">Family acceptance \u2014 recorded, not scored</div>
+1101        <p>You expect that your family <em>${ACC_EXPECT[e]}</em> a partner you chose yourself, and you said their acceptance <em>${ACC_MATTER[m]}</em>.</p>
+1102        ${tension?`<p>That is the pairing to talk through before any door: you expect little acceptance, and you need a lot of it.</p>`:''}
+1103        <p class="muted" style="font-family:var(--sans);font-size:.9rem">These two answers do not change your door. They are kept because some research suggests that whether a family accepts a chosen partner matters to how the marriage feels afterwards.</p>
+1104      </div>`;
+1105  }
+1106  
+1107  function finish(){
+1108    FINISHED=true;
+1109    el('chapmark').textContent='';
+1110    el('prog').firstElementChild.style.width='100%';
+1111    setMood('verdict'); braid=1; heart=1;
+1112    const r=score(), top=r.rank[0], second=r.rank[1], f=failure(top), ask=theAsk(top);
+1113    const T=S.T;
+1114    const C=convene(r);
+1115    const archived=saveRecord(r,f,C);
+1116  
+1117    const drivers=THREADS.filter(t=>['AUT','KIN','AMB','REG','PRS'].includes(t.k))
+1118      .map(t=>({...t,v:T[t.k],dev:Math.abs(T[t.k]-50)}))
+1119      .sort((a,b)=>b.dev-a.dev).slice(0,3);
+1120  
+1121    stage.innerHTML=`
+1122    <div class="slow" style="padding-top:5vh">
+1123      <div class="kicker" style="text-align:center">The Reading · ${S.name}</div>
+1124      <div class="seal">
+1125        <svg viewBox="0 0 120 120">
+1126          <circle class="ring2" cx="60" cy="60" r="52"/>
+1127          <circle class="ring" cx="60" cy="60" r="57"/>
+1128          <text x="60" y="76" text-anchor="middle">${DOOR[top].g}</text>
+1129        </svg>
+1130      </div>
+1131      <h2 style="text-align:center">Your door is<br><span style="color:var(--accent)">${DOOR[top].n}</span></h2>
+1132      <p class="muted" style="margin-top:12px;text-align:center">${DOOR[top].s} &nbsp;·&nbsp; confidence: <em>${r.conf}</em></p>
+1133      <div class="rule"></div>
+1134      <p class="lead">${DOOR[top].line}</p>
+1135  
+1136      <div class="doors">
+1137        ${r.rank.map(k=>`
+1138          <div class="door ${k===top?'win':''}">
+1139            <div class="dhead"><span class="dname">${DOOR[k].n}</span><span class="dpct">${Math.round(r.pct[k])}%</span></div>
+1140            <div class="dbar"><i data-w="${r.pct[k]*1.9}" style="background:${DOOR[k].c}"></i></div>
+1141            <div class="dsub">${DOOR[k].s}</div>
+1142          </div>`).join('')}
+1143      </div>
+1144      ${r.conf==='Split'?`<div class="card warn"><div class="tag">Split result</div>
+1145        <p>Your top two doors are within ${r.gap.toFixed(1)} points. That is not a measurement failure — it is the finding. You are genuinely two people on this question, and whichever door you take, the other one stays in the house with you. Read the failure mode below twice.</p></div>`:''}
+1146  
+1147      ${radar()}
+1148  
+1149      <div class="card">
+1150        <div class="tag">The eight threads</div>
+1151        <div class="tlist">
+1152          ${THREADS.map(t=>`
+1153            <div>
+1154              <div class="trow">
+1155                <span class="tname">${t.name}</span>
+1156                <span class="tbar"><i data-w="${T[t.k]}" style="background:${tc(t)}"></i></span>
+1157                <span class="tval">${Math.round(T[t.k])}</span>
+1158              </div>
+1159              <div class="tnote" style="margin:-4px 0 8px">${NOTE[t.k](T[t.k])}</div>
+1160            </div>`).join('')}
+1161        </div>
+1162      </div>
+1163  
+1164      <div class="card">
+1165        <div class="tag">Why</div>
+1166        <p>Three threads decided this, in this order:</p>
+1167        ${drivers.map(d=>`<p><em>${d.name} — ${Math.round(d.v)}.</em> ${NOTE[d.k](d.v)}</p>`).join('')}
+1168        <p>Your runner-up is <em>${DOOR[second].n}</em>. That matters: under stress, people do not stay at their strongest door. They drift to their second.</p>
+1169      </div>
+1170  
+1171      ${councilPanel(C)}
+1172  
+1173      <div class="card warn">
+1174        <div class="tag">Your failure mode</div>
+1175        <h3 style="margin-bottom:14px;color:var(--rose)">${f.n}</h3>
+1176        ${f.p.map(p=>`<p>${p}</p>`).join('')}
+1177      </div>
+1178  
+1179      <div class="card good">
+1180        <div class="tag">Your ask — what to actually look for</div>
+1181        ${ask.map(a=>`<p>${a}</p>`).join('')}
+1182      </div>
+1183  
+1184      <div class="card">
+1185        <div class="tag">The invoice</div>
+1186        <p>Every door has a price. Yours:</p>
+1187        <p><em>${INVOICE[top]}</em></p>
+1188        <p class="muted" style="font-family:var(--sans);font-size:.88rem">A reading that only lists benefits is flattery. This one isn't.</p>
+1189      </div>
+1190  
+1191      ${acceptanceCard()}
+1192  
+1193      <div class="card ${T.RDY<45?'warn':'good'}">
+1194        <div class="tag">Readiness — asked separately, on purpose</div>
+1195        <p><em>${Math.round(T.RDY)} / 100.</em> ${NOTE.RDY(T.RDY)}</p>
+1196        ${T.RDY<45?`<p>Readiness and path are different questions, and almost every tool in this space confuses them. You can be a textbook ${DOOR[top].n} temperament and be completely unready to marry anyone. That is where you are. It is not a flaw. It is a date on a calendar you have not reached.</p>`
+1197        :`<p>Path tells you which door. Readiness tells you whether to walk through it this year. Yours says you can.</p>`}
+1198      </div>
+1199  
+1200      ${T.PRS>40?`<div class="card">
+1201        <div class="tag">The mirror — what it caught</div>
+1202        <p>Across six scenarios, the average distance between <em>what you want</em> and <em>what you believe is expected of ${expectedOf()}</em> was <em>${Math.round(T.PRS/1.55)} points</em>.</p>
+1203        <p>That gap is not an opinion about gender. It is a measurement of how much of your marriage decision is being made by someone who will not be at the wedding.</p>
+1204        <p>The widest gap you carried: <em>"${S.mirrors.slice().sort((a,b)=>b.d-a.d)[0].t}"</em></p>
+1205      </div>`:''}
+1206  
+1207      ${S.external?`<div class="card warn"><div class="tag">One more thing</div>
+1208        <p>You said the choice would change if nobody were watching. Everything in this reading still holds — but read it knowing that the person who answered these questions was not entirely alone in the room.</p></div>`:''}
+1209  
+1210      <div class="foot">
+1211        The two threads behind this page met tonight because you finished.<br>
+1212        This is not a prediction. It is a structured mirror — it told you what you already told it,<br>
+1213        arranged so you could finally see the shape.<br><br>
+1214        ${archived?'<span style="opacity:.55">This reading was archived '+(cloudOn()?'to the central database':'on this device')+'. It appears in the admin dashboard.</span><br>':''}
+1215        <span style="opacity:.6">Impulse · The Bridge · ${new Date().getFullYear()}</span>
+1216      </div>
+1217  
+1218      <div class="acts">
+1219        <button class="btn" onclick="shareCard()" id="shareBtn">Share your result</button>
+1220        <button class="btn" onclick="window.print()">Save this reading</button>
+1221        <button class="btn ghost" onclick="location.reload()">Begin again</button>
+1222      </div>
+1223      <div style="height:60px"></div>
+1224    </div>`;
+1225  
+1226    setTimeout(()=>{
+1227      document.querySelectorAll('.dbar i, .tbar i, .wbar i').forEach(n=>{
+1228        n.style.width=Math.min(100,+n.dataset.w)+'%';
+1229      });
+1230    },260);
+1231  }
+1232  
+1233  /* ── 7. SHARE CARD ───────────────────────────────────────────── */
+1234  const DOOR_SOLID={love:'#e0577a',arranged:'#9d86e8',bridge:'#d9a860'};
+1235  
+1236  function roundRect(ctx,x,y,w,h,r){
+1237    ctx.beginPath();
+1238    ctx.moveTo(x+r,y);
+1239    ctx.arcTo(x+w,y,x+w,y+h,r);
+1240    ctx.arcTo(x+w,y+h,x,y+h,r);
+1241    ctx.arcTo(x,y+h,x,y,r);
+1242    ctx.arcTo(x,y,x+w,y,r);
+1243    ctx.closePath();
+1244  }
+1245  function drawSpaced(ctx,text,cx,y,font,color,spacing){
+1246    ctx.font=font; ctx.fillStyle=color; ctx.textAlign='left';
+1247    const chars=[...text];
+1248    const widths=chars.map(ch=>ctx.measureText(ch).width);
+1249    const total=widths.reduce((a,b)=>a+b,0)+spacing*(chars.length-1);
+1250    let x=cx-total/2;
+1251    chars.forEach((ch,i)=>{ ctx.fillText(ch,x,y); x+=widths[i]+spacing; });
+1252  }
+1253  
+1254  async function buildShareCanvas(){
+1255    const r=score(), top=r.rank[0], T=S.T;
+1256    const W=1080,H=1350;
+1257    const cv=document.createElement('canvas');
+1258    cv.width=W; cv.height=H;
+1259    const c=cv.getContext('2d');
+1260  
+1261    const bgGrad=c.createLinearGradient(0,0,0,H);
+1262    bgGrad.addColorStop(0,'#0d0716'); bgGrad.addColorStop(1,'#08040e');
+1263    c.fillStyle=bgGrad; c.fillRect(0,0,W,H);
+1264    const glow=(x,y,rad,col,a)=>{
+1265      const g=c.createRadialGradient(x,y,0,x,y,rad);
+1266      g.addColorStop(0,`rgba(${col},${a})`); g.addColorStop(1,'rgba(0,0,0,0)');
+1267      c.fillStyle=g; c.fillRect(0,0,W,H);
+1268    };
+1269    glow(W*0.12,H*0.04,700,'122,35,56',.35);
+1270    glow(W*0.92,H*0.97,650,'106,86,168',.3);
+1271  
+1272    try{ await document.fonts.ready; }catch(e){}
+1273  
+1274    const gold='#d9a860', ink='#f4ece6', mut='#cbb8c6', dim='#ad99aa';
+1275  
+1276    drawSpaced(c,'IMPULSE · THE BRIDGE',W/2,120,'500 22px Inter, sans-serif',gold,6);
+1277  
+1278    c.textAlign='center';
+1279    c.fillStyle=mut; c.font='italic 300 32px "Cormorant Garamond", serif';
+1280    c.fillText('Your door is',W/2,220);
+1281  
+1282    c.fillStyle=gold; c.font='300 118px "Cormorant Garamond", serif';
+1283    c.fillText(DOOR[top].n,W/2,340);
+1284  
+1285    c.fillStyle=mut; c.font='300 30px Inter, sans-serif';
+1286    c.fillText(DOOR[top].s+'  ·  confidence: '+r.conf,W/2,392);
+1287  
+1288    let y=490;
+1289    r.rank.forEach(k=>{
+1290      c.textAlign='left';
+1291      c.fillStyle= k===top? gold: mut;
+1292      c.font='300 36px "Cormorant Garamond", serif';
+1293      c.fillText(DOOR[k].n,90,y);
+1294      c.textAlign='right';
+1295      c.fillStyle=gold; c.font='300 36px "Cormorant Garamond", serif';
+1296      c.fillText(Math.round(r.pct[k])+'%',W-90,y);
+1297  
+1298      const barY=y+22, barW=W-180;
+1299      c.fillStyle='rgba(255,255,255,.08)';
+1300      roundRect(c,90,barY,barW,10,5); c.fill();
+1301      const frac=Math.min(1,(r.pct[k]*1.9)/100);
+1302      c.fillStyle=DOOR_SOLID[k];
+1303      roundRect(c,90,barY,barW*frac,10,5); c.fill();
+1304      y+=115;
+1305    });
+1306  
+1307    const drivers=THREADS.filter(t=>['AUT','KIN','AMB','REG','PRS'].includes(t.k))
+1308      .map(t=>({...t,v:T[t.k],dev:Math.abs(T[t.k]-50)}))
+1309      .sort((a,b)=>b.dev-a.dev).slice(0,3);
+1310  
+1311    y+=30;
+1312    c.textAlign='left';
+1313    c.fillStyle=gold; c.font='500 22px Inter, sans-serif';
+1314    c.fillText('WHY',90,y);
+1315    y+=54;
+1316    drivers.forEach(d=>{
+1317      c.fillStyle=ink; c.font='300 32px "Cormorant Garamond", serif';
+1318      c.fillText(d.name,90,y);
+1319      c.textAlign='right';
+1320      c.fillStyle=dim; c.font='300 32px "Cormorant Garamond", serif';
+1321      c.fillText(Math.round(d.v),W-90,y);
+1322      c.textAlign='left';
+1323      y+=58;
+1324    });
+1325  
+1326    c.textAlign='center';
+1327    c.fillStyle=dim; c.font='300 22px Inter, sans-serif';
+1328    c.fillText('A structured mirror for the love / arranged marriage question.',W/2,H-88);
+1329    c.fillStyle=gold; c.font='300 24px Inter, sans-serif';
+1330    c.fillText(location.hostname||'Impulse · The Bridge',W/2,H-50);
+1331  
+1332    return cv;
+1333  }
+1334  
+1335  async function shareCard(){
+1336    const btn=el('shareBtn');
+1337    const prevText=btn.textContent;
+1338    btn.disabled=true; btn.textContent='Preparing…';
+1339    try{
+1340      const cv=await buildShareCanvas();
+1341      await new Promise(resolve=>{
+1342        cv.toBlob(async blob=>{
+1343          const file=new File([blob],'impulse-the-bridge-result.png',{type:'image/png'});
+1344          if(navigator.canShare && navigator.canShare({files:[file]})){
+1345            try{ await navigator.share({files:[file],title:'Impulse — The Bridge',text:'My door: '+DOOR[score().rank[0]].n}); return resolve(); }
+1346            catch(e){ /* share cancelled or unsupported — fall through to download */ }
+1347          }
+1348          const url=URL.createObjectURL(blob);
+1349          const a=document.createElement('a');
+1350          a.href=url; a.download='impulse-the-bridge-result.png';
+1351          document.body.appendChild(a); a.click(); a.remove();
+1352          setTimeout(()=>URL.revokeObjectURL(url),4000);
+1353          resolve();
+1354        },'image/png');
+1355      });
+1356    } finally {
+1357      btn.disabled=false; btn.textContent=prevText;
+1358    }
+1359  }
+1360  
+1361  
 ```
 
 ---
 
-### 8.4 · `admin.html` — stylesheet
+### 8.4 · `index.html` — the 3D world
 
-Dashboard layout, KPI cards, charts, the sortable table, the drill-down drawer, and the login gate.
+The rooms, hearts, answer cards, the Mirror hall, the doors, movement, touch controls and the reading, all inside one function scope.
+
+```js
+   1  /* ═══════════════════════════════════════════════════════════════
+   2     THE 3D WORLD — the default view
+   3     The same reading, walked through in first person: six rooms, one per
+   4     chapter, then three doors. It uses the engine above unchanged and
+   5     saves through the same saveRecord(). Everything here lives inside one
+   6     function scope, so none of its names can collide with the classic view.
+   7     ═══════════════════════════════════════════════════════════════ */
+   8  const W3D = (()=>{
+   9  // timers only fire while the 3D world is showing, so a switch can never leave a half-run step behind
+  10  const setTimeout=(fn,ms)=>window.setTimeout(()=>{ if(PLAY_MODE==='3d') fn(); },ms);
+  11  
+  12  
+  13  const IS_TOUCH = matchMedia('(pointer:coarse)').matches || ('ontouchstart' in window);
+  14  const CALM = matchMedia('(prefers-reduced-motion: reduce)').matches;
+  15  const TAU = Math.PI*2;
+  16  const mix = (a,b,k)=>a+(b-a)*k;
+  17  const ease = k=>k<.5?4*k*k*k:1-Math.pow(-2*k+2,3)/2;
+  18  const rnd = (a,b)=>b===undefined?Math.random()*a:a+Math.random()*(b-a);
+  19  const angDiff = (a,b)=>{ let d=(a-b)%TAU; if(d>Math.PI) d-=TAU; if(d<-Math.PI) d+=TAU; return d; };
+  20  const DOOR_HEX = {love:0xe0577a, arranged:0x9d86e8, bridge:0xd9a860};
+  21  const DOOR_CSS = {love:'#ff8fab', arranged:'#cdbdff', bridge:'#ffd08a'};
+  22  
+  23  let renderer, scene, camera, raycaster, GLOW, PETAL, HEART_GEO, hoverGlow;
+  24  let sky=null, room=null, mode='menu', tNow=0;
+  25  const P = {x:0, z:0, yaw:0, pitch:0, bob:0};     // the player
+  26  const EYE = 1.62;
+  27  
+  28  /* ── small canvas-texture helpers ────────────────────────────── */
+  29  function cTex(w,h,draw){
+  30    const c=document.createElement('canvas'); c.width=w; c.height=h;
+  31    draw(c.getContext('2d'),w,h);
+  32    const t=new THREE.CanvasTexture(c); t.anisotropy=4; return t;
+  33  }
+  34  function rr(g,x,y,w,h,r){
+  35    g.beginPath(); g.moveTo(x+r,y); g.arcTo(x+w,y,x+w,y+h,r); g.arcTo(x+w,y+h,x,y+h,r);
+  36    g.arcTo(x,y+h,x,y,r); g.arcTo(x,y,x+w,y,r); g.closePath();
+  37  }
+  38  function wrapLines(g,text,maxW){
+  39    const words=String(text).split(' '), lines=[]; let cur='';
+  40    for(const w of words){
+  41      const tst=cur?cur+' '+w:w;
+  42      if(g.measureText(tst).width>maxW && cur){ lines.push(cur); cur=w; } else cur=tst;
+  43    }
+  44    if(cur) lines.push(cur);
+  45    return lines;
+  46  }
+  47  const lam  = (c,o)=>new THREE.MeshLambertMaterial(Object.assign({color:c},o||{}));
+  48  const flat = (c,o)=>new THREE.MeshPhongMaterial(Object.assign({color:c,flatShading:true,shininess:6},o||{}));
+  49  const lit  = (c,o)=>new THREE.MeshBasicMaterial(Object.assign({color:c},o||{}));
+  50  const addv = (c,op)=>new THREE.MeshBasicMaterial({color:c,transparent:true,opacity:op,blending:THREE.AdditiveBlending,depthWrite:false,side:THREE.DoubleSide});
+  51  const ghost= ()=>new THREE.MeshBasicMaterial({colorWrite:false,depthWrite:false});   // invisible, but clickable
+  52  
+  53  function glowSprite(color,size,op,fog){
+  54    const s=new THREE.Sprite(new THREE.SpriteMaterial({map:GLOW,color,transparent:true,opacity:op===undefined?.8:op,
+  55      blending:THREE.AdditiveBlending,depthWrite:false,fog:fog!==false}));
+  56    s.scale.set(size,size,1); return s;
+  57  }
+  58  function labelSprite(text,color,h){
+  59    const font='600 96px Georgia, "Times New Roman", serif';
+  60    const m=document.createElement('canvas').getContext('2d'); let tw=text.length*48;
+  61    if(m){ m.font=font; tw=m.measureText(text).width; }
+  62    const W=Math.min(2048,Math.ceil(tw+80)), H=140;
+  63    const t=cTex(W,H,(g,w,hh)=>{
+  64      g.font=font; g.textAlign='center'; g.textBaseline='middle';
+  65      g.shadowColor='rgba(20,2,12,.95)'; g.shadowBlur=18; g.fillStyle=color; g.fillText(text,w/2,hh/2);
+  66    });
+  67    const s=new THREE.Sprite(new THREE.SpriteMaterial({map:t,transparent:true,depthWrite:false,fog:false}));
+  68    s.scale.set(h*W/H,h,1); return s;
+  69  }
+  70  
+  71  /* ── a room is a group plus the facts the walk needs ─────────── */
+  72  function newRoom(){ return {g:new THREE.Group(), solids:[], ticks:[], curios:[], stations:[], bounds:null, round:0,
+  73    spawn:{x:0,z:0,yaw:0}, exit:null, trig:2.3}; }
+  74  function kit(R){
+  75    const g=R.g, k={
+  76      m(geo,mat,x,y,z,ry){ const o=new THREE.Mesh(geo,mat); o.position.set(x||0,y||0,z||0); if(ry) o.rotation.y=ry; g.add(o); return o; },
+  77      box(w,h,d,mat,x,y,z,ry){ return k.m(new THREE.BoxGeometry(w,h,d),mat,x,y,z,ry); },
+  78      cyl(rt,rb,h,mat,x,y,z,seg){ return k.m(new THREE.CylinderGeometry(rt,rb,h,seg||10),mat,x,y,z); },
+  79      sph(r,mat,x,y,z,seg){ return k.m(new THREE.SphereGeometry(r,seg||10,Math.max(6,(seg||10)-2)),mat,x,y,z); },
+  80      ico(r,mat,x,y,z){ return k.m(new THREE.IcosahedronGeometry(r,0),mat,x,y,z); },
+  81      wall(w,h,mat,x,y,z,ry){ return k.m(new THREE.PlaneGeometry(w,h),mat,x,y,z,ry); },
+  82      floor(w,d,mat,x,z,y){ const o=k.m(new THREE.PlaneGeometry(w,d),mat,x||0,y||0,z||0); o.rotation.x=-Math.PI/2; return o; },
+  83      ceil(w,d,mat,x,z,y){ const o=k.m(new THREE.PlaneGeometry(w,d),mat,x||0,y,z||0); o.rotation.x=Math.PI/2; return o; },
+  84      glow(x,y,z,color,size,op,fog){ const s=glowSprite(color,size,op,fog); s.position.set(x,y,z); g.add(s); return s; },
+  85      light(color,int,dist,x,y,z){ const l=new THREE.PointLight(color,int,dist,1.5); l.position.set(x,y,z); g.add(l); return l; },
+  86      solid(x,z,r){ R.solids.push({x,z,r}); },
+  87      curio(o,color){ R.curios.push({o,color:color||0xff9db8}); return o; },
+  88      stars(n,r,color,size){
+  89        const pos=new Float32Array(n*3);
+  90        for(let i=0;i<n;i++){ const a=rnd(TAU), e=Math.acos(rnd(.02,1)); pos[i*3]=Math.sin(e)*Math.cos(a)*r; pos[i*3+1]=Math.cos(e)*r; pos[i*3+2]=Math.sin(e)*Math.sin(a)*r; }
+  91        const geo=new THREE.BufferGeometry(); geo.setAttribute('position',new THREE.BufferAttribute(pos,3));
+  92        const p=new THREE.Points(geo,new THREE.PointsMaterial({map:GLOW,color:color||0xffeef4,size:size||2.4,transparent:true,opacity:.9,
+  93          blending:THREE.AdditiveBlending,depthWrite:false,fog:false}));
+  94        p.raycast=()=>{}; g.add(p); return p;
+  95      },
+  96      dots(list,color,size,op){            // glowing points: fairy lights, far candles, flowers
+  97        const pos=new Float32Array(list.length*3); list.forEach((v,i)=>{pos[i*3]=v[0];pos[i*3+1]=v[1];pos[i*3+2]=v[2];});
+  98        const geo=new THREE.BufferGeometry(); geo.setAttribute('position',new THREE.BufferAttribute(pos,3));
+  99        const p=new THREE.Points(geo,new THREE.PointsMaterial({map:GLOW,color,size,transparent:true,opacity:op===undefined?.95:op,
+ 100          blending:THREE.AdditiveBlending,depthWrite:false}));
+ 101        p.raycast=()=>{}; g.add(p); return p;
+ 102      }
+ 103    };
+ 104    return k;
+ 105  }
+ 106  function disposeRoom(){
+ 107    if(!room) return;
+ 108    scene.remove(room.g);
+ 109    room.g.traverse(o=>{
+ 110      if(o.geometry && !o.geometry._keep) o.geometry.dispose();
+ 111      const m=o.material;
+ 112      if(m) (Array.isArray(m)?m:[m]).forEach(x=>{ if(x.map && !x.map._keep) x.map.dispose(); x.dispose(); });
+ 113    });
+ 114    room=null;
+ 115  }
+ 116  function setSky(stops,fogColor,fogDensity){
+ 117    if(sky){ scene.remove(sky); sky.geometry.dispose(); sky.material.map.dispose(); sky.material.dispose(); }
+ 118    const tex=cTex(8,512,(g,w,h)=>{ const gr=g.createLinearGradient(0,0,0,h); stops.forEach(s=>gr.addColorStop(s[0],s[1])); g.fillStyle=gr; g.fillRect(0,0,w,h); });
+ 119    sky=new THREE.Mesh(new THREE.SphereGeometry(330,24,16),new THREE.MeshBasicMaterial({map:tex,side:THREE.BackSide,fog:false,depthWrite:false}));
+ 120    sky.renderOrder=-10; sky.raycast=()=>{}; scene.add(sky);
+ 121    scene.fog=new THREE.FogExp2(fogColor,fogDensity);
+ 122    renderer.setClearColor(fogColor);
+ 123  }
+ 124  
+ 125  /* ── petals / motes / fireflies: one drifting field around you ── */
+ 126  let petals=null;
+ 127  function setPetals(color,count,size,fall,glow){
+ 128    if(petals){ scene.remove(petals.o); petals.o.geometry.dispose(); petals.o.material.dispose(); petals=null; }
+ 129    if(CALM) count=Math.round(count*.3); else if(IS_TOUCH) count=Math.round(count*.6);
+ 130    if(!count) return;
+ 131    const R=13, H=9, pos=new Float32Array(count*3), ph=new Float32Array(count);
+ 132    for(let i=0;i<count;i++){ pos[i*3]=P.x+rnd(-R,R); pos[i*3+1]=rnd(0,H); pos[i*3+2]=P.z+rnd(-R,R); ph[i]=Math.random(); }
+ 133    const geo=new THREE.BufferGeometry(); geo.setAttribute('position',new THREE.BufferAttribute(pos,3));
+ 134    const mat=new THREE.PointsMaterial({map:glow?GLOW:PETAL,color,size,transparent:true,opacity:glow?.9:.95,depthWrite:false,
+ 135      blending:glow?THREE.AdditiveBlending:THREE.NormalBlending});
+ 136    const o=new THREE.Points(geo,mat); o.frustumCulled=false; o.raycast=()=>{}; scene.add(o);
+ 137    petals={o,pos,ph,count,R,H,fall};
+ 138  }
+ 139  function tickPetals(t,dt){
+ 140    if(!petals) return;
+ 141    const {pos,ph,count,R,H,fall}=petals;
+ 142    for(let i=0;i<count;i++){
+ 143      const j=i*3, p=ph[i];
+ 144      pos[j+1]-=fall*dt*(.55+p);
+ 145      pos[j]  +=Math.sin(t*.7+p*40)*dt*.42;
+ 146      pos[j+2]+=Math.cos(t*.5+p*31)*dt*.34;
+ 147      if(pos[j+1]<0) pos[j+1]+=H; else if(pos[j+1]>H) pos[j+1]-=H;
+ 148      if(pos[j]-P.x>R) pos[j]-=2*R; else if(pos[j]-P.x<-R) pos[j]+=2*R;
+ 149      if(pos[j+2]-P.z>R) pos[j+2]-=2*R; else if(pos[j+2]-P.z<-R) pos[j+2]+=2*R;
+ 150    }
+ 151    petals.o.geometry.attributes.position.needsUpdate=true;
+ 152  }
+ 153  
+ 154  /* ── the two threads: a rose light and a gold light that lead you
+ 155        to the next heart and draw closer together as you answer ──── */
+ 156  const wisps=[];
+ 157  let focus=null;                                   // {x,y,z} what the threads are circling
+ 158  function makeWisps(){
+ 159    [0xff6f91,0xffd08a].forEach(c=>{
+ 160      const core=glowSprite(c,.42,.9,false); scene.add(core);
+ 161      const trail=[]; for(let i=0;i<12;i++){ const s=glowSprite(c,.32*(1-i/13),.4*(1-i/12),false); scene.add(s); trail.push(s); }
+ 162      wisps.push({core,trail,p:new THREE.Vector3(0,2,-3)});
+ 163    });
+ 164  }
+ 165  function tickWisps(t,dt){
+ 166    const fx=focus?focus.x:P.x-Math.sin(P.yaw)*4, fz=focus?focus.z:P.z-Math.cos(P.yaw)*4, fy=focus?focus.y+.55:2.4;
+ 167    const r=mix(.95,.22,braid), k=1-Math.exp(-dt*2.4);
+ 168    wisps.forEach((w,i)=>{
+ 169      const a=t*1.5+i*Math.PI;
+ 170      w.p.x+=(fx+Math.cos(a)*r-w.p.x)*k; w.p.z+=(fz+Math.sin(a)*r-w.p.z)*k;
+ 171      w.p.y+=(fy+Math.sin(t*2.1+i*2)*.22-w.p.y)*k;
+ 172      for(let j=w.trail.length-1;j>0;j--) w.trail[j].position.copy(w.trail[j-1].position);
+ 173      w.trail[0].position.copy(w.core.position);
+ 174      w.core.position.copy(w.p);
+ 175    });
+ 176  }
+ 177  
+ 178  /* ── the heart you walk to, and the way out of each room ─────── */
+ 179  const beacon={g:null,heart:null,hit:null,on:false,x:0,z:0};
+ 180  const portal={g:null,hit:null,on:false,x:0,z:0};
+ 181  function heartGeo(){
+ 182    const s=new THREE.Shape();
+ 183    s.moveTo(.25,.25); s.bezierCurveTo(.25,.25,.2,0,0,0); s.bezierCurveTo(-.3,0,-.3,.35,-.3,.35);
+ 184    s.bezierCurveTo(-.3,.55,-.1,.77,.25,.95); s.bezierCurveTo(.6,.77,.8,.55,.8,.35);
+ 185    s.bezierCurveTo(.8,.35,.8,0,.5,0); s.bezierCurveTo(.35,0,.25,.25,.25,.25);
+ 186    const g=new THREE.ExtrudeGeometry(s,{depth:.2,bevelEnabled:true,bevelThickness:.06,bevelSize:.05,bevelSegments:2,steps:1,curveSegments:10});
+ 187    g.center(); g.rotateZ(Math.PI); g._keep=true; return g;
+ 188  }
+ 189  function pillarTex(){ return cTex(4,128,(g,w,h)=>{ const gr=g.createLinearGradient(0,0,0,h); gr.addColorStop(0,'rgba(255,255,255,0)'); gr.addColorStop(1,'rgba(255,255,255,.75)'); g.fillStyle=gr; g.fillRect(0,0,w,h); }); }
+ 190  function makeBeacon(){
+ 191    const g=new THREE.Group();
+ 192    beacon.heart=new THREE.Mesh(HEART_GEO,new THREE.MeshPhongMaterial({color:0xff5f86,emissive:0xb01f4a,shininess:90,specular:0xffc0d0}));
+ 193    beacon.heart.position.y=1.55; beacon.heart.scale.setScalar(.72); g.add(beacon.heart);
+ 194    beacon.glow=glowSprite(0xff4f7f,2.2,.5,false); beacon.glow.position.y=1.55; g.add(beacon.glow);
+ 195    const pil=new THREE.Mesh(new THREE.CylinderGeometry(.42,.42,16,14,1,true),
+ 196      new THREE.MeshBasicMaterial({map:pillarTex(),color:0xff5f8f,transparent:true,opacity:.42,depthWrite:false,side:THREE.DoubleSide,fog:false}));
+ 197    pil.position.y=8; g.add(pil);
+ 198    beacon.ring=new THREE.Mesh(new THREE.RingGeometry(.75,.9,40),addv(0xffd08a,.8)); beacon.ring.rotation.x=-Math.PI/2; beacon.ring.position.y=.04; g.add(beacon.ring);
+ 199    beacon.hit=new THREE.Mesh(new THREE.SphereGeometry(1.1,8,6),ghost()); beacon.hit.position.y=1.5; g.add(beacon.hit);
+ 200    const l=new THREE.PointLight(0xff9db8,1.2,10,1.5); l.position.y=1.9; g.add(l);
+ 201    g.visible=false; scene.add(g); beacon.g=g;
+ 202  
+ 203    const pg=new THREE.Group();
+ 204    portal.door=new THREE.Mesh(new THREE.PlaneGeometry(2.1,3.5),addv(0xfff0d8,.85)); portal.door.position.y=1.75; pg.add(portal.door);
+ 205    const halo=glowSprite(0xffd9a8,7,.9,false); halo.position.y=1.9; pg.add(halo);
+ 206    const pp=new THREE.Mesh(new THREE.CylinderGeometry(.9,.9,18,14,1,true),
+ 207      new THREE.MeshBasicMaterial({map:pillarTex(),color:0xffe2b0,transparent:true,opacity:.45,blending:THREE.AdditiveBlending,depthWrite:false,side:THREE.DoubleSide,fog:false}));
+ 208    pp.position.y=9; pg.add(pp);
+ 209    portal.hit=new THREE.Mesh(new THREE.BoxGeometry(2.6,3.8,1.2),ghost()); portal.hit.position.y=1.8; pg.add(portal.hit);
+ 210    pg.visible=false; scene.add(pg); portal.g=pg;
+ 211  }
+ 212  function placeBeacon(x,z){
+ 213    beacon.x=x; beacon.z=z; beacon.on=true;
+ 214    beacon.g.position.set(x,0,z); beacon.g.visible=true; beacon.g.scale.setScalar(.01);
+ 215    tween(.7,k=>beacon.g.scale.setScalar(Math.max(.01,k)));
+ 216    focus={x,y:2.1,z};
+ 217  }
+ 218  function hideBeacon(now){
+ 219    beacon.on=false;
+ 220    if(now){ beacon.g.visible=false; return; }
+ 221    tween(.45,k=>beacon.g.scale.setScalar(Math.max(.01,1-k)),()=>{ if(!beacon.on) beacon.g.visible=false; });
+ 222  }
+ 223  function placePortal(x,z,yaw){
+ 224    portal.x=x; portal.z=z; portal.on=true;
+ 225    portal.g.position.set(x,0,z); portal.g.rotation.y=yaw||0; portal.g.visible=true; portal.g.scale.set(.01,1,.01);
+ 226    tween(1,k=>portal.g.scale.set(Math.max(.01,k),1,Math.max(.01,k)));
+ 227    focus={x,y:2.2,z};
+ 228  }
+ 229  function hidePortal(){ portal.on=false; portal.g.visible=false; }
+ 230  function tickBeacon(t){
+ 231    if(beacon.g.visible){
+ 232      beacon.heart.rotation.y=t*1.6; beacon.heart.position.y=1.55+Math.sin(t*2)*.12;
+ 233      const s=2.2*(1+Math.sin(t*3)*.12); beacon.glow.scale.set(s,s,1); beacon.glow.position.y=beacon.heart.position.y;
+ 234      const r=1+((t*.8)%1)*.6; beacon.ring.scale.set(r,r,r); beacon.ring.material.opacity=.8*(1-((t*.8)%1));
+ 235    }
+ 236    if(portal.g.visible) portal.door.material.opacity=.7+Math.sin(t*2.2)*.15;
+ 237  }
+ 238  
+ 239  /* ── tweens and bursts ───────────────────────────────────────── */
+ 240  const tweens=[];
+ 241  function tween(d,f,done){ if(CALM) d=Math.min(d,.25); tweens.push({t:0,d,f,done}); }
+ 242  function tickTweens(dt){
+ 243    for(let i=tweens.length-1;i>=0;i--){
+ 244      const w=tweens[i]; if(!w) continue; w.t+=dt; const k=Math.min(1,w.t/w.d);
+ 245      w.f(ease(k));
+ 246      if(k>=1){ tweens.splice(i,1); if(w.done) w.done(); }
+ 247    }
+ 248  }
+ 249  const bursts=[];
+ 250  function burst(x,y,z,color,n){
+ 251    if(CALM) return;
+ 252    n=n||34;
+ 253    const pos=new Float32Array(n*3), vel=[];
+ 254    for(let i=0;i<n;i++){ pos[i*3]=x; pos[i*3+1]=y; pos[i*3+2]=z; vel.push([rnd(-1.6,1.6),rnd(.4,2.8),rnd(-1.6,1.6)]); }
+ 255    const geo=new THREE.BufferGeometry(); geo.setAttribute('position',new THREE.BufferAttribute(pos,3));
+ 256    const o=new THREE.Points(geo,new THREE.PointsMaterial({map:PETAL,color,size:.2,transparent:true,opacity:1,depthWrite:false,depthTest:false}));
+ 257    o.frustumCulled=false; o.renderOrder=60; o.raycast=()=>{}; scene.add(o); bursts.push({o,pos,vel,t:0});
+ 258  }
+ 259  function tickBursts(dt){
+ 260    for(let i=bursts.length-1;i>=0;i--){
+ 261      const b=bursts[i]; b.t+=dt;
+ 262      for(let j=0;j<b.vel.length;j++){ const v=b.vel[j]; v[1]-=2.6*dt; b.pos[j*3]+=v[0]*dt; b.pos[j*3+1]+=v[1]*dt; b.pos[j*3+2]+=v[2]*dt; }
+ 263      b.o.geometry.attributes.position.needsUpdate=true; b.o.material.opacity=Math.max(0,1-b.t/1.4);
+ 264      if(b.t>1.4){ scene.remove(b.o); b.o.geometry.dispose(); b.o.material.dispose(); bursts.splice(i,1); }
+ 265    }
+ 266  }
+ 267  /* a small flower of light is left wherever an answer was given */
+ 268  function bloom(x,z,color){
+ 269    if(!room) return;
+ 270    const g=new THREE.Group(); g.position.set(x,0,z);
+ 271    const stem=new THREE.Mesh(new THREE.CylinderGeometry(.025,.035,.9,6),lam(0x6a8a5a)); stem.position.y=.45; g.add(stem);
+ 272    for(let i=0;i<5;i++){ const a=i/5*TAU; const p=new THREE.Mesh(new THREE.SphereGeometry(.13,8,6),lit(color)); p.position.set(Math.cos(a)*.15,.95,Math.sin(a)*.15); p.scale.y=.6; g.add(p); }
+ 273    const c=new THREE.Mesh(new THREE.SphereGeometry(.09,8,6),lit(0xfff0c0)); c.position.y=.97; g.add(c);
+ 274    const gl=glowSprite(color,1.5,.7); gl.position.y=1; g.add(gl);
+ 275    g.scale.setScalar(.01); room.g.add(g);
+ 276    tween(1.1,k=>g.scale.setScalar(Math.max(.01,k)));
+ 277  }
+ 278  
+ 279  /* ── the four answer cards ───────────────────────────────────── */
+ 280  const cardGroup=new THREE.Group();
+ 281  let cards=[], hoverCard=-1;
+ 282  const CARD_W=2.0, CARD_H=.8, CARD_GAP=.14;
+ 283  function cardTex(n,text){
+ 284    return cTex(1000,400,(g,W,H)=>{
+ 285      rr(g,8,8,W-16,H-16,46); g.fillStyle='#fff6ee'; g.fill();
+ 286      g.lineWidth=10; g.strokeStyle='#e88aa3'; g.stroke();
+ 287      g.beginPath(); g.arc(92,H/2,44,0,TAU); g.fillStyle='#c23b62'; g.fill();
+ 288      g.fillStyle='#fff'; g.font='600 50px Georgia, serif'; g.textAlign='center'; g.textBaseline='middle'; g.fillText(String(n),92,H/2+3);
+ 289      g.fillStyle='#3a1024'; g.textAlign='left';
+ 290      let lines=[], fs=58;
+ 291      for(const s of [60,54,48,43,38,34]){ fs=s; g.font='500 '+s+'px Georgia, "Times New Roman", serif'; lines=wrapLines(g,text,W-230); if(lines.length*s*1.22<=H-60) break; }
+ 292      const lh=fs*1.22, y0=H/2-(lines.length-1)*lh/2;
+ 293      lines.forEach((ln,i)=>g.fillText(ln,170,y0+i*lh+2));
+ 294    });
+ 295  }
+ 296  function clearCards(){
+ 297    cards.forEach(c=>{ cardGroup.remove(c.m); cardGroup.remove(c.gl); c.m.geometry.dispose(); c.m.material.map.dispose(); c.m.material.dispose(); c.gl.geometry.dispose(); c.gl.material.dispose(); });
+ 298    cards=[]; hoverCard=-1;
+ 299  }
+ 300  /* how far away a block of W x H must stand to fit in the free part of the
+ 301     screen below the caption, and how far to tilt the head to centre it there */
+ 302  function frameFit(W,H,topFrac){
+ 303    const tanH=Math.tan(camera.fov*Math.PI/360), top=topFrac+.02, bot=IS_TOUCH?.97:.93;
+ 304    const avail=Math.max(.3,bot-top), mid=(top+bot)/2;
+ 305    const d=Math.max(2.4, H/(avail*2*tanH)*1.06, W/(1.84*tanH*camera.aspect));
+ 306    return {d, pitch:Math.atan((2*mid-1)*tanH)};
+ 307  }
+ 308  function spawnCards(opts,topFrac,yaw,fromXZ,animate){
+ 309    clearCards();
+ 310    const cols=camera.aspect>1.15?2:1, rows=Math.ceil(opts.length/cols);
+ 311    const W=cols*CARD_W+(cols-1)*CARD_GAP, H=rows*CARD_H+(rows-1)*CARD_GAP;
+ 312    const fit=frameFit(W,H,topFrac);
+ 313    cardGroup.position.set(P.x-Math.sin(yaw)*fit.d, EYE, P.z-Math.cos(yaw)*fit.d);
+ 314    cardGroup.rotation.set(0,yaw,0); cardGroup.updateMatrixWorld(true);
+ 315    const from=new THREE.Vector3(fromXZ.x,1.55,fromXZ.z); cardGroup.worldToLocal(from);
+ 316    opts.forEach((o,i)=>{
+ 317      const c=i%cols, r=Math.floor(i/cols);
+ 318      const slot=new THREE.Vector3((c-(cols-1)/2)*(CARD_W+CARD_GAP), ((rows-1)/2-r)*(CARD_H+CARD_GAP), 0);
+ 319      const m=new THREE.Mesh(new THREE.PlaneGeometry(CARD_W,CARD_H),new THREE.MeshBasicMaterial({map:cardTex(i+1,o.t),transparent:true,depthTest:false,depthWrite:false,fog:false}));
+ 320      m.renderOrder=52;
+ 321      const gl=new THREE.Mesh(new THREE.PlaneGeometry(CARD_W+.5,CARD_H+.5),new THREE.MeshBasicMaterial({map:GLOW,color:0xff8fab,transparent:true,opacity:0,blending:THREE.AdditiveBlending,depthTest:false,depthWrite:false,fog:false}));
+ 322      gl.renderOrder=51; gl.raycast=()=>{};
+ 323      cardGroup.add(gl); cardGroup.add(m);
+ 324      const card={m,gl,slot,i,ph:Math.random()*TAU,s:1,live:false};
+ 325      cards.push(card);
+ 326      if(!animate||CALM){ m.position.copy(slot); gl.position.copy(slot); card.live=true; return; }
+ 327      m.position.copy(from); gl.position.copy(from); m.scale.setScalar(.05);
+ 328      setTimeout(()=>{ if(cards[i]!==card) return; tween(.6,k=>{ m.position.lerpVectors(from,slot,k); gl.position.copy(m.position); m.scale.setScalar(mix(.05,1,k)); },()=>{card.live=true;}); }, i*90);
+ 329    });
+ 330    return fit;
+ 331  }
+ 332  function tickCards(t,dt){
+ 333    cards.forEach((c,i)=>{
+ 334      if(!c.live) return;
+ 335      const want=i===hoverCard?1.07:1; c.s+=(want-c.s)*Math.min(1,dt*12);
+ 336      c.m.scale.setScalar(c.s);
+ 337      c.m.position.y=c.slot.y+(CALM?0:Math.sin(t*1.3+c.ph)*.018);
+ 338      c.gl.position.copy(c.m.position); c.gl.position.z=-.02;
+ 339      c.gl.material.opacity+=((i===hoverCard?.75:0)-c.gl.material.opacity)*Math.min(1,dt*10);
+ 340    });
+ 341  }
+ 342  
+ 343  /* ── sound: a few soft tones, nothing more ───────────────────── */
+ 344  let AC=null, soundOn=true;
+ 345  try{ soundOn=localStorage.getItem('bridge3d_sound')!=='off'; }catch(e){}
+ 346  function tone(f,delay,dur,vol,type){
+ 347    if(!soundOn) return;
+ 348    try{
+ 349      if(!AC) AC=new (window.AudioContext||window.webkitAudioContext)();
+ 350      if(AC.state==='suspended') AC.resume();
+ 351      const t0=AC.currentTime+(delay||0), o=AC.createOscillator(), g=AC.createGain();
+ 352      o.type=type||'sine'; o.frequency.value=f;
+ 353      g.gain.setValueAtTime(0,t0); g.gain.linearRampToValueAtTime(vol||.06,t0+.03); g.gain.exponentialRampToValueAtTime(.0001,t0+(dur||1.2));
+ 354      o.connect(g); g.connect(AC.destination); o.start(t0); o.stop(t0+(dur||1.2)+.05);
+ 355    }catch(e){}
+ 356  }
+ 357  const NOTES=[392,440,523.25,587.33];
+ 358  function sfxPick(i){ tone(NOTES[i%4],0,1.3,.07); tone(NOTES[i%4]*1.5,.1,1.1,.035); }
+ 359  function sfxOpen(){ tone(659.25,0,.9,.035,'triangle'); }
+ 360  function sfxDoor(){ [392,493.88,587.33,783.99].forEach((f,i)=>tone(f,i*.13,1.6,.05)); }
+ 361  function sfxTouch(){ tone(880,0,.5,.03,'triangle'); tone(1318.5,.06,.4,.015,'sine'); }
+ 362  
+ 363  /* ── 6. THE ROOMS ────────────────────────────────────────────────
+ 364     Each builder returns a room: what you see, where you start, where
+ 365     the hearts stand, and where the way out is. Nothing is downloaded:
+ 366     every object is put together from simple shapes. */
+ 367  function seeded(n){ let s=n; return ()=>{ s=(s*16807)%2147483647; return (s%10000)/10000; }; }
+ 368  function catenary(x0,x1,y,z,n,sag){ const out=[]; for(let i=0;i<=n;i++){ const k=i/n; out.push([mix(x0,x1,k), y-Math.sin(k*Math.PI)*sag, z]); } return out; }
+ 369  
+ 370  /* the opening: a sky of hearts to stand in while reading the first page */
+ 371  function roomIntro(){
+ 372    const R=newRoom(), k=kit(R);
+ 373    R.bounds={x0:-1,x1:1,z0:-1,z1:1};
+ 374    setSky([[0,'#2a0f3a'],[.35,'#8a3a6e'],[.5,'#ffb09a'],[.6,'#7a3560'],[1,'#2a0f2a']],0x7a3560,.012);
+ 375    R.g.add(new THREE.HemisphereLight(0xffd8e0,0x5a2040,1));
+ 376    const d=new THREE.DirectionalLight(0xffc0a0,.7); d.position.set(3,5,2); R.g.add(d);
+ 377    k.stars(400,260,0xffe6f0,2.2);
+ 378    const hm=[0xff5f86,0xff8fab,0xffc2d1,0xffd08a,0xc9a4ff], hearts=[];
+ 379    for(let i=0;i<36;i++){
+ 380      const a=rnd(TAU), r=rnd(5,17);
+ 381      const h=k.m(HEART_GEO,new THREE.MeshPhongMaterial({color:hm[i%5],emissive:0x3a0a1c,shininess:60}),Math.cos(a)*r,rnd(-2,7),Math.sin(a)*r);
+ 382      h.scale.setScalar(rnd(.4,1.3)); h.userData={y:h.position.y,p:rnd(TAU),s:rnd(.2,.7)}; hearts.push(h);
+ 383    }
+ 384    R.ticks.push(t=>hearts.forEach(h=>{ h.position.y=h.userData.y+Math.sin(t*h.userData.s+h.userData.p)*.5; h.rotation.y=t*h.userData.s+h.userData.p; }));
+ 385    setPetals(0xffb7cf,380,.17,.45);
+ 386    return R;
+ 387  }
+ 388  
+ 389  /* I · The House You Grew Up In */
+ 390  function roomHouse(){
+ 391    const R=newRoom(), k=kit(R);
+ 392    R.bounds={x0:-5.2,x1:5.2,z0:-19.2,z1:3.2}; R.spawn={x:0,z:2.2,yaw:0};
+ 393    setSky([[0,'#4a2038'],[.5,'#f2a07b'],[1,'#3a1626']],0x5a2636,.010);
+ 394    R.g.add(new THREE.HemisphereLight(0xffe6d6,0x6a3040,.95));
+ 395    const sun=new THREE.DirectionalLight(0xffc89a,.5); sun.position.set(-6,5,-4); R.g.add(sun);
+ 396    const wood=cTex(256,256,g=>{ for(let i=0;i<8;i++){ g.fillStyle=i%2?'#8a5340':'#9a6049'; g.fillRect(0,i*32,256,32); g.fillStyle='rgba(50,20,12,.35)'; g.fillRect(0,i*32,256,2); g.fillRect((i*83)%256,i*32,2,32);} });
+ 397    wood.wrapS=wood.wrapT=THREE.RepeatWrapping; wood.repeat.set(6,12);
+ 398    k.floor(12,24,lam(0xffffff,{map:wood}),0,-8);
+ 399    k.floor(4.4,11,lam(0x9c3a55),0,-9,.012); k.floor(3.8,10.4,lam(0xd0708a),0,-9,.02);
+ 400    const wallM=lam(0xe2aab0), dado=lam(0x8f4c5c), trim=lam(0xf7e3d6);
+ 401    k.box(.3,3.8,24,wallM,-6,1.9,-8); k.box(.3,3.8,24,wallM,6,1.9,-8); k.box(12.3,3.8,.3,wallM,0,1.9,4); k.box(12.3,3.8,.3,wallM,0,1.9,-20);
+ 402    k.box(.34,1.05,24,dado,-5.98,.52,-8); k.box(.34,1.05,24,dado,5.98,.52,-8); k.box(12,1.05,.34,dado,0,.52,-19.98);
+ 403    k.box(.36,.08,24,trim,-5.97,1.08,-8); k.box(.36,.08,24,trim,5.97,1.08,-8);
+ 404    k.ceil(12,24,lam(0xf6e2d6),0,-8,3.8);
+ 405    [-2,-8.5,-15].forEach(z=>{                                   // three windows full of late sun
+ 406      k.wall(1.9,2.1,lit(0xffd7a2),-5.83,2.25,z,Math.PI/2);
+ 407      k.box(.08,2.2,.07,trim,-5.8,2.25,z); k.box(.08,.07,2,trim,-5.8,2.25,z);
+ 408      k.box(.1,.1,2.2,trim,-5.8,3.34,z); k.box(.1,.1,2.2,trim,-5.8,1.16,z);
+ 409      k.glow(-5.5,2.25,z,0xffc890,5,.55);
+ 410      k.floor(2.6,2.2,addv(0xffc890,.16),-3.9,z,.03);
+ 411    });
+ 412    const tW=flat(0x6e3b2c), cloth=lam(0xfdeee6);               // dinner, the good plates out
+ 413    k.box(2.8,.1,1.4,tW,2.4,.8,-2.4); k.box(2.9,.02,1.5,cloth,2.4,.86,-2.4);
+ 414    [[1.2,-1.85],[3.6,-1.85],[1.2,-2.95],[3.6,-2.95]].forEach(p=>k.box(.1,.8,.1,tW,p[0],.4,p[1]));
+ 415    [[1.7,-2.05],[3.1,-2.05],[1.7,-2.75],[3.1,-2.75]].forEach(p=>{ const pl=k.cyl(.19,.19,.02,lam(0xffffff),p[0],.885,p[1],14); k.cyl(.11,.11,.025,lam(0xf7c9d2),p[0],.89,p[1],12); k.curio(pl,0xffffff); });
+ 416    [[1.7,-1.35,0],[3.1,-1.35,0],[1.7,-3.45,1],[3.1,-3.45,1]].forEach(c=>{ k.box(.5,.06,.5,tW,c[0],.5,c[1]); k.box(.5,.7,.06,tW,c[0],.85,c[1]+(c[2]?-.24:.24)); });
+ 417    k.cyl(.035,.035,.24,lam(0xfff4ea),2.4,.99,-2.4,6); const cf=k.glow(2.4,1.2,-2.4,0xffb060,.7,.95);
+ 418    k.curio(k.sph(.07,lit(0xffd08a),2.4,1.15,-2.4,8),0xffc070);
+ 419    k.solid(2.4,-2.4,1.75);
+ 420    const pc=[0xf6c1c7,0xe9d2a8,0xc9b6e4,0xf3a6b5,0xd7e2c2,0xf0c9a0];   // the wall of photographs
+ 421    [[-5.4,2.3,.9,.7],[-6.6,2.0,.7,.9],[-7.6,2.45,.8,.6],[-5.9,1.35,.7,.55],[-7.1,1.3,.9,.7],[-8.3,1.75,.6,.8]].forEach((f,i)=>{
+ 422      const fr=k.box(.06,f[3]+.14,f[2]+.14,flat(0xd9a860),5.8,f[1],f[0]); k.wall(f[2],f[3],lit(pc[i]),5.76,f[1],f[0],-Math.PI/2); k.curio(fr,0xffd08a);
+ 423    });
+ 424    for(let i=0;i<7;i++) k.box(2.2,.24*(i+1),.52,flat(i%2?0x7a4636:0x86503e),-4.7,.12*(i+1),-10.2-i*.52);   // the stairs you were sent up
+ 425    k.box(.08,1,3.9,flat(0x5a3026),-3.62,1.5,-11.8); k.solid(-4.7,-11.7,1.9);
+ 426    k.box(.14,2.5,1.25,flat(0xf7e3d6),5.82,1.25,-13.4);                // the door you learned to close first
+ 427    const dr=k.box(.1,2.3,1.05,flat(0x6a3340),5.76,1.15,-13.4);
+ 428    k.sph(.06,lit(0xffd08a),5.66,1.1,-13.0,8); k.box(.02,.03,1,lit(0xffe2a8),5.7,.02,-13.4); k.curio(dr,0xffd08a);
+ 429    const vel=flat(0xa8405c);                                    // armchair, lamp and shelf
+ 430    k.box(1.1,.45,1,vel,-3.9,.3,-16.6); k.box(1.1,.9,.25,vel,-3.9,.8,-17.1); k.box(.22,.6,1,vel,-4.45,.55,-16.6); k.box(.22,.6,1,vel,-3.35,.55,-16.6); k.solid(-3.9,-16.7,1);
+ 431    k.cyl(.03,.03,1.7,lam(0x3a2024),-2.5,.85,-17.3,6); const sh=k.cyl(.16,.34,.4,lit(0xffd9a8),-2.5,1.85,-17.3,12); k.glow(-2.5,1.8,-17.3,0xffc890,2.6,.7); k.curio(sh,0xffd08a);
+ 432    k.box(2.2,2.6,.4,flat(0x5f3226),3.6,1.3,-19.6);
+ 433    const bk=seeded(7); for(let r=0;r<4;r++) for(let i=0;i<9;i++){ const b=k.box(.16,.42+bk()*.1,.26,lam([0xc9627c,0xe9c48a,0x8a6fc0,0xf0a9bb,0x7a9a8a][Math.floor(bk()*5)]),2.75+i*.21,.35+r*.62,-19.5); if(i===4&&r===2) k.curio(b,0xffd08a); }
+ 434    [-5.2,-12,-18].forEach((z,i)=>{ k.cyl(.012,.012,.9,lam(0x3a2024),0,3.35,z,5); const b=k.sph(.2,lit(0xffe0b0),0,2.85,z,12); k.glow(0,2.85,z,0xffc890,3,.75); if(i<2) k.light(0xffc48a,.7,13,0,2.8,z); k.curio(b,0xffd08a); });
+ 435    k.box(2.6,3.1,.16,flat(0xf7e3d6),0,1.55,-19.8); k.box(1.05,2.7,.1,flat(0x8a3a50),-.55,1.4,-19.72); k.box(1.05,2.7,.1,flat(0x8a3a50),.55,1.4,-19.72);
+ 436    R.ticks.push(t=>{ cf.material.opacity=.8+Math.sin(t*9)*.12; });
+ 437    R.stations=[{x:.2,z:-2.4},{x:2.6,z:-7.4},{x:-2.2,z:-10.4},{x:2.6,z:-13.4},{x:-1.3,z:-16.2}];
+ 438    R.exit={x:0,z:-18.9,yaw:0};
+ 439    setPetals(0xffe2b8,150,.07,.05,true);
+ 440    return R;
+ 441  }
+ 442  
+ 443  /* II · The Room With No Lights */
+ 444  function roomDark(){
+ 445    const R=newRoom(), k=kit(R);
+ 446    R.bounds={x0:-9,x1:9,z0:-27,z1:3.5}; R.spawn={x:0,z:2.4,yaw:0};
+ 447    setSky([[0,'#05020a'],[.5,'#1e0b26'],[1,'#0a0410']],0x0f0716,.05);
+ 448    R.g.add(new THREE.HemisphereLight(0x5a3a78,0x120818,.45));
+ 449    k.floor(90,90,new THREE.MeshPhongMaterial({color:0x180b20,specular:0x7a4468,shininess:70}),0,-12);
+ 450    k.stars(520,240,0xfff0f6,2.4);
+ 451    const sr=seeded(11), far=[]; for(let i=0;i<280;i++){ const x=(sr()-.5)*60, z=14-sr()*62; if(Math.abs(x)<3.2) continue; far.push([x,.14,z]); }
+ 452    k.dots(far,0xffb060,.26,.95);
+ 453    const flames=[];
+ 454    const candle=(x,z,h)=>{ const c=k.cyl(.05,.06,h,lam(0xf4e6d8),x,h/2,z,7); flames.push(k.glow(x,h+.1,z,0xffb060,.6,.95)); k.curio(c,0xffc070); };
+ 455    R.stations=[{x:-1.5,z:-3.2},{x:2.6,z:-7.8},{x:-2.6,z:-12.4},{x:2.2,z:-17},{x:-1,z:-21.6}];
+ 456    R.stations.forEach((s,i)=>{ for(let j=0;j<5;j++){ const a=j/5*TAU+i; candle(s.x+Math.cos(a)*(2.7+j%2*.6), s.z+Math.sin(a)*(2.7+j%2*.6), .18+((i+j)%3)*.12); } });
+ 457    [-5,-13,-21].forEach(z=>k.dots(catenary(-9,9,3.9,z,22,.9),0xffd9a8,.2,.9));   // small lights overhead
+ 458    const sheet=flat(0x4a2c52);                                    // an unmade bed
+ 459    k.box(2.2,.4,1.6,sheet,-5,.3,-4.6); k.box(2.3,.14,1.7,flat(0x6a4472),-5,.56,-4.6); const pw=k.box(.6,.16,.9,lam(0xe9dce6),-5.75,.68,-4.6); k.solid(-5,-4.6,1.5); k.curio(pw,0xffd9ea);
+ 460    const ph=k.box(.16,.02,.32,lit(0xcfe2ff),4.4,.02,-9.6); const pg=k.glow(4.4,.2,-9.6,0x9fc2ff,1.6,.6); k.curio(ph,0x9fc2ff);   // a phone that has not lit up
+ 461    const dk=flat(0x3a2440);                                       // an empty chair, an empty door frame, a window with a moon
+ 462    const ch=k.box(.5,.06,.5,dk,-5,.5,-14.6); k.box(.5,.8,.06,dk,-5,.9,-14.85); [[-.2,-.2],[.2,-.2],[-.2,.2],[.2,.2]].forEach(p=>k.box(.05,.5,.05,dk,-5+p[0],.25,-14.6+p[1])); k.solid(-5,-14.6,.6); k.curio(ch,0xcdbdff);
+ 463    k.box(.14,2.6,.14,dk,4.6,1.3,-19.4); k.box(.14,2.6,.14,dk,6,1.3,-19.4); k.box(1.54,.14,.14,dk,5.3,2.6,-19.4);
+ 464    k.box(1.7,.08,.08,dk,-6,3,-22); k.box(1.7,.08,.08,dk,-6,1.4,-22); k.box(.08,1.68,.08,dk,-6.85,2.2,-22); k.box(.08,1.68,.08,dk,-5.15,2.2,-22); k.box(.06,1.6,.06,dk,-6,2.2,-22);
+ 465    k.glow(-6,2.3,-22.6,0xdfe6ff,2.2,.8);
+ 466    [[-1.1,1.75,.08,3.5],[1.1,1.75,.08,3.5],[0,3.5,2.28,.08]].forEach(b=>k.box(b[2],b[3],.06,lit(0xffe2b8),b[0],b[1],-27.2));   // a door drawn in light
+ 467    R.ticks.push(t=>{ flames.forEach((f,i)=>{ const s=.6+Math.sin(t*8+i*1.7)*.05; f.scale.set(s,s,1); }); pg.material.opacity=.45+Math.sin(t*2.2)*.2; });
+ 468    R.exit={x:0,z:-25.8,yaw:0};
+ 469    setPetals(0xffc070,110,.1,-.07,true);
+ 470    return R;
+ 471  }
+ 472  
+ 473  /* III · The Fork */
+ 474  function roomFork(){
+ 475    const R=newRoom(), k=kit(R);
+ 476    R.bounds={x0:-11,x1:11,z0:-31,z1:3.5}; R.spawn={x:0,z:2.4,yaw:0};
+ 477    setSky([[0,'#2b1b4f'],[.3,'#8a437e'],[.46,'#f58f93'],[.5,'#ffcaa2'],[.515,'#6a4470'],[1,'#3f2a4a']],0x9a5a82,.014);
+ 478    R.g.add(new THREE.HemisphereLight(0xffc8d6,0x56386a,.95));
+ 479    const sun=new THREE.DirectionalLight(0xffb89a,.55); sun.position.set(-3,2.5,-10); R.g.add(sun);
+ 480    k.floor(160,160,lam(0x735079),0,-20);
+ 481    const sr=seeded(5), fl=[], fl2=[];
+ 482    for(let i=0;i<900;i++){ const x=(sr()-.5)*46, z=10-sr()*50; if(Math.abs(x)<1.3&&z>-20) continue; (i%3?fl:fl2).push([x,.09,z]); }
+ 483    k.dots(fl,0xffc6dc,.16,.9); k.dots(fl2,0xfff1c8,.14,.9);
+ 484    const stone=lam(0xf3ddd2);
+ 485    for(let z=2.5;z>-19.5;z-=.95) k.cyl(.42,.46,.06,stone,Math.sin(z*.55)*.45,.03,z,7);
+ 486    for(let i=1;i<=13;i++){ const kk=i/13; k.cyl(.4,.44,.06,stone,-kk*7,.03,-19.5-kk*10.5,7); k.cyl(.4,.44,.06,stone,kk*7,.03,-19.5-kk*10.5,7); }
+ 487    const pinks=[0xffa9c4,0xff8fb0,0xffc7d8,0xf7b0d0,0xffd6e2];
+ 488    const tree=(x,z,s,cur)=>{ k.cyl(.13*s,.22*s,2.3*s,flat(0x4f2f3e),x,1.15*s,z,6); for(let i=0;i<6;i++){ const b=k.ico((.7+sr()*.5)*s,flat(pinks[Math.floor(sr()*5)]),x+(sr()-.5)*1.8*s,(2.5+sr()*1.2)*s,z+(sr()-.5)*1.8*s); if(cur&&!i) k.curio(b,0xffb7cf); } k.solid(x,z,.45*s); };
+ 489    for(let i=0;i<24;i++){ const side=i%2?1:-1, z=3-i*1.55; let x=side*(3+sr()*6.5); if(z<-19) x=side*(Math.abs(x)<5?10.2:Math.abs(x)+3.5); tree(x,z,.85+sr()*.5,i%3===0); }
+ 490    tree(0,-34.5,1.5); tree(-3.2,-35,1.2); tree(3.2,-35,1.2);
+ 491    [[-2,-1],[2,-6.5],[-2,-12],[2,-17.5]].forEach(p=>{ k.cyl(.04,.05,1.5,lam(0x3a2030),p[0],.75,p[1],6); const l=k.box(.26,.34,.26,lit(0xffe0a8),p[0],1.65,p[1]); k.glow(p[0],1.65,p[1],0xffc880,2.2,.8); k.curio(l,0xffd08a); });
+ 492    k.glow(-60,62,-200,0xfff2e0,46,.95,false);
+ 493    const mkDoor=(x,z,ry,col,open,name)=>{     // the door you open (gold, ajar) and the door opened for you (violet, shut)
+ 494      const g=new THREE.Group(); g.position.set(x,0,z); g.rotation.y=ry; R.g.add(g);
+ 495      const fm=flat(0xf3ddd2); const add=(geo,mat,px,py,pz)=>{ const o=new THREE.Mesh(geo,mat); o.position.set(px,py,pz); g.add(o); return o; };
+ 496      add(new THREE.BoxGeometry(.2,3.3,.3),fm,-1,1.65,0); add(new THREE.BoxGeometry(.2,3.3,.3),fm,1,1.65,0); add(new THREE.BoxGeometry(2.2,.2,.3),fm,0,3.3,0);
+ 497      add(new THREE.PlaneGeometry(1.8,3.2),lit(open?0xffe6b0:0x2a1838),0,1.6,-.05);
+ 498      const piv=new THREE.Group(); piv.position.set(-.9,0,.05); g.add(piv);
+ 499      const pan=new THREE.Mesh(new THREE.BoxGeometry(1.8,3.2,.1),flat(col)); pan.position.set(.9,1.6,0); piv.add(pan);
+ 500      piv.rotation.y=open?-1.25:0;
+ 501      const gs=glowSprite(open?0xffd08a:0xb9a4ff,open?7:4,open?.9:.5); gs.position.set(0,1.8,.4); g.add(gs);
+ 502      const lb=labelSprite(name,open?'#ffe6b0':'#e0d4ff',.75); lb.position.set(0,4.3,0); g.add(lb);
+ 503      k.curio(pan,open?0xffd08a:0xcdbdff); k.solid(x,z,1.3);
+ 504    };
+ 505    mkDoor(-7.4,-30.6,.45,0xd9a860,true,'the one you open');
+ 506    mkDoor(7.4,-30.6,-.45,0x7a5fc0,false,'the one opened for you');
+ 507    k.cyl(.09,.11,2.6,flat(0x4f2f3e),-1.35,1.3,-29.4,6); k.cyl(.09,.11,2.6,flat(0x4f2f3e),1.35,1.3,-29.4,6);   // an arch of roses: the way on
+ 508    k.m(new THREE.TorusGeometry(1.35,.09,6,18,Math.PI),flat(0x4f2f3e),0,2.6,-29.4);
+ 509    for(let i=0;i<26;i++){ const a=i/25*Math.PI; k.ico(.2+sr()*.12,flat(pinks[i%5]),Math.cos(a)*1.38,2.6+Math.sin(a)*1.38,-29.4+(sr()-.5)*.3); }
+ 510    for(let i=0;i<8;i++){ k.ico(.18,flat(pinks[i%5]),-1.35+(sr()-.5)*.3,.4+i*.3,-29.4); k.ico(.18,flat(pinks[(i+2)%5]),1.35+(sr()-.5)*.3,.4+i*.3,-29.4); }
+ 511    R.stations=[{x:.3,z:-2.8},{x:-1.2,z:-7.6},{x:1.2,z:-12.4},{x:-.4,z:-17.2},{x:-4.2,z:-22.4},{x:4.2,z:-22.4},{x:0,z:-25.4}];
+ 512    R.exit={x:0,z:-29.2,yaw:0};
+ 513    setPetals(0xffb7cf,560,.18,.5);
+ 514    return R;
+ 515  }
+ 516  
+ 517  /* IV · The Mirror: a hall of six mirrors. At each one a rose figure
+ 518     (what you want) and a violet figure (what is expected) stand in the
+ 519     glass, and the light between their heads is the gap being measured. */
+ 520  function roomMirror(){
+ 521    const R=newRoom(), k=kit(R);
+ 522    R.bounds={x0:-3.5,x1:3.5,z0:-30.4,z1:3.2}; R.spawn={x:0,z:2.2,yaw:0}; R.trig=1.9;
+ 523    setSky([[0,'#1a0612'],[1,'#1a0612']],0x2c0d20,.018);
+ 524    R.g.add(new THREE.HemisphereLight(0xffdbe4,0x45121f,.85));
+ 525    const chk=cTex(64,64,g=>{ g.fillStyle='#f6dde0'; g.fillRect(0,0,64,64); g.fillStyle='#b9697f'; g.fillRect(0,0,32,32); g.fillRect(32,32,32,32); });
+ 526    chk.wrapS=chk.wrapT=THREE.RepeatWrapping; chk.repeat.set(4.5,18); chk.magFilter=THREE.NearestFilter;
+ 527    k.floor(9,36,new THREE.MeshPhongMaterial({color:0xffffff,map:chk,specular:0xffd0dc,shininess:90}),0,-14);
+ 528    const wine=lam(0x5e1a36), gold=flat(0xd9a860,{shininess:60});
+ 529    k.box(.3,5.4,36,wine,-4.65,2.7,-14); k.box(.3,5.4,36,wine,4.65,2.7,-14); k.box(9.6,5.4,.3,wine,0,2.7,4); k.box(9.6,5.4,.3,wine,0,2.7,-32);
+ 530    k.ceil(9,36,lam(0x2c0a1a),0,-14,5.4);
+ 531    [-4.47,4.47].forEach(x=>{ k.box(.08,.22,36,gold,x,.11,-14); k.box(.08,.1,36,gold,x,4.3,-14); });
+ 532    const mirTex=cTex(128,256,(g,w,h)=>{ const gr=g.createLinearGradient(0,0,w,h); gr.addColorStop(0,'#fbe9ee'); gr.addColorStop(.35,'#d8b6c6'); gr.addColorStop(.6,'#f6dfe8'); gr.addColorStop(1,'#b890aa'); g.fillStyle=gr; g.fillRect(0,0,w,h);
+ 533      g.globalAlpha=.35; g.fillStyle='#fff'; g.beginPath(); g.moveTo(10,h); g.lineTo(60,0); g.lineTo(84,0); g.lineTo(34,h); g.fill(); });
+ 534    const silTex=cTex(128,256,(g)=>{ g.fillStyle='#fff'; g.beginPath(); g.arc(64,52,30,0,TAU); g.fill(); g.beginPath(); g.moveTo(14,256); g.quadraticCurveTo(14,96,64,92); g.quadraticCurveTo(114,96,114,256); g.fill(); });
+ 535    R.mirrors=[];
+ 536    [-3.5,-8,-12.5,-17,-21.5,-26].forEach((z,i)=>{
+ 537      const side=i%2?1:-1, wx=side*4.46, ry=-side*Math.PI/2;
+ 538      const glass=k.wall(2.2,3.2,lit(0xf6dbe4,{map:mirTex}),wx,1.9,z,ry);
+ 539      k.box(.1,3.4,.12,gold,wx,1.9,z-1.16); k.box(.1,3.4,.12,gold,wx,1.9,z+1.16); k.box(.1,.12,2.44,gold,wx,.24,z); k.box(.1,.12,2.44,gold,wx,3.56,z);
+ 540      k.m(new THREE.TorusGeometry(1.16,.07,6,16,Math.PI),gold,wx,3.56,z,Math.PI/2);
+ 541      const sil=c=>{ const m=k.wall(.95,1.9,new THREE.MeshBasicMaterial({map:silTex,color:c,transparent:true,opacity:0,depthWrite:false}),wx-side*.05,1.2,z,ry); m.renderOrder=3; return m; };
+ 542      const silA=sil(0xff5f86), silB=sil(0x8a6fe0);
+ 543      const hx=wx-side*.25, hy=2.42;
+ 544      const orbA=k.sph(.1,lit(0xff7b9c),hx,hy,z,12), orbB=k.sph(.1,lit(0xb9a4ff),hx,hy,z,12);
+ 545      const gA=k.glow(hx,hy,z,0xff7b9c,1.1,.95), gB=k.glow(hx,hy,z,0xb9a4ff,1.1,.95);
+ 546      const beam=k.box(.05,.05,1,addv(0xfff0c8,.9),hx,hy,z);
+ 547      const done=k.glow(wx-side*.2,3.6,z,0xffd08a,2.4,0);
+ 548      [orbA,orbB,gA,gB,beam].forEach(o=>o.visible=false);
+ 549      for(let j=-1;j<=1;j+=2) for(let f=0;f<3;f++) k.cyl(.2,.2,4.3,flat(f%2?0x8a1f3d:0x7a1934),wx-side*.05,2.2,z+j*(1.6+f*.36),8);
+ 550      k.curio(glass,0xffe6ee);
+ 551      R.mirrors.push({z,side,wx,stand:{x:-side*1.0,z},yaw:-side*Math.PI/2,silA,silB,orbA,orbB,gA,gB,beam,done});
+ 552    });
+ 553    [-4,-13,-22].forEach(z=>{ const pts=[]; for(let i=0;i<12;i++){ const a=i/12*TAU; pts.push([Math.cos(a)*.6,4.55+(i%2)*.16,z+Math.sin(a)*.6]); } k.dots(pts,0xffe2b8,.3,1); k.glow(0,4.6,z,0xffd0a0,3.4,.6); k.cyl(.012,.012,.8,lam(0x3a2024),0,5,z,5); k.light(0xffd0a0,.75,15,0,4.3,z); });
+ 554    k.box(2.4,3.6,.14,gold,0,1.8,-31.8); k.box(2,3.2,.1,flat(0x8a2a4a),0,1.7,-31.72);
+ 555    R.stations=R.mirrors.map(m=>({x:m.stand.x,z:m.z}));
+ 556    R.exit={x:0,z:-30,yaw:0};
+ 557    setPetals(0xffe6ee,170,.08,.07,true);
+ 558    return R;
+ 559  }
+ 560  
+ 561  /* V · Ten Years From Now */
+ 562  function roomDawn(){
+ 563    const R=newRoom(), k=kit(R);
+ 564    R.bounds={x0:-7.1,x1:7.1,z0:-27.1,z1:3.4}; R.spawn={x:0,z:2.4,yaw:0};
+ 565    setSky([[0,'#6a47a0'],[.25,'#e87a98'],[.42,'#ffb58c'],[.495,'#ffedc0'],[.5,'#ffd9a2'],[.51,'#ee9fa6'],[1,'#b8688a']],0xf3aaa4,.0055);
+ 566    R.g.add(new THREE.HemisphereLight(0xfff0e4,0xb8708a,.78));
+ 567    const sun=new THREE.DirectionalLight(0xffd8a8,.55); sun.position.set(0,3,-10); R.g.add(sun);
+ 568    k.floor(900,900,lit(0xe0899a),0,-250,-6.5);
+ 569    const path=k.floor(16,330,addv(0xfff2cc,.22),0,-200,-6.45);
+ 570    k.glow(0,13,-300,0xffb07a,230,.32,false); const disc=k.glow(0,13,-300,0xfff6d0,64,.9,false);
+ 571    [[-120,48,-280,90],[90,60,-290,110],[-40,80,-300,70],[150,36,-260,80]].forEach(c=>{ const s=k.glow(c[0],c[1],c[2],0xffd0c0,c[3],.16,false); s.scale.set(c[3]*2.2,c[3]*.5,1); });
+ 572    const tiles=cTex(128,128,g=>{ g.fillStyle='#eec4bb'; g.fillRect(0,0,128,128); g.fillStyle='#e0a8a6'; g.fillRect(0,0,64,64); g.fillRect(64,64,64,64); g.strokeStyle='rgba(160,90,100,.35)'; g.lineWidth=2; [[0,0],[64,64],[64,0],[0,64]].forEach(p=>g.strokeRect(p[0],p[1],64,64)); });
+ 573    tiles.wrapS=tiles.wrapT=THREE.RepeatWrapping; tiles.repeat.set(8,16);
+ 574    k.floor(16,32,lam(0xffffff,{map:tiles}),0,-12);
+ 575    k.box(16,.5,32,lam(0xe8c3ba),0,-.27,-12);
+ 576    const stoneM=lam(0xfbeee6), post=(x,z)=>k.cyl(.07,.1,.9,stoneM,x,.45,z,7);
+ 577    for(let z=3.6;z>=-27.6;z-=1.3){ post(-7.7,z); post(7.7,z); }
+ 578    for(let x=-7.7;x<=7.7;x+=1.3) if(Math.abs(x)>1.5) post(x,-27.8);
+ 579    k.box(.22,.1,31.6,stoneM,-7.7,.95,-12); k.box(.22,.1,31.6,stoneM,7.7,.95,-12); k.box(6.1,.1,.22,stoneM,-4.75,.95,-27.8); k.box(6.1,.1,.22,stoneM,4.75,.95,-27.8);
+ 580    const wd=flat(0xf3ddd2); [[-3.2,-9],[3.2,-9],[-3.2,-15],[3.2,-15]].forEach(p=>{ k.box(.16,3,.16,wd,p[0],1.5,p[1]); k.solid(p[0],p[1],.3); });   // a pergola heavy with wisteria
+ 581    for(let i=0;i<7;i++) k.box(7,.1,.14,wd,0,3.05,-9-i); k.box(.14,.14,6.4,wd,-3.2,2.95,-12); k.box(.14,.14,6.4,wd,3.2,2.95,-12);
+ 582    const sr=seeded(3), wis=[], wis2=[]; for(let i=0;i<70;i++){ const x=-3.3+sr()*6.6, z=-9-sr()*6, n=3+Math.floor(sr()*6); for(let j=0;j<n;j++) (i%2?wis:wis2).push([x+(sr()-.5)*.1,2.95-j*.13,z+(sr()-.5)*.1]); }
+ 583    k.dots(wis,0xf0a6e0,.2,.95); k.dots(wis2,0xc9a4ff,.2,.95);
+ 584    const bw=flat(0xb8707e);                                        // a bench facing the water, a table set for two
+ 585    const bn=k.box(2,.08,.55,bw,-5.6,.5,-5.5); k.box(2,.6,.08,bw,-5.6,.85,-5.2); k.box(.08,.5,.5,bw,-6.5,.25,-5.5); k.box(.08,.5,.5,bw,-4.7,.25,-5.5); k.solid(-5.6,-5.5,1.2); k.curio(bn,0xffd0dc);
+ 586    k.cyl(.55,.55,.05,stoneM,5,.78,-19,16); k.cyl(.05,.2,.78,stoneM,5,.39,-19,8); k.solid(5,-19,1);
+ 587    [[4.75,-18.9],[5.25,-19.1]].forEach((p,i)=>{ const c=k.cyl(.07,.055,.1,lam(i?0xf7c9d2:0xfff4ea),p[0],.86,p[1],10); k.curio(c,0xffffff); });
+ 588    [[4.1,-19],[5.9,-19]].forEach(p=>{ k.box(.5,.06,.5,bw,p[0],.5,p[1]); k.box(.06,.6,.5,bw,p[0]+(p[0]<5?-.24:.24),.82,p[1]); });
+ 589    const pk=[0xff8fb0,0xffc7d8,0xff6f91,0xffd6a8];                // roses along the edge
+ 590    [[-6.6,-1],[6.6,-3.5],[-6.6,-12],[6.6,-10],[-6.6,-22],[6.6,-24.5]].forEach((p,i)=>{ k.box(1,.6,1,lam(0xd9a6a0),p[0],.3,p[1]); for(let j=0;j<6;j++){ const o=k.ico(.26+sr()*.12,flat(pk[(i+j)%4]),p[0]+(sr()-.5)*.7,.75+sr()*.4,p[1]+(sr()-.5)*.7); if(!j) k.curio(o,0xff9db8); } k.solid(p[0],p[1],.8); });
+ 591    for(let i=0;i<5;i++) k.box(2.6,.12,.7,lit(0xfff0d0),0,-.1-i*.3,-28.4-i*.75);   // steps of light toward the sun
+ 592    R.ticks.push(t=>{ path.material.opacity=.2+Math.sin(t*.8)*.05; disc.material.opacity=.84+Math.sin(t*.5)*.06; });
+ 593    R.stations=[{x:-2,z:-3},{x:2.4,z:-7.2},{x:-2.2,z:-11.8},{x:2.2,z:-16.4},{x:-2,z:-20.8},{x:.8,z:-24.4}];
+ 594    R.exit={x:0,z:-27.3,yaw:0};
+ 595    setPetals(0xffd0dc,320,.16,.35);
+ 596    return R;
+ 597  }
+ 598  
+ 599  /* VI · The Doorstep */
+ 600  function roomDoorstep(){
+ 601    const R=newRoom(), k=kit(R);
+ 602    R.bounds={x0:-4.4,x1:4.4,z0:-29.9,z1:3.4}; R.spawn={x:0,z:2.4,yaw:0};
+ 603    setSky([[0,'#120a2a'],[.35,'#3e1c50'],[.5,'#9a4068'],[.52,'#2c1434'],[1,'#1a0a20']],0x2e1436,.02);
+ 604    R.g.add(new THREE.HemisphereLight(0xd0b0f0,0x2c1230,.75));
+ 605    const moonL=new THREE.DirectionalLight(0xc8b8ff,.35); moonL.position.set(4,8,3); R.g.add(moonL);
+ 606    k.stars(600,250,0xfff0f6,2.3); k.glow(70,90,-200,0xfff4e6,40,.95,false);
+ 607    const cob=cTex(128,128,g=>{ g.fillStyle='#3a2040'; g.fillRect(0,0,128,128); const s=seeded(9); for(let y=0;y<8;y++) for(let x=0;x<8;x++){ g.fillStyle=['#55335a','#4b2c52','#603c62'][Math.floor(s()*3)]; rr(g,x*16+1+(y%2)*8-4,y*16+1,14,14,5); g.fill(); } });
+ 608    cob.wrapS=cob.wrapT=THREE.RepeatWrapping; cob.repeat.set(14,20);
+ 609    k.floor(44,60,lam(0xffffff,{map:cob}),0,-14);
+ 610    const sr=seeded(21), hc=[0x4a2448,0x3c1e40,0x55284e,0x45234a];
+ 611    for(let i=0;i<7;i++) [-1,1].forEach(side=>{
+ 612      const h=5+sr()*3.5, z=2-i*4.7, x=side*7.4;
+ 613      k.box(5,h,4.4,flat(hc[Math.floor(sr()*4)]),x,h/2,z); k.box(5.3,.3,4.7,flat(0x2c1430),x,h+.15,z);
+ 614      [[1.7,-1.1],[1.7,1.1],[3.9,0]].forEach(w=>{ if(w[0]+.7>h) return; const on=sr()>.35;
+ 615        const pane=k.wall(.9,1.2,lit(on?0xffc878:0x241028),x-side*2.52,w[0],z+w[1],-side*Math.PI/2);
+ 616        if(on){ k.glow(x-side*2.6,w[0],z+w[1],0xffb060,2.4,.45); k.curio(pane,0xffd08a); } });
+ 617    });
+ 618    for(let z=0;z>-28;z-=4) k.dots(catenary(-4.9,4.9,4.5,z,14,.8),0xffd9a8,.34,1);
+ 619    for(let i=0;i<8;i++) [-1,1].forEach(side=>{ const z=1-i*3.7, x=side*3.9; const l=k.box(.22,.32,.22,lit(0xffd9a0),x,.2,z); k.glow(x,.3,z,0xffb060,1.5,.75); k.curio(l,0xffd08a); });
+ 620    k.box(13,9.5,3,flat(0x4f254c),0,4.75,-33.2); k.box(13.6,.4,3.4,flat(0x2c1430),0,9.7,-33.2);   // the house at the end, and its one door
+ 621    [[-4,2.2],[4,2.2],[-4,5.6],[0,5.9],[4,5.6]].forEach(w=>{ k.wall(1.3,1.7,lit(0xffc878),w[0],w[1],-31.68,0); k.glow(w[0],w[1],-31.5,0xffb060,3.2,.45); });
+ 622    for(let i=0;i<3;i++) k.box(3.6-i*.4,.2,.6,lam(0xd9b8c0),0,.1+i*.2,-30.3-i*.5);
+ 623    const gd=flat(0xd9a860,{shininess:50});
+ 624    k.box(.18,3.1,.2,gd,-.95,2.15,-31.66); k.box(.18,3.1,.2,gd,.95,2.15,-31.66); k.box(2.08,.18,.2,gd,0,3.7,-31.66);
+ 625    k.box(1.7,3,.1,flat(0x9a2f55),0,2.1,-31.66); k.sph(.07,lit(0xffe0a8),.6,2,-31.56,8);
+ 626    k.box(1.7,.05,.04,lit(0xfff0c8),0,.62,-31.58); k.wall(1.5,.5,lit(0xffe0a8),0,4.15,-31.66,0); k.glow(0,4.15,-31.4,0xffd08a,4,.7);
+ 627    [[-1.8,-30.2],[1.8,-30.2]].forEach(p=>{ k.cyl(.3,.22,.5,lam(0xb8707e),p[0],.25,p[1],10); for(let j=0;j<5;j++) k.ico(.22,flat([0xff6f91,0xff9db8,0xffc7d8][j%3]),p[0]+(sr()-.5)*.4,.7+sr()*.35,p[1]+(sr()-.5)*.4); k.solid(p[0],p[1],.5); });
+ 628    R.stations=[{x:1.4,z:-2.8},{x:-1.4,z:-6.9},{x:1.4,z:-11},{x:-1.4,z:-15.1},{x:1.4,z:-19.2},{x:-1.4,z:-23.3},{x:.7,z:-26.9}];
+ 629    R.exit={x:0,z:-29.6,yaw:0};
+ 630    setPetals(0xff9db8,280,.16,.4);
+ 631    return R;
+ 632  }
+ 633  
+ 634  /* the last place: three doors under the stars, one of them lit for you */
+ 635  function roomVerdict(r,vetoed){
+ 636    const R=newRoom(), k=kit(R);
+ 637    R.bounds={x0:-12.5,x1:12.5,z0:-12.5,z1:12.5}; R.round=12.6; R.spawn={x:0,z:8.5,yaw:0};
+ 638    setSky([[0,'#0a0618'],[.4,'#3e1450'],[.5,'#b8507e'],[.56,'#2c1034'],[1,'#12061a']],0x2c1034,.011);
+ 639    R.g.add(new THREE.HemisphereLight(0xe8c8ff,0x30102c,.9));
+ 640    const dl=new THREE.DirectionalLight(0xffd0e0,.4); dl.position.set(0,6,6); R.g.add(dl);
+ 641    k.stars(900,250,0xfff2f8,2.3);
+ 642    [[-90,60,-200,0xff5f86,150],[110,80,-180,0x9d86e8,170],[0,120,-220,0xffd08a,120]].forEach(n=>k.glow(n[0],n[1],n[2],n[3],n[4],.3,false));
+ 643    k.cyl(14,13.4,.5,flat(0x4f1f44),0,-.25,0,56);
+ 644    [[4,4.15],[8,8.12],[12.6,12.9]].forEach(a=>{ const m=k.m(new THREE.RingGeometry(a[0],a[1],72),lit(0xd9a860,{side:THREE.DoubleSide}),0,.012,0); m.rotation.x=-Math.PI/2; });
+ 645    const fh=k.m(HEART_GEO,flat(0xd9a860,{shininess:70}),0,.05,0); fh.rotation.x=-Math.PI/2; fh.scale.set(2.6,2.6,.3);
+ 646    const top=r.rank[0]; R.doors={};
+ 647    ['love','bridge','arranged'].forEach((key,i)=>{
+ 648      const a=(i-1)*.66, x=Math.sin(a)*10.4, z=-Math.cos(a)*10.4, col=DOOR_HEX[key], win=key===top;
+ 649      const g=new THREE.Group(); g.position.set(x,0,z); g.rotation.y=-a; R.g.add(g);
+ 650      const add=(geo,mat,px,py,pz)=>{ const o=new THREE.Mesh(geo,mat); o.position.set(px,py,pz); g.add(o); return o; };
+ 651      const fm=flat(0xf7e6dc);
+ 652      add(new THREE.BoxGeometry(.3,4.2,.4),fm,-1.3,2.1,0); add(new THREE.BoxGeometry(.3,4.2,.4),fm,1.3,2.1,0); add(new THREE.BoxGeometry(2.9,.3,.4),fm,0,4.2,0);
+ 653      add(new THREE.TorusGeometry(1.3,.12,6,18,Math.PI),flat(col),0,4.3,0);
+ 654      add(new THREE.PlaneGeometry(2.3,4),new THREE.MeshBasicMaterial({color:win?0xfff2d8:0x1c0a22}),0,2,-.06);
+ 655      const piv=new THREE.Group(); piv.position.set(-1.15,0,.08); g.add(piv);
+ 656      const pan=new THREE.Mesh(new THREE.BoxGeometry(2.3,4,.12),flat(col,{shininess:40})); pan.position.set(1.15,2,0); piv.add(pan);
+ 657      const hm=new THREE.Mesh(HEART_GEO,lit(0xfff0d8)); hm.position.set(1.15,2.6,.1); hm.scale.setScalar(.45); piv.add(hm);
+ 658      const gs=glowSprite(col,win?13:5,win?.85:.35,false); gs.position.set(0,2.4,.6); g.add(gs);
+ 659      const lb=labelSprite(DOOR[key].n+'  '+Math.round(r.pct[key])+'%',DOOR_CSS[key],1.05); lb.position.set(0,5.9,0); g.add(lb);
+ 660      if(win && vetoed){ const l2=labelSprite('held for now · not yet','#fff4ec',.6); l2.position.set(0,5.05,.3); g.add(l2); }
+ 661      k.curio(pan,col); k.solid(x,z,1.5);
+ 662      R.doors[key]={x,z,piv,gs,a};
+ 663      if(win) R.win={x,z,a,piv};
+ 664    });
+ 665    R.ticks.push(t=>{ Object.keys(R.doors).forEach((kk,i)=>{ const d=R.doors[kk]; const b=kk===top?13:5; const s=b*(1+Math.sin(t*1.6+i)*.06); d.gs.scale.set(s,s,1); }); fh.rotation.z=t*.1; });
+ 666    setPetals(0xffc0d4,440,.17,.3);
+ 667    return R;
+ 668  }
+ 669  
+ 670  const ROOMS=[roomHouse,roomDark,roomFork,roomMirror,roomDawn,roomDoorstep];
+ 671  const WHISPER=[
+ 672    ['Every house has a weather.','Someone set the good plates out.','The photographs remember an earlier you.','You learned this staircase in the dark.','A door can be closed very quietly.'],
+ 673    ['A phone that has not lit up.','Quiet is not always an answer.','The candles do not need you to be sure.','Somewhere a message is still being typed.','An empty chair keeps its shape.'],
+ 674    ['One door you open. One is opened for you.','Blossom does not choose its branch.','Both paths are lit. Neither is short.','Lanterns for whoever walks late.'],
+ 675    ['Two of you, one glass.','The mirror only measures the distance.','Look again. Who is standing there?'],
+ 676    ['Ten years is long enough for a story to settle.','Two cups. Two chairs. One morning.','The sun does not hurry, and neither should you.','Roses need a wall to lean on.'],
+ 677    ['Every window is somebody’s evening.','The door is nearer than it looks.','Knock when you are ready, not before.'],
+ 678    ['Three doors. One is lit for you.','A door is a question you can walk through.','Whatever you choose, someone walks beside you.']
+ 679  ];
+ 680  
+ 681  /* ── 7. THE WALK ─────────────────────────────────────────────────
+ 682     Screens, chapters, questions, the mirror, the doors, the reading. */
+ 683  let ci=-1, si=0, queue=[], curQ=null, answering=false, atDoors=false, RES=null;
+ 684  let listMode=false, goAction=null;
+ 685  try{ const v=localStorage.getItem('bridge3d_list'); listMode = v===null ? (IS_TOUCH && innerWidth<640) : v==='on'; }catch(e){}
+ 686  const capEl=el('cap'), mirEl=el('mir'), hintEl=el('hint'), goBtn=el('goBtn'), hud=el('hud'), joyEl=el('joy');
+ 687  const gl=el('gl');
+ 688  
+ 689  let hintTimer=0;
+ 690  function setHint(text,ms){
+ 691    clearTimeout(hintTimer);
+ 692    if(!text){ hintEl.classList.remove('on'); return; }
+ 693    hintEl.innerHTML=text; hintEl.classList.add('on');
+ 694    if(ms) hintTimer=setTimeout(()=>hintEl.classList.remove('on'),ms);
+ 695  }
+ 696  function fadeThrough(fn){
+ 697    const f=el('fade'); f.classList.add('on');
+ 698    setTimeout(()=>{ fn(); setTimeout(()=>f.classList.remove('on'),140); }, CALM?220:800);
+ 699  }
+ 700  function showStage(html,solid){ stage.innerHTML=html; stage.classList.add('on'); stage.classList.toggle('solid',!!solid); stage.scrollTop=0; }
+ 701  function hideStage(){ stage.classList.remove('on'); stage.innerHTML=''; }
+ 702  function showGo(label,fn){ goBtn.textContent=label; goAction=fn; goBtn.classList.add('on'); }
+ 703  function hideGo(){ goBtn.classList.remove('on'); goAction=null; }
+ 704  function turnTo(yaw,pitch,d){ const y0=P.yaw, p0=P.pitch, dy=angDiff(yaw,y0); tween(d||.6,k=>{ P.yaw=y0+dy*k; P.pitch=mix(p0,pitch,k); }); }
+ 705  const dist=(o)=>Math.hypot(o.x-P.x,o.z-P.z);
+ 706  const KEYS_HTML = IS_TOUCH
+ 707    ? `<b>Circle, bottom left</b><span>walk and turn</span><b>Drag the screen</b><span>look around</span>
+ 708       <b>Tap a heart</b><span>glide to it</span><b>Tap the floor</b><span>walk to that spot</span>
+ 709       <b>Tap a card</b><span>choose that answer</span><b>Tap a glowing object</b><span>it answers back</span>
+ 710       <b>≡ at the top</b><span>show the answers as a plain list</span>`
+ 711    : `<b>W A S D · arrows</b><span>walk and turn</span><b>Drag the mouse</b><span>look around</span>
+ 712       <b>Space or Enter</b><span>glide to the glowing heart</span><b>Click the floor</b><span>walk to that spot</span>
+ 713       <b>Click a card · 1 2 3 4</b><span>choose an answer</span><b>Click a glowing object</b><span>it answers back</span>
+ 714       <b>≡ at the top</b><span>show the answers as a plain list</span>`;
+ 715  
+ 716  function loadRoom(builder){
+ 717    disposeRoom(); hideBeacon(true); hidePortal(); clearCards();
+ 718    room=builder(); scene.add(room.g);
+ 719    P.x=room.spawn.x; P.z=room.spawn.z; P.yaw=room.spawn.yaw; P.pitch=0; focus=null; glide=null;
+ 720    wisps.forEach(w=>w.p.set(P.x,2,P.z-3));
+ 721  }
+ 722  
+ 723  /* ── the first two pages ─────────────────────────────────────── */
+ 724  function scrIntro(){
+ 725    mode='menu'; hud.classList.remove('on');
+ 726    showStage(`<div class="wrap">
+ 727      ${modeSwitchHTML()}
+ 728      <div class="kicker">Impulse · in three dimensions</div>
+ 729      <h1>The<br><span>Bridge</span></h1>
+ 730      <p class="slogan">If you have lost your path in love, Impulse shows you the direction — not the path.</p>
+ 731      <div class="rule"></div>
+ 732      <p class="lead">Six rooms, one for each chapter. In every room a glowing heart is waiting with a question.</p>
+ 733      <p class="muted" style="margin-top:14px">Walk to it, read what it asks, and choose the card that is most true for you. Thirty-six questions, about fifteen minutes. There are no right answers. This is a tool for reflection: it shows you a pattern in your own answers, and it cannot predict how any marriage will turn out.</p>
+ 734      <div class="card"><div class="tag">How to move</div><div class="keys">${KEYS_HTML}</div></div>
+ 735      <div class="acts"><button class="btn" id="b1" type="button">Step inside</button></div>
+ 736    </div>`);
+ 737    el('b1').onclick=()=>{ tone(523.25,0,1,.05); scrThreshold(); };
+ 738  }
+ 739  function scrThreshold(){
+ 740    S.name=''; S.gender=''; S.age=''; S.familyVolume=50;
+ 741    showStage(`<div class="wrap">
+ 742      <div class="kicker">Chapter Zero — The Threshold</div>
+ 743      <h2 class="big">Before anything else.</h2>
+ 744      <div class="rule"></div>
+ 745      <div class="field"><label for="nm">What should this reading call you</label>
+ 746        <input type="text" id="nm" placeholder="a name, or anything" autocomplete="off" maxlength="60"></div>
+ 747      <div class="field"><span class="flabel" id="lbl-gd">You are</span>
+ 748        <div class="chips" id="gd" role="group" aria-labelledby="lbl-gd">${['A man','A woman','Neither / other'].map(g=>`<div class="chip" data-v="${g}" role="button" tabindex="0" aria-pressed="false">${g}</div>`).join('')}</div>
+ 749        <p class="tnote" style="margin-top:10px">Nothing in this engine is scored by gender. This only decides whose expectation you are reading against in Chapter IV.</p></div>
+ 750      <div class="field"><span class="flabel" id="lbl-ag">Roughly</span>
+ 751        <div class="chips" id="ag" role="group" aria-labelledby="lbl-ag">${['Under 22','22–26','27–31','32–37','38+'].map(g=>`<div class="chip" data-v="${g}" role="button" tabindex="0" aria-pressed="false">${g}</div>`).join('')}</div></div>
+ 752      <div class="field"><label for="fv">How loudly does your family's opinion live in your head</label>
+ 753        <input type="range" id="fv" min="0" max="100" value="50" aria-label="How loudly does your family's opinion live in your head, from a distant radio to a voice in the room">
+ 754        <div class="ends"><span>a distant radio</span><span>a voice in the room</span></div></div>
+ 755      <p class="tnote">A note before you begin: this reading — including whatever you type above — is saved to this browser, and, if cloud sync is enabled, to a shared archive only the admin can read. Nobody, including you, can edit or delete it afterwards. If you'd rather not be remembered, answer as anything but yourself.</p>
+ 756      <div class="acts"><button class="btn" id="goB" type="button" disabled>Begin the walk</button><button class="btn ghost" id="backB" type="button">Back</button></div>
+ 757    </div>`);
+ 758    const check=()=>{ el('goB').disabled = !(S.name && S.gender && S.age); };
+ 759    el('nm').oninput=e=>{ S.name=e.target.value.trim(); check(); };
+ 760    ['gd','ag'].forEach(id=>{
+ 761      el(id).querySelectorAll('.chip').forEach(c=>{
+ 762        const select=()=>{
+ 763          el(id).querySelectorAll('.chip').forEach(x=>{ x.classList.remove('sel'); x.setAttribute('aria-pressed','false'); });
+ 764          c.classList.add('sel'); c.setAttribute('aria-pressed','true');
+ 765          if(id==='gd') S.gender=c.dataset.v; else S.age=c.dataset.v;
+ 766          tone(659.25,0,.5,.025,'triangle'); check();
+ 767        };
+ 768        c.onclick=select;
+ 769        c.onkeydown=e=>{ if(e.key==='Enter'||e.key===' '){ e.preventDefault(); select(); } };
+ 770      });
+ 771    });
+ 772    el('fv').oninput=e=>{ S.familyVolume=+e.target.value; };
+ 773    el('backB').onclick=scrIntro;
+ 774    el('goB').onclick=startWalk;
+ 775    el('nm').focus();
+ 776  }
+ 777  function startWalk(){
+ 778    S.T.KIN = clamp(S.T.KIN + (S.familyVolume-50)*0.20);   // same as index.html startPlay()
+ 779    STARTED=true; rail3d(); sfxDoor(); mode='busy';
+ 780    fadeThrough(()=>{ hideStage(); goChapter(0); });
+ 781  }
+ 782  
+ 783  /* ── chapters ────────────────────────────────────────────────── */
+ 784  function goChapter(n,from){
+ 785    ci=n; si=from||0; atDoors=false;
+ 786    loadRoom(ROOMS[n]);
+ 787    queue = n===3 ? MIRROR : Q.filter(q=>q.ch===n);
+ 788    while(room.stations.length<queue.length){                       // safety: one heart per question, always
+ 789      const lst=room.stations[room.stations.length-1]||room.spawn;
+ 790      room.stations.push({x:-lst.x*.5,z:mix(lst.z,room.exit.z,.5)});
+ 791    }
+ 792    if(si>0){                                 // resuming after a switch: stand by the last heart answered
+ 793      const p=room.stations[si-1]; P.x=p.x; P.z=p.z+1.4; collide();
+ 794      for(let j=0;j<si;j++) bloom(room.stations[j].x,room.stations[j].z,[0xff6f91,0xffd08a,0xc9a4ff,0xff9db8][j%4]);
+ 795    }
+ 796    const c=CHAPTERS[n];
+ 797    el('chapmark').textContent='Chapter '+c.n+' · '+c.t;
+ 798    hud.classList.add('on'); mode='card'; hideGo();
+ 799    showStage(`<div class="wrap" style="padding-top:14vh">
+ 800      <div class="chnum">${c.n}</div><div class="kicker">Chapter ${c.n}</div>
+ 801      <h2 class="big">${c.t}</h2><div class="rule"></div><p class="lead">${c.b}</p>
+ 802      <p class="muted" style="margin-top:16px">${n===3
+ 803        ?'Six mirrors line this hall. At each one you answer twice: once for what you want, and once for what is expected of '+expectedOf()+'.'
+ 804        :(queue.length-si)+(si?' hearts are still waiting in this room.':' hearts are waiting in this room.')}</p>
+ 805      <div class="acts"><button class="btn" id="enterB" type="button">Enter the room</button></div></div>`);
+ 806    el('enterB').onclick=()=>{
+ 807      hideStage(); mode='walk'; nextStation();
+ 808      setHint(IS_TOUCH?'Walk with the circle, or tap the heart to glide to it.':'Walk to the glowing heart — or press <b>Space</b> to glide there.',6500);
+ 809    };
+ 810    el('enterB').focus();
+ 811  }
+ 812  function nextStation(){
+ 813    if(si<queue.length){
+ 814      const s=room.stations[si]; placeBeacon(s.x,s.z);
+ 815      showGo('Go to the heart ➜',goTarget);
+ 816    }else{
+ 817      placePortal(room.exit.x,room.exit.z,room.exit.yaw); sfxDoor();
+ 818      showGo(ci<5?'Next room ➜':'To the doors ➜',goTarget);
+ 819      setHint(ci<5?'The way on is open. Walk into the light.':'Every room is done. Walk into the light.',5000);
+ 820    }
+ 821  }
+ 822  function goTarget(){
+ 823    if(mode!=='walk') return;
+ 824    if(beacon.on) glideTo(beacon.x,beacon.z,Math.max(.4,room.trig-.6));
+ 825    else if(portal.on) glideTo(portal.x,portal.z,.3);
+ 826  }
+ 827  function openStation(){
+ 828    glide=null; hideBeacon(); hideGo(); setHint(''); sfxOpen();
+ 829    if(atDoors) return openDoor();
+ 830    if(ci===3) return openMirror();
+ 831    mode='ask'; curQ=queue[si]; answering=false;
+ 832    const s=room.stations[si];
+ 833    presentQuestion(Math.atan2(-(s.x-P.x),-(s.z-P.z)),true);
+ 834  }
+ 835  function presentQuestion(yaw,animate){
+ 836    const q=curQ, s=room.stations[si];
+ 837    el('capK').textContent='Chapter '+CHAPTERS[ci].n+' · '+(si+1)+' of '+queue.length;
+ 838    el('capS').innerHTML=q.s||''; el('capT').innerHTML=q.t;
+ 839    const L=el('capList');
+ 840    if(listMode){
+ 841      L.innerHTML=q.o.map((o,i)=>`<button class="opt" type="button" data-i="${i}"><b>${i+1}</b><span>${o.t}</span></button>`).join('');
+ 842      L.classList.add('on'); L.querySelectorAll('.opt').forEach(b=>b.onclick=()=>answer(+b.dataset.i));
+ 843      el('capHow').textContent='';
+ 844      clearCards(); capEl.classList.add('on');
+ 845      turnTo(yaw,-.12,.6);
+ 846      setTimeout(()=>{ const f=L.querySelector('.opt'); if(f) f.focus({preventScroll:true}); },80);
+ 847    }else{
+ 848      L.innerHTML=''; L.classList.remove('on');
+ 849      el('capHow').textContent=IS_TOUCH?'Tap the card that is most true.':'Click the card that is most true, or press 1, 2, 3 or 4.';
+ 850      capEl.classList.add('on');
+ 851      const topFrac=(capEl.getBoundingClientRect().height+66)/innerHeight;
+ 852      const fit=spawnCards(q.o,topFrac,yaw,s,animate);
+ 853      turnTo(yaw,fit.pitch,animate?.6:.01);
+ 854    }
+ 855  }
+ 856  function answer(i){
+ 857    if(mode!=='ask'||answering||!curQ||i<0||i>=curQ.o.length) return;
+ 858    answering=true;
+ 859    const q=curQ, o=q.o[i], s=room.stations[si];
+ 860    /* identical to pick() in index.html, so a 3D reading and a classic one are scored the same way */
+ 861    apply(o.w);
+ 862    if(q.acc) S.acc[q.acc]=o.v;
+ 863    S.answers.push({q:q.t, a:o.t});
+ 864    answered++; progress();
+ 865  
+ 866    sfxPick(i);
+ 867    el('capList').querySelectorAll('.opt').forEach((b,j)=>{ b.disabled=true; if(j===i) b.classList.add('sel'); });
+ 868    const c=cards[i];
+ 869    if(c){
+ 870      const wp=new THREE.Vector3(); c.m.getWorldPosition(wp); burst(wp.x,wp.y,wp.z,0xff8fab,44);
+ 871      cards.forEach((cc,j)=>{ cc.live=false; const y0=cc.m.position.y;
+ 872        tween(j===i?.85:.45,k=>{ if(j===i){ cc.m.position.y=y0+k*.5; cc.m.scale.setScalar(1.07+k*.12); cc.gl.material.opacity=(1-k)*.8; } else cc.m.scale.setScalar(Math.max(.01,1-k)); cc.m.material.opacity=1-k; }); });
+ 873    }else burst(s.x,1.6,s.z,0xff8fab,44);
+ 874    bloom(s.x,s.z,[0xff6f91,0xffd08a,0xc9a4ff,0xff9db8][i%4]);
+ 875    setTimeout(()=>{
+ 876      capEl.classList.remove('on'); clearCards(); curQ=null; answering=false; si++;
+ 877      mode='walk'; turnTo(P.yaw,0,.5); nextStation();
+ 878    }, CALM?300:950);
+ 879  }
+ 880  
+ 881  /* ── the mirror ──────────────────────────────────────────────── */
+ 882  const mirZ=(m,v,span)=>m.z+(v/100-.5)*span*m.side;
+ 883  function openMirror(){
+ 884    mode='mirror'; answering=false;
+ 885    const m=room.mirrors[si], q=MIRROR[si], x0=P.x, z0=P.z;
+ 886    tween(.8,k=>{ P.x=mix(x0,m.stand.x,k); P.z=mix(z0,m.stand.z,k); });
+ 887    turnTo(m.yaw,-.02,.8);
+ 888    focus={x:m.wx-m.side*.6,y:3.1,z:m.z};
+ 889    el('capK').textContent='Chapter IV · The Mirror · '+(si+1)+' of '+MIRROR.length;
+ 890    el('capS').innerHTML=q.s; el('capT').innerHTML=q.t;
+ 891    el('capList').innerHTML=''; el('capList').classList.remove('on'); el('capHow').textContent='';
+ 892    capEl.classList.add('on');
+ 893    mirEl.innerHTML=`
+ 894      <div class="mrow a"><div class="mlab"><span class="who">What I actually want</span><span class="val" id="va"></span></div>
+ 895        <input type="range" id="sa" min="0" max="100" value="50" aria-label="What I actually want, from ${q.L} to ${q.R}">
+ 896        <div class="ends"><span>${q.L}</span><span>${q.R}</span></div></div>
+ 897      <div class="mrow b"><div class="mlab"><span class="who">What's expected of ${expectedOf()}</span><span class="val" id="vb"></span></div>
+ 898        <input type="range" id="sb" min="0" max="100" value="50" aria-label="What's expected of ${expectedOf()}, from ${q.L} to ${q.R}">
+ 899        <div class="ends"><span>${q.L}</span><span>${q.R}</span></div></div>
+ 900      <p id="dtxt"></p>
+ 901      <div class="mfoot"><span class="tnote">Move both. The light between the two figures is the measurement: <b id="dval">0</b></span>
+ 902        <button class="btn" id="setB" type="button">Set</button></div>`;
+ 903    mirEl.classList.add('on');
+ 904    [m.silA,m.silB].forEach(sl=>tween(.8,k=>sl.material.opacity=k*.88));
+ 905    [m.orbA,m.orbB,m.gA,m.gB,m.beam].forEach(o=>o.visible=true);
+ 906    el('sa').oninput=updMirror; el('sb').oninput=updMirror; el('setB').onclick=mirrorSet;
+ 907    updMirror();
+ 908    setTimeout(()=>{ const a=el('sa'); if(a) a.focus({preventScroll:true}); },120);
+ 909  }
+ 910  function updMirror(){
+ 911    const m=room.mirrors[si]; if(!m||!el('sa')) return;
+ 912    const a=+el('sa').value, b=+el('sb').value, d=Math.abs(a-b);
+ 913    const za=mirZ(m,a,1.2), zb=mirZ(m,b,1.2);
+ 914    m.silA.position.z=za; m.silB.position.z=zb;
+ 915    m.orbA.position.z=m.gA.position.z=za; m.orbB.position.z=m.gB.position.z=zb;
+ 916    m.beam.position.z=(za+zb)/2; m.beam.scale.z=Math.max(.01,Math.abs(za-zb)); m.beam.material.opacity=d<6?.15:.9;
+ 917    el('va').textContent=word(a); el('vb').textContent=word(b); el('dval').textContent=d;
+ 918    el('dtxt').textContent = d<8 ? 'Aligned. You want what you were taught to want — that is low friction, and it is a strength.'
+ 919      : d<25 ? 'A small gap. Manageable, but it will show up in the small decisions.'
+ 920      : d<45 ? 'A real gap. You are carrying a script that is not yours.'
+ 921      : 'A wide gap. Every decision here will be a negotiation with a room that is not present.';
+ 922  }
+ 923  function mirrorSet(){
+ 924    if(mode!=='mirror'||answering) return; answering=true;
+ 925    const m=room.mirrors[si], q=MIRROR[si], a=+el('sa').value, b=+el('sb').value;
+ 926    /* identical to mirrorNext() in index.html */
+ 927    S.mirrors.push({t:q.t,a,b,d:Math.abs(a-b)});
+ 928    answered++; progress();
+ 929    if(S.mirrors.length===MIRROR.length){
+ 930      const avg=S.mirrors.reduce((s,x)=>s+x.d,0)/S.mirrors.length;
+ 931      S.T.PRS=clamp(avg*1.55);
+ 932      S.coh=clamp(S.coh-S.T.PRS*0.28);
+ 933      paintRail();
+ 934    }
+ 935    sfxPick(2); burst(m.wx-m.side*.4,2.4,m.z,0xffd08a,44);
+ 936    tween(.9,k=>{ m.silA.material.opacity=.88*(1-k); m.silB.material.opacity=.88*(1-k); m.done.material.opacity=k*.9; },
+ 937      ()=>[m.orbA,m.orbB,m.gA,m.gB,m.beam].forEach(o=>o.visible=false));
+ 938    bloom(m.side*2.7,m.z,[0xff6f91,0xc9a4ff][si%2]);
+ 939    setTimeout(()=>{ mirEl.classList.remove('on'); capEl.classList.remove('on'); answering=false; si++; mode='walk'; turnTo(0,0,.6); nextStation(); }, CALM?300:950);
+ 940  }
+ 941  
+ 942  /* ── between rooms ───────────────────────────────────────────── */
+ 943  function enterPortal(){
+ 944    if(mode!=='walk') return;
+ 945    mode='busy'; glide=null; hideGo(); setHint(''); sfxDoor();
+ 946    fadeThrough(()=>{ hidePortal(); if(ci<5) goChapter(ci+1); else enterDoors(); });
+ 947  }
+ 948  
+ 949  /* ── the doors ───────────────────────────────────────────────── */
+ 950  function enterDoors(){
+ 951    const r=score(), top=r.rank[0], f=failure(top), C=convene(r);
+ 952    FINISHED=true;
+ 953    const archived=saveRecord(r,f,C);
+ 954    RES={r,top,f,C,archived,ask:theAsk(top)};
+ 955    el('prog').firstElementChild.style.width='100%'; braid=1;
+ 956    ci=6; atDoors=true; queue=[]; si=0;
+ 957    loadRoom(()=>roomVerdict(r,C.vetoed));
+ 958    hideStage(); hud.classList.add('on');
+ 959    el('chapmark').textContent='The Doors';
+ 960    const w=room.win; room.stations=[{x:w.x*.74,z:w.z*.74}];
+ 961    mode='walk'; placeBeacon(room.stations[0].x,room.stations[0].z);
+ 962    showGo('Open my door ➜',goTarget);
+ 963    setHint('Your door is lit: <b>'+DOOR[top].n+'</b>. Walk to it to open your reading.',7000);
+ 964  }
+ 965  function openDoor(){
+ 966    mode='busy';
+ 967    const w=room.win;
+ 968    turnTo(Math.atan2(-(w.x-P.x),-(w.z-P.z)),.12,.7);
+ 969    const open=RES.C.vetoed?-.32:-1.35;
+ 970    tween(1.5,k=>{ w.piv.rotation.y=open*k; });
+ 971    sfxDoor(); burst(w.x,2.2,w.z,DOOR_HEX[RES.top],70);
+ 972    if(RES.C.vetoed) setHint('Not yet. Readiness holds this door for now — it is still yours.',3600);
+ 973    setTimeout(()=>fadeThrough(showReading),RES.C.vetoed?2700:1800);
+ 974  }
+ 975  
+ 976  /* ── the reading ─────────────────────────────────────────────── */
+ 977  function showReading(){
+ 978    mode='reading'; hud.classList.remove('on'); hideGo(); setHint('');
+ 979    const {r,top,f,C,archived,ask}=RES, T=S.T, second=r.rank[1];
+ 980    const drivers=THREADS.filter(t=>['AUT','KIN','AMB','REG','PRS'].includes(t.k))
+ 981      .map(t=>({...t,v:T[t.k],dev:Math.abs(T[t.k]-50)})).sort((a,b)=>b.dev-a.dev).slice(0,3);
+ 982    const e=S.acc.expected, mt=S.acc.importance, tension=e!==null&&mt!==null&&e<=1&&mt>=2;
+ 983    const agent=a=>`<div class="agent" style="border-left-color:${a.seated?a.c:'rgba(255,255,255,.22)'}">
+ 984        <div class="ahead" style="color:${a.c}">${a.name}<span>${a.veto?'holds the door shut':a.lean?'leans '+DOOR[a.lean].n:'abstains'} · ${a.seated?'seated':'consulted, not seated'} · relevance ${a.rel}</span></div>
+ 985        <p>${a.finding}</p><p class="tnote" style="margin-top:6px">Watching for: ${a.concern}</p></div>`;
+ 986    showStage(`<div class="wrap">
+ 987      <div class="kicker">The Reading · ${S.name.replace(/</g,'&lt;')}</div>
+ 988      <h2 class="big">Your door is<br><span>${DOOR[top].n}</span></h2>
+ 989      <p class="muted" style="margin-top:10px">${DOOR[top].s} · confidence: <em>${r.conf}</em></p>
+ 990      <div class="rule"></div>
+ 991      <p class="lead">${DOOR[top].line}</p>
+ 992  
+ 993      <div class="card"><div class="tag">The three doors</div>
+ 994        ${r.rank.map(k=>`<div class="door ${k===top?'win':''}"><div class="dhead"><span class="dname">${DOOR[k].n}</span><span>${Math.round(r.pct[k])}%</span></div>
+ 995          <div class="dbar"><i data-w="${r.pct[k]*1.9}" style="background:${DOOR_CSS[k]}"></i></div><div class="dsub">${DOOR[k].s}</div></div>`).join('')}</div>
+ 996      ${r.conf==='Split'?`<div class="card warn"><div class="tag">Split result</div><p>Your top two doors are within ${r.gap.toFixed(1)} points. That is not a measurement failure — it is the finding. You are genuinely two people on this question, and whichever door you take, the other one stays in the house with you.</p></div>`:''}
+ 997  
+ 998      <div class="card"><div class="tag">The eight threads</div>
+ 999        ${THREADS.map(t=>`<div class="trow"><span>${t.name}</span><span class="tbar"><i data-w="${T[t.k]}" style="background:${t.c}"></i></span><span class="tval">${Math.round(T[t.k])}</span></div>
+1000          <div class="tnote" style="margin:2px 0 6px">${NOTE[t.k](T[t.k])}</div>`).join('')}</div>
+1001  
+1002      <div class="card"><div class="tag">Why</div>
+1003        <p>Three threads decided this, in this order:</p>
+1004        ${drivers.map(d=>`<p><em>${d.name} — ${Math.round(d.v)}.</em> ${NOTE[d.k](d.v)}</p>`).join('')}
+1005        <p>Your runner-up is <em>${DOOR[second].n}</em>. Under stress, people do not stay at their strongest door. They drift to their second.</p></div>
+1006  
+1007      <div class="card"><div class="tag">The council · how the reading was decided</div>
+1008        <p class="tnote">${C.routerNote}</p>
+1009        ${C.reports.map(agent).join('')}
+1010        <div class="tag" style="margin-top:16px">The synthesiser</div>
+1011        ${C.councilTop?`<p class="tnote">Weighted vote of the seated agents: ${DOOR[C.councilTop].n} ${C.councilShare}% · arithmetic engine: ${DOOR[C.engineTop].n} · ${C.dissent?'they disagree':'they agree'}</p>`:''}
+1012        <p>${C.note}</p></div>
+1013  
+1014      <div class="card warn"><div class="tag">Your failure mode</div><h3>${f.n}</h3>${f.p.map(p=>`<p>${p}</p>`).join('')}</div>
+1015      <div class="card good"><div class="tag">Your ask — what to actually look for</div>${ask.map(a=>`<p>${a}</p>`).join('')}</div>
+1016      <div class="card"><div class="tag">The invoice</div><p>Every door has a price. Yours:</p><p><em>${INVOICE[top]}</em></p></div>
+1017  
+1018      ${e!==null&&mt!==null?`<div class="card ${tension?'warn':''}"><div class="tag">Family acceptance — recorded, not scored</div>
+1019        <p>You expect that your family <em>${ACC_EXPECT[e]}</em> a partner you chose yourself, and you said their acceptance <em>${ACC_MATTER[mt]}</em>.</p>
+1020        ${tension?'<p>That is the pairing to talk through before any door: you expect little acceptance, and you need a lot of it.</p>':''}
+1021        <p class="tnote">These two answers do not change your door. They are kept because some research suggests that whether a family accepts a chosen partner matters to how the marriage feels afterwards.</p></div>`:''}
+1022  
+1023      <div class="card ${T.RDY<45?'warn':'good'}"><div class="tag">Readiness — asked separately, on purpose</div>
+1024        <p><em>${Math.round(T.RDY)} / 100.</em> ${NOTE.RDY(T.RDY)}</p>
+1025        ${T.RDY<45?`<p>Readiness and path are different questions. You can be a textbook ${DOOR[top].n} temperament and still not be ready to marry anyone yet. It is not a flaw. It is a date on a calendar you have not reached.</p>`
+1026        :`<p>Path tells you which door. Readiness tells you whether to walk through it this year. Yours says you can.</p>`}</div>
+1027  
+1028      ${T.PRS>40?`<div class="card"><div class="tag">The mirror — what it caught</div>
+1029        <p>Across six mirrors, the average distance between <em>what you want</em> and <em>what you believe is expected of ${expectedOf()}</em> was <em>${Math.round(T.PRS/1.55)} points</em>.</p>
+1030        <p>The widest gap you carried: <em>"${S.mirrors.slice().sort((a,b)=>b.d-a.d)[0].t}"</em></p></div>`:''}
+1031      ${S.external?`<div class="card warn"><div class="tag">One more thing</div><p>You said the choice would change if nobody were watching. Everything in this reading still holds — but read it knowing that the person who answered was not entirely alone in the room.</p></div>`:''}
+1032  
+1033      <div class="foot">This is not a prediction. It is a structured mirror: it told you what you already told it, arranged so you could see the shape.<br>
+1034        ${archived?'This reading was archived '+(cloudOn()?'to the central database':'on this device')+'. It appears in the admin dashboard.<br>':''}
+1035        Impulse · The Bridge in 3D · ${new Date().getFullYear()}</div>
+1036      <div class="acts">
+1037        <button class="btn" id="againB" type="button">Walk among the doors</button>
+1038        <button class="btn ghost" type="button" onclick="window.print()">Save this reading</button>
+1039        <button class="btn ghost" type="button" onclick="location.reload()">Begin again</button>
+1040      </div>
+1041    </div>`, true);
+1042    setTimeout(()=>stage.querySelectorAll('.dbar i,.tbar i').forEach(n=>n.style.width=Math.min(100,+n.dataset.w)+'%'),260);
+1043    el('againB').onclick=()=>{ hideStage(); mode='walk'; hud.classList.add('on'); showGo('My reading ➜',showReading); setHint('Wander as long as you like. The reading is one tap away.',5000); };
+1044  }
+1045  
+1046  /* ── 8. MOVING AND TOUCHING ──────────────────────────────────── */
+1047  const keys={}, mouse={x:0,y:0,has:false}, ndc=new THREE.Vector2();
+1048  const look={id:null,x:0,y:0,moved:0};
+1049  const joy={on:false,x:0,y:0,id:null};
+1050  let glide=null;
+1051  function glideTo(x,z,stop){ glide={x,z,stop:stop===undefined?1.2:stop}; }
+1052  
+1053  function stepPlayer(dt){
+1054    if(mode!=='walk') return;
+1055    let f=0, s=0, turn=0;
+1056    if(keys.w||keys.arrowup) f+=1;   if(keys.s||keys.arrowdown) f-=1;
+1057    if(keys.a) s-=1;                  if(keys.d) s+=1;
+1058    if(keys.arrowleft||keys.q) turn+=1; if(keys.arrowright||keys.e) turn-=1;
+1059    if(joy.on){ f-=joy.y; turn-=joy.x*.9; }
+1060    if(f||s||turn) glide=null;
+1061    P.yaw+=turn*dt*1.9;
+1062    let dx=0, dz=0;
+1063    if(glide){
+1064      const gx=glide.x-P.x, gz=glide.z-P.z, d=Math.hypot(gx,gz);
+1065      if(d<=glide.stop+.02) glide=null;
+1066      else{
+1067        P.yaw+=angDiff(Math.atan2(-gx,-gz),P.yaw)*Math.min(1,dt*4);
+1068        P.pitch+=(0-P.pitch)*Math.min(1,dt*3);
+1069        const st=Math.min(d-glide.stop,3.8*dt); dx=gx/d*st; dz=gz/d*st;
+1070      }
+1071    }else if(f||s){
+1072      const n=Math.max(1,Math.hypot(f,s)), sp=(keys.shift?5.2:3.2)*dt;
+1073      f/=n; s/=n;
+1074      const fx=-Math.sin(P.yaw), fz=-Math.cos(P.yaw), rx=Math.cos(P.yaw), rz=-Math.sin(P.yaw);
+1075      dx=(fx*f+rx*s)*sp; dz=(fz*f+rz*s)*sp;
+1076    }
+1077    if(dx||dz){
+1078      const ox=P.x, oz=P.z;
+1079      P.x+=dx; P.z+=dz; collide();
+1080      const moved=Math.hypot(P.x-ox,P.z-oz);
+1081      P.bob+=moved*3.2;
+1082      if(glide && moved<dt*.2) glide=null;           // stuck against something: stop gliding
+1083    }
+1084  }
+1085  function collide(){
+1086    const b=room.bounds;
+1087    if(room.round){ const d=Math.hypot(P.x,P.z), m=room.round-.6; if(d>m){ P.x*=m/d; P.z*=m/d; } }
+1088    else{ P.x=clamp(P.x,b.x0+.4,b.x1-.4); P.z=clamp(P.z,b.z0+.4,b.z1-.4); }
+1089    for(const s of room.solids){ const dx=P.x-s.x, dz=P.z-s.z, d=Math.hypot(dx,dz), m=s.r+.3; if(d<m&&d>1e-4){ P.x=s.x+dx/d*m; P.z=s.z+dz/d*m; } }
+1090  }
+1091  function castFrom(cx,cy){ ndc.set(cx/innerWidth*2-1,-(cy/innerHeight)*2+1); raycaster.setFromCamera(ndc,camera); }
+1092  function pickCurio(){
+1093    if(!room||!room.curios.length) return null;
+1094    const h=raycaster.intersectObjects(room.curios.map(c=>c.o),false);
+1095    return h.length&&h[0].distance<12 ? room.curios.find(c=>c.o===h[0].object) : null;
+1096  }
+1097  function poke(c){
+1098    const o=c.o; if(o.userData.poking) return; o.userData.poking=true;
+1099    const s0=o.scale.clone();
+1100    tween(.55,k=>{ const f=1+Math.sin(k*Math.PI)*.25; o.scale.set(s0.x*f,s0.y*f,s0.z*f); },()=>{ o.scale.copy(s0); o.userData.poking=false; });
+1101    const wp=new THREE.Vector3(); o.getWorldPosition(wp); burst(wp.x,wp.y,wp.z,c.color,24); sfxTouch();
+1102    const w=WHISPER[Math.min(ci<0?0:ci,WHISPER.length-1)]; setHint('<i>'+w[Math.floor(Math.random()*w.length)]+'</i>',3200);
+1103  }
+1104  function ripple(x,z){
+1105    if(!room) return;
+1106    const m=new THREE.Mesh(new THREE.RingGeometry(.25,.32,32),addv(0xffd08a,.9)); m.rotation.x=-Math.PI/2; m.position.set(x,.05,z); room.g.add(m);
+1107    tween(.7,k=>{ m.scale.setScalar(1+k*2); m.material.opacity=.9*(1-k); },()=>{ if(room) room.g.remove(m); m.geometry.dispose(); m.material.dispose(); });
+1108  }
+1109  function clickAt(cx,cy){
+1110    castFrom(cx,cy);
+1111    if(mode==='ask'){
+1112      const h=raycaster.intersectObjects(cards.map(c=>c.m));
+1113      if(h.length) answer(cards.findIndex(c=>c.m===h[0].object));
+1114      return;
+1115    }
+1116    if(mode!=='walk') return;
+1117    const objs=[]; if(beacon.on) objs.push(beacon.hit); if(portal.on) objs.push(portal.hit);
+1118    if(objs.length && raycaster.intersectObjects(objs).length){ goTarget(); return; }
+1119    const cur=pickCurio(); if(cur){ poke(cur); return; }
+1120    const h=raycaster.intersectObject(room.g,true).filter(x=>x.object.isMesh);
+1121    if(h.length && h[0].point.y<.4 && h[0].distance<32){ glideTo(h[0].point.x,h[0].point.z,.1); ripple(h[0].point.x,h[0].point.z); }
+1122  }
+1123  function hoverCheck(){
+1124    if(!mouse.has||!room) return;
+1125    if(look.id!==null&&look.moved>8){ gl.classList.remove('point'); return; }
+1126    castFrom(mouse.x,mouse.y);
+1127    let pointer=false; hoverGlow.visible=false;
+1128    if(mode==='ask'){
+1129      const live=cards.filter(c=>c.live), h=raycaster.intersectObjects(live.map(c=>c.m));
+1130      hoverCard=h.length?cards.findIndex(c=>c.m===h[0].object):-1; pointer=hoverCard>=0;
+1131    }else if(mode==='walk'){
+1132      const objs=[]; if(beacon.on) objs.push(beacon.hit); if(portal.on) objs.push(portal.hit);
+1133      if(objs.length&&raycaster.intersectObjects(objs).length) pointer=true;
+1134      else{ const c=pickCurio(); if(c){ pointer=true; c.o.getWorldPosition(hoverGlow.position); hoverGlow.material.color.setHex(c.color); hoverGlow.visible=true; } }
+1135    }
+1136    gl.classList.toggle('point',pointer);
+1137  }
+1138  
+1139  function bindInput(){
+1140    gl.addEventListener('pointerdown',e=>{
+1141      if(look.id!==null) return;
+1142      look.id=e.pointerId; look.x=e.clientX; look.y=e.clientY; look.moved=0;
+1143      try{ gl.setPointerCapture(e.pointerId); }catch(_){}
+1144      if(AC&&AC.state==='suspended') AC.resume();
+1145    });
+1146    gl.addEventListener('pointermove',e=>{
+1147      if(e.pointerType==='mouse'){ mouse.x=e.clientX; mouse.y=e.clientY; mouse.has=true; }
+1148      if(e.pointerId!==look.id) return;
+1149      const dx=e.clientX-look.x, dy=e.clientY-look.y; look.x=e.clientX; look.y=e.clientY; look.moved+=Math.abs(dx)+Math.abs(dy);
+1150      if((mode==='walk'||mode==='menu') && look.moved>6){ P.yaw-=dx*.0042; P.pitch=clamp(P.pitch-dy*.0036,-1.1,1.1); glide=null; }
+1151    });
+1152    const up=e=>{ if(e.pointerId!==look.id) return; look.id=null; if(e.type==='pointerup'&&look.moved<8) clickAt(e.clientX,e.clientY); };
+1153    gl.addEventListener('pointerup',up); gl.addEventListener('pointercancel',up);
+1154    gl.addEventListener('pointerleave',()=>{ mouse.has=false; gl.classList.remove('point'); if(hoverGlow) hoverGlow.visible=false; });
+1155  
+1156    const joyK=joyEl.querySelector('i');
+1157    const moveJoy=e=>{ const r=joyEl.getBoundingClientRect(); let x=(e.clientX-(r.left+r.width/2))/(r.width/2), y=(e.clientY-(r.top+r.height/2))/(r.height/2); const n=Math.hypot(x,y); if(n>1){x/=n;y/=n;} joy.x=Math.abs(x)<.12?0:x; joy.y=Math.abs(y)<.12?0:y; joyK.style.transform=`translate(${x*34}px,${y*34}px)`; };
+1158    joyEl.addEventListener('pointerdown',e=>{ joy.id=e.pointerId; try{ joyEl.setPointerCapture(e.pointerId); }catch(_){} joy.on=true; moveJoy(e); e.preventDefault(); });
+1159    joyEl.addEventListener('pointermove',e=>{ if(e.pointerId===joy.id) moveJoy(e); });
+1160    const endJoy=e=>{ if(e.pointerId!==joy.id) return; joy.on=false; joy.x=joy.y=0; joy.id=null; joyK.style.transform=''; };
+1161    joyEl.addEventListener('pointerup',endJoy); joyEl.addEventListener('pointercancel',endJoy);
+1162  
+1163    addEventListener('keydown',e=>{
+1164      if(PLAY_MODE!=='3d') return;
+1165      const t=e.target, tag=(t.tagName||'').toLowerCase(), k=(e.key||'').toLowerCase();
+1166      if(tag==='input'&&t.type==='text') return;
+1167      if(el('help').classList.contains('on')){ if(k==='escape') closeHelp(); return; }
+1168      if(mode==='ask'&&/^[1-4]$/.test(k)){ e.preventDefault(); answer(+k-1); return; }
+1169      if(mode==='mirror'&&k==='enter'&&tag!=='button'){ e.preventDefault(); mirrorSet(); return; }
+1170      if(mode==='walk'&&(k===' '||k==='enter')&&tag!=='button'&&tag!=='a'){ e.preventDefault(); if(goAction) goAction(); return; }
+1171      if(tag==='input') return;                                    // sliders keep their arrow keys
+1172      if(['w','a','s','d','q','e','arrowup','arrowdown','arrowleft','arrowright','shift'].includes(k)){ keys[k]=true; if(k.startsWith('arrow')) e.preventDefault(); }
+1173    });
+1174    addEventListener('keyup',e=>{ keys[(e.key||'').toLowerCase()]=false; });
+1175    addEventListener('blur',()=>{ for(const k in keys) keys[k]=false; });
+1176  
+1177    goBtn.onclick=()=>{ if(goAction) goAction(); };
+1178    el('sndBtn').setAttribute('aria-pressed',soundOn?'true':'false');
+1179    el('sndBtn').onclick=()=>{ soundOn=!soundOn; el('sndBtn').setAttribute('aria-pressed',soundOn?'true':'false'); try{ localStorage.setItem('bridge3d_sound',soundOn?'on':'off'); }catch(_){} if(soundOn) sfxTouch(); };
+1180    el('listBtn').setAttribute('aria-pressed',listMode?'true':'false');
+1181    el('listBtn').onclick=()=>{ listMode=!listMode; el('listBtn').setAttribute('aria-pressed',listMode?'true':'false'); try{ localStorage.setItem('bridge3d_list',listMode?'on':'off'); }catch(_){}
+1182      if(mode==='ask'&&curQ&&!answering) presentQuestion(P.yaw,false); };
+1183    el('helpKeys').innerHTML=KEYS_HTML;
+1184    el('helpBtn').onclick=()=>{ el('help').classList.add('on'); el('helpClose').focus(); };
+1185    el('helpClose').onclick=closeHelp;
+1186  }
+1187  function closeHelp(){ el('help').classList.remove('on'); }
+1188  
+1189  /* ── 9. THE LOOP ─────────────────────────────────────────────── */
+1190  function onResize(){
+1191    const w=innerWidth, h=innerHeight;
+1192    renderer.setSize(w,h);
+1193    camera.aspect=w/h; camera.fov=w/h<1?76:64; camera.updateProjectionMatrix();
+1194    if(mode==='ask'&&curQ&&!answering&&!listMode) presentQuestion(P.yaw,false);
+1195  }
+1196  let lastT=performance.now(), frameN=0;
+1197  function loop(now){
+1198    if(PLAY_MODE!=='3d'){ running=false; return; }   // asleep while the classic view is showing
+1199    requestAnimationFrame(loop);
+1200    const dt=Math.min(.05,Math.max(0,(now-lastT)/1000)); lastT=now; tNow+=dt; frameN++;
+1201    if(mode==='menu'||mode==='card') P.yaw+=dt*(mode==='menu'?.05:.02);
+1202    stepPlayer(dt);
+1203    tickTweens(dt);
+1204    if(mode==='walk'&&room){
+1205      if(beacon.on&&dist(beacon)<room.trig) openStation();
+1206      else if(portal.on&&dist(portal)<1.9) enterPortal();
+1207    }
+1208    if(room) room.ticks.forEach(f=>f(tNow,dt));
+1209    tickBeacon(tNow); tickPetals(tNow,dt); tickWisps(tNow,dt); tickCards(tNow,dt); tickBursts(dt);
+1210    if(!IS_TOUCH&&frameN%3===0) hoverCheck();
+1211    joyEl.classList.toggle('on',IS_TOUCH&&mode==='walk');
+1212    camera.position.set(P.x,EYE+(CALM?0:Math.sin(P.bob)*.035),P.z);
+1213    camera.rotation.x=P.pitch; camera.rotation.y=P.yaw;
+1214    if(sky) sky.position.copy(camera.position);
+1215    renderer.render(scene,camera);
+1216  }
+1217  
+1218  /* ── 10. START AND STOP ──────────────────────────────────────── */
+1219  let running=false, inited=null;
+1220  function run(){ if(running) return; running=true; lastT=performance.now(); requestAnimationFrame(loop); }
+1221  function ensure(){ if(inited===null){ try{ inited=init()===true; }catch(e){ inited=false; } } return inited; }
+1222  function rail3d(){ const l=LIGHT; LIGHT=false; buildRail(); LIGHT=l; }   // bright thread colours on the dark HUD
+1223  function init(){
+1224    if(typeof THREE==='undefined') return false;
+1225    try{ renderer=new THREE.WebGLRenderer({canvas:gl,antialias:!(IS_TOUCH&&devicePixelRatio>2),powerPreference:'high-performance'}); }
+1226    catch(e){ return false; }
+1227    if(!renderer.getContext()) return false;
+1228    renderer.setPixelRatio(Math.min(devicePixelRatio,IS_TOUCH?1.5:1.75));
+1229    scene=new THREE.Scene();
+1230    camera=new THREE.PerspectiveCamera(64,innerWidth/innerHeight,.05,800); camera.rotation.order='YXZ';
+1231    raycaster=new THREE.Raycaster();
+1232    GLOW=cTex(128,128,(g,w,h)=>{ const gr=g.createRadialGradient(w/2,h/2,0,w/2,h/2,w/2); gr.addColorStop(0,'rgba(255,255,255,1)'); gr.addColorStop(.25,'rgba(255,255,255,.75)'); gr.addColorStop(.6,'rgba(255,255,255,.18)'); gr.addColorStop(1,'rgba(255,255,255,0)'); g.fillStyle=gr; g.fillRect(0,0,w,h); });
+1233    PETAL=cTex(64,64,(g,w,h)=>{ g.translate(w/2,h/2); g.rotate(.6); const gr=g.createRadialGradient(-4,-6,2,0,0,26); gr.addColorStop(0,'rgba(255,255,255,1)'); gr.addColorStop(1,'rgba(255,225,235,.85)'); g.fillStyle=gr; g.beginPath(); g.moveTo(0,-26); g.bezierCurveTo(20,-16,18,14,0,26); g.bezierCurveTo(-18,14,-20,-16,0,-26); g.fill(); });
+1234    GLOW._keep=PETAL._keep=true;
+1235    HEART_GEO=heartGeo();
+1236    scene.add(cardGroup);
+1237    makeBeacon(); makeWisps();
+1238    hoverGlow=glowSprite(0xffd9e4,1.8,.9,false); hoverGlow.visible=false; hoverGlow.renderOrder=50; scene.add(hoverGlow);
+1239    onResize(); addEventListener('resize',onResize);
+1240    bindInput();
+1241    return true;
+1242  }
+1243  
+1244  /* enter the 3D world at a point in the reading: null = the opening page,
+1245     {ch,idx} = the first unanswered item, ch 6 = every item answered */
+1246  function enter(pos){
+1247    run(); el('fade').classList.remove('on'); hideGo(); setHint('');
+1248    if(!pos){ hud.classList.remove('on'); loadRoom(roomIntro); P.pitch=.1; scrIntro(); return; }
+1249    rail3d(); hud.classList.add('on'); progress();
+1250    if(pos.ch>=6){ enterDoors(); return; }
+1251    goChapter(pos.ch,pos.idx);
+1252  }
+1253  function leave(){
+1254    mode='off'; glide=null; answering=false; curQ=null; for(const k in keys) keys[k]=false;
+1255    hideGo(); setHint(''); capEl.classList.remove('on'); mirEl.classList.remove('on'); mirEl.innerHTML='';
+1256    el('capList').innerHTML=''; clearCards(); hud.classList.remove('on'); el('help').classList.remove('on');
+1257    stage.classList.remove('on','solid'); stage.innerHTML=''; el('fade').classList.remove('on');
+1258  }
+1259  return { ensure, enter, leave };
+1260  
+1261  })();
+1262  
+1263  
+```
+
+---
+
+### 8.5 · `index.html` — the switch between the two views
+
+```js
+ 1  /* ═══════════════════════════════════════════════════════════════
+ 2     THE SWITCH — 3D world or questions
+ 3     ═══════════════════════════════════════════════════════════════ */
+ 4  const MODE_KEY='impulse_mode';
+ 5  let NO3D=false;
+ 6  function modeSwitchHTML(){
+ 7    if(NO3D) return '<p class="mnote">This browser could not start the 3D world, so the questions view is showing.</p>';
+ 8    return `<div class="msw" role="group" aria-label="Choose how to answer">
+ 9      <button type="button" class="${PLAY_MODE==='3d'?'on':''}" aria-pressed="${PLAY_MODE==='3d'}" onclick="switchMode('3d')">3D world</button>
+10      <button type="button" class="${PLAY_MODE==='classic'?'on':''}" aria-pressed="${PLAY_MODE==='classic'}" onclick="switchMode('classic')">Questions</button></div>`;
+11  }
+12  function setRootClass(){
+13    const r=document.documentElement;
+14    r.classList.toggle('m3d',PLAY_MODE==='3d'); r.classList.toggle('m2d',PLAY_MODE!=='3d');
+15    window.scrollTo(0,0);
+16  }
+17  /* ── MODE: progress position ── how far the reading has got, from the answers themselves */
+18  function answeredIn(c){
+19    if(c===3) return S.mirrors.length;
+20    const texts=new Set(Q.filter(q=>q.ch===c).map(q=>q.t));
+21    return S.answers.filter(a=>texts.has(a.q)).length;
+22  }
+23  function position(){
+24    for(let c=0;c<6;c++){
+25      const total = c===3 ? MIRROR.length : Q.filter(q=>q.ch===c).length;
+26      const n=answeredIn(c);
+27      if(n<total) return {ch:c, idx:n};
+28    }
+29    return {ch:6, idx:0};
+30  }
+31  /* ── end MODE position ── */
+32  let switching=false;
+33  function switchMode(to){
+34    if(to===PLAY_MODE||switching) return;
+35    if(to==='3d' && !W3D.ensure()){ NO3D=true; return; }
+36    try{ localStorage.setItem(MODE_KEY,to); }catch(e){}
+37    if(FINISHED){ location.href=location.pathname+'?mode='+to; return; }   // a finished reading starts again in the other view
+38    switching=true;
+39    if(PLAY_MODE==='3d') W3D.leave();
+40    if(STARTED) SWITCHES++;
+41    PLAY_MODE=to; setRootClass();
+42    const pos=STARTED?position():null;
+43    if(to==='3d') W3D.enter(pos); else classicEnter(pos);
+44    switching=false;
+45  }
+46  function classicEnter(pos){
+47    if(!pos){ el('rail').classList.remove('on'); el('chapmark').textContent=''; go(scrIntro); return; }
+48    buildRail(); el('rail').classList.add('on'); progress();
+49    if(pos.ch>=6){ finish(); return; }
+50    if(pos.idx===0){ chapterCard(pos.ch); return; }
+51    curChapter=pos.ch; setMood(CHAPTERS[pos.ch].mood); el('chapmark').textContent='Chapter '+CHAPTERS[pos.ch].n;
+52    if(pos.ch===3){ mi=pos.idx; go(mirrorScreen); }
+53    else{ queue=Q.filter(q=>q.ch===pos.ch); qi=pos.idx; go(qScreen); }
+54  }
+55  function startApp(){
+56    let m=null;
+57    try{ m=new URLSearchParams(location.search).get('mode'); }catch(e){}
+58    if(m!=='3d'&&m!=='classic'){ try{ m=localStorage.getItem(MODE_KEY); }catch(e){} }
+59    if(m!=='classic') m='3d';                                   // the 3D world is the default
+60    if(m==='3d' && !W3D.ensure()){ m='classic'; NO3D=true; }
+61    PLAY_MODE=m; setRootClass();
+62    el('modeBtn2').onclick=()=>switchMode('3d');
+63    el('modeBtn3').onclick=()=>switchMode('classic');
+64    if(NO3D) el('modeBtn2').style.display='none';
+65    if(m==='3d') W3D.enter(null); else go(scrIntro);
+66  }
+67  startApp();
+68  
+```
+
+---
+
+### 8.6 · `admin.html` — stylesheet
 
 ```css
   1  
   2  :root{
   3    --bg:#0a0611; --panel:#140c1d; --panel2:#1b1127;
-  4    --ink:#f4ece6; --mut:#9c8794; --dim:#6d5b68;
+  4    --ink:#f4ece6; --mut:#9c8794; --dim:#8a7884;
   5    --gold:#d9a860; --rose:#e0577a; --ind:#9d86e8; --teal:#4f9c96; --wine:#7a2338;
   6    --line:rgba(255,255,255,.07);
   7    --serif:'Cormorant Garamond',Georgia,serif;
@@ -1754,9 +3663,7 @@ Dashboard layout, KPI cards, charts, the sortable table, the drill-down drawer, 
 
 ---
 
-### 8.5 · `admin.html` — application logic
-
-Firebase Auth sign-in, token-authenticated Firestore reads, cloud/local merge and de-duplication, the independent re-implementation of the scoring arithmetic used for the per-user explanation, and all rendering.
+### 8.7 · `admin.html` — application logic
 
 ```js
   1  
@@ -2091,7 +3998,7 @@ Firebase Auth sign-in, token-authenticated Firestore reads, cloud/local merge an
 330        </div>
 331        <div>
 332          <div class="dsec" style="margin-bottom:16px">
-333            <div class="tg">How the AI scored it — full arithmetic</div>
+333            <div class="tg">How the engine scored it — full arithmetic</div>
 334            ${explainTable(rec)}
 335          </div>
 336          <div class="dsec">
@@ -2184,7 +4091,7 @@ Firebase Auth sign-in, token-authenticated Firestore reads, cloud/local merge an
 423     Firestore rules only release data to a request carrying a valid ID
 424     token for the admin account. The friendly "Impulse" user id is
 425     mapped to the account's email address. */
-426  const ADMIN_EMAIL='ghosuddin.d@gmail.com';
+426  const ADMIN_EMAIL='ghousuddin.d@gmail.com';
 427  const ADMIN_USER='impulse';                 // typed user id, compared lowercase
 428  const TOKEN_KEY='bridge_admin_token';
 429  
@@ -2245,10 +4152,296 @@ Firebase Auth sign-in, token-authenticated Firestore reads, cloud/local merge an
 
 ---
 
+### 8.8 · `test/engine.test.mjs` — automated tests
+
+```js
+  1  // Tests for the scoring engine at the heart of Impulse — score(), convene(),
+  2  // and admin.html's independent explain() — run against the real source files,
+  3  // not a reimplementation, so a change to the shipped formula is what gets
+  4  // tested. Uses only Node built-ins (node:test, node:vm): no dependencies,
+  5  // consistent with the project's own zero-dependency philosophy.
+  6  //
+  7  // Run with: node --test test/
+  8  
+  9  import { test } from 'node:test';
+ 10  import assert from 'node:assert/strict';
+ 11  import { readFileSync } from 'node:fs';
+ 12  import { fileURLToPath } from 'node:url';
+ 13  import path from 'node:path';
+ 14  import vm from 'node:vm';
+ 15  
+ 16  const __dirname = path.dirname(fileURLToPath(import.meta.url));
+ 17  const root = path.join(__dirname, '..');
+ 18  
+ 19  function slice(src, startMarker, endMarker) {
+ 20    const s = src.indexOf(startMarker);
+ 21    if (s === -1) throw new Error('start marker not found: ' + startMarker);
+ 22    const e = src.indexOf(endMarker, s);
+ 23    if (e === -1) throw new Error('end marker not found: ' + endMarker);
+ 24    return src.slice(s, e);
+ 25  }
+ 26  
+ 27  // Pulls just the pure scoring logic out of index.html — the eight threads,
+ 28  // the three-door formulas (score), and the Council (convene) — skipping the
+ 29  // canvas/DOM-driven sections on either side of it entirely.
+ 30  function loadGameEngine() {
+ 31    const html = readFileSync(path.join(root, 'index.html'), 'utf8');
+ 32    const chunk = slice(html, '/* ── 1. THE THREADS', '/* ── 5. RENDER');
+ 33    const sandbox = { document: { getElementById: () => null }, console };
+ 34    vm.createContext(sandbox);
+ 35    vm.runInContext(
+ 36      chunk + '\nvar __exp = { score, convene, S, clamp, DOOR, THREADS, failure, theAsk, Q, MIRROR, INSTRUMENT_VERSION };',
+ 37      sandbox,
+ 38      { filename: 'index.html (extracted engine)' }
+ 39    );
+ 40    return sandbox.__exp;
+ 41  }
+ 42  
+ 43  // Pulls admin.html's independent "explain()" — a deliberately separate,
+ 44  // decomposed reimplementation of the same formula, used to show its
+ 45  // arithmetic in the dashboard's drill-down view.
+ 46  function loadAdminEngine() {
+ 47    const html = readFileSync(path.join(root, 'admin.html'), 'utf8');
+ 48    const chunk = slice(
+ 49      html,
+ 50      'const clamp=(v,a=0,b=100)=>Math.max(a,Math.min(b,v));',
+ 51      '/* ── storage ── */'
+ 52    );
+ 53    const sandbox = { console };
+ 54    vm.createContext(sandbox);
+ 55    vm.runInContext(
+ 56      chunk + '\nvar __exp = { explain, clamp, THREADS, DOORC, DOORN };',
+ 57      sandbox,
+ 58      { filename: 'admin.html (extracted engine)' }
+ 59    );
+ 60    return sandbox.__exp;
+ 61  }
+ 62  
+ 63  function freshTraits(overrides) {
+ 64    return Object.assign(
+ 65      { AUT: 50, KIN: 50, ANX: 40, AVO: 40, AMB: 50, REG: 50, PRS: 0, RDY: 50 },
+ 66      overrides
+ 67    );
+ 68  }
+ 69  
+ 70  test('score(): the three doors always normalise to ~100%', () => {
+ 71    const { score, S } = loadGameEngine();
+ 72    Object.assign(S.T, freshTraits({ AUT: 70, KIN: 30, AMB: 60, REG: 60 }));
+ 73    const r = score();
+ 74    const sum = r.pct.love + r.pct.arranged + r.pct.bridge;
+ 75    assert.ok(Math.abs(sum - 100) < 1e-6, `door shares should sum to 100, got ${sum}`);
+ 76  });
+ 77  
+ 78  test('score(): high self-authorship + low kinship leans toward the Chosen', () => {
+ 79    const { score, S } = loadGameEngine();
+ 80    Object.assign(S.T, freshTraits({ AUT: 90, KIN: 15, AMB: 70, REG: 70, PRS: 5 }));
+ 81    const r = score();
+ 82    assert.equal(r.rank[0], 'love');
+ 83  });
+ 84  
+ 85  test('score(): high kinship + low self-authorship leans toward the Given', () => {
+ 86    const { score, S } = loadGameEngine();
+ 87    Object.assign(S.T, freshTraits({ AUT: 15, KIN: 90, AMB: 20, REG: 20, PRS: 5 }));
+ 88    const r = score();
+ 89    assert.equal(r.rank[0], 'arranged');
+ 90  });
+ 91  
+ 92  test('score(): high self-authorship AND high kinship, held together, favors the Bridge', () => {
+ 93    const { score, S } = loadGameEngine();
+ 94    Object.assign(S.T, freshTraits({ AUT: 75, KIN: 75, AMB: 70, REG: 50, PRS: 5 }));
+ 95    const r = score();
+ 96    assert.equal(r.rank[0], 'bridge');
+ 97  });
+ 98  
+ 99  test('score(): confidence label matches the documented gap thresholds (Clear >14, Leaning 6-14, Split <6)', () => {
+100    const { score, S } = loadGameEngine();
+101    Object.assign(S.T, freshTraits());
+102    const r = score();
+103    if (r.gap > 14) assert.equal(r.conf, 'Clear');
+104    else if (r.gap > 6) assert.equal(r.conf, 'Leaning');
+105    else assert.equal(r.conf, 'Split');
+106  });
+107  
+108  test('score(): inherited pressure taxes love and bridge but never arranged, so arranged\'s share rises as it climbs', () => {
+109    const { score, S } = loadGameEngine();
+110    Object.assign(S.T, freshTraits({ AUT: 60, KIN: 40, PRS: 0 }));
+111    const base = score();
+112    Object.assign(S.T, freshTraits({ AUT: 60, KIN: 40, PRS: 80 }));
+113    const taxed = score();
+114    // arranged's raw score is untouched by PRS while love's and bridge's both
+115    // fall, so — regardless of how the three shares interact — arranged's
+116    // normalised share must strictly increase.
+117    assert.ok(
+118      taxed.pct.arranged > base.pct.arranged,
+119      `arranged's share should rise as inherited pressure rises (untaxed door), got ${base.pct.arranged} -> ${taxed.pct.arranged}`
+120    );
+121  });
+122  
+123  test('convene(): Readiness vetoes the verdict below the 45 gate', () => {
+124    const { score, convene, S } = loadGameEngine();
+125    Object.assign(S.T, freshTraits({ AUT: 70, KIN: 30, AMB: 60, REG: 60, RDY: 30 }));
+126    const C = convene(score());
+127    assert.equal(C.vetoed, true);
+128    assert.equal(C.reports.find(a => a.id === 'readiness').veto, true);
+129  });
+130  
+131  test('convene(): readiness above the gate does not veto', () => {
+132    const { score, convene, S } = loadGameEngine();
+133    Object.assign(S.T, freshTraits({ AUT: 70, KIN: 30, AMB: 60, REG: 60, RDY: 80 }));
+134    const C = convene(score());
+135    assert.equal(C.vetoed, false);
+136  });
+137  
+138  test('convene(): every agent report carries a relevance, and readiness is always seated', () => {
+139    const { score, convene, S } = loadGameEngine();
+140    Object.assign(S.T, freshTraits({ AUT: 55, KIN: 45, RDY: 80 }));
+141    const C = convene(score());
+142    assert.equal(C.reports.length, 5);
+143    for (const a of C.reports) {
+144      assert.ok(Number.isFinite(a.rel), `${a.id} should report a numeric relevance`);
+145    }
+146    assert.equal(C.reports.find(a => a.id === 'readiness').seated, true);
+147  });
+148  
+149  test('engine parity: admin.html\'s explain() reproduces index.html\'s score() exactly', () => {
+150    const game = loadGameEngine();
+151    const admin = loadAdminEngine();
+152    const T = { AUT: 62, KIN: 41, ANX: 35, AVO: 48, AMB: 57, REG: 44, PRS: 22, RDY: 68 };
+153    Object.assign(game.S.T, T);
+154    const r = game.score();
+155    const ex = admin.explain(T);
+156    for (const door of ['love', 'arranged', 'bridge']) {
+157      assert.ok(
+158        Math.abs(r.pct[door] - ex.pct[door]) < 1e-9,
+159        `${door} share drifted between index.html and admin.html: game=${r.pct[door]} admin=${ex.pct[door]}`
+160      );
+161    }
+162  });
+163  
+164  // ── Calibration (instrument v2.0) ─────────────────────────────────────────
+165  // These tests guard the item-to-trait table itself. An audit of v1 found
+166  // regret fed by only four items, readiness moved by every item, and 18 of 20
+167  // scenarios moving three or more traits at once. v2 fixed that; these keep
+168  // it fixed.
+169  
+170  const SCORED = ['AUT', 'KIN', 'ANX', 'AVO', 'AMB', 'REG', 'RDY'];
+171  const START = { AUT: 50, KIN: 50, ANX: 40, AVO: 40, AMB: 50, REG: 50, RDY: 50 };
+172  
+173  function traitsMovedBy(q) {
+174    const moved = new Set();
+175    for (const o of q.o) for (const k of Object.keys(o.w || {})) if (SCORED.includes(k)) moved.add(k);
+176    return moved;
+177  }
+178  
+179  test('calibration: no scenario moves more than two traits', () => {
+180    const { Q } = loadGameEngine();
+181    for (const q of Q) {
+182      const n = traitsMovedBy(q).size;
+183      assert.ok(n <= 2, `"${q.t.slice(0, 50)}…" moves ${n} traits`);
+184    }
+185  });
+186  
+187  test('calibration: readiness is moved only by its own items in Chapter VI', () => {
+188    const { Q } = loadGameEngine();
+189    for (const q of Q) {
+190      if (traitsMovedBy(q).has('RDY')) {
+191        assert.equal(q.ch, 5, `"${q.t.slice(0, 50)}…" moves RDY outside Chapter VI`);
+192        assert.equal(traitsMovedBy(q).size, 1, 'a readiness item should move readiness only');
+193      }
+194    }
+195  });
+196  
+197  test('calibration: every scored trait is fed by at least four scenarios', () => {
+198    const { Q } = loadGameEngine();
+199    for (const k of SCORED) {
+200      const n = Q.filter(q => traitsMovedBy(q).has(k)).length;
+201      assert.ok(n >= 4, `${k} is fed by only ${n} scenarios`);
+202    }
+203  });
+204  
+205  test('calibration: each trait can reach both ends of the scale from its starting value', () => {
+206    const { Q } = loadGameEngine();
+207    for (const k of SCORED) {
+208      let up = 0, down = 0;
+209      for (const q of Q) {
+210        const vals = q.o.map(o => (o.w && o.w[k]) || 0);
+211        up += Math.max(0, ...vals);
+212        down += Math.min(0, ...vals);
+213      }
+214      assert.ok(START[k] + up >= 85, `${k} tops out at ${START[k] + up}`);
+215      assert.ok(START[k] + down <= 15, `${k} bottoms out at ${START[k] + down}`);
+216    }
+217  });
+218  
+219  test('calibration: the Mirror measures the gap only, and acceptance items carry no weights', () => {
+220    const { Q, MIRROR, INSTRUMENT_VERSION } = loadGameEngine();
+221    assert.equal(INSTRUMENT_VERSION, '2.0');
+222    assert.equal(MIRROR.length, 6);
+223    for (const m of MIRROR) assert.equal(m.w, undefined, 'a Mirror item should not move any trait directly');
+224    const acc = Q.filter(q => q.acc);
+225    assert.equal(acc.length, 2);
+226    for (const q of acc) {
+227      assert.equal(traitsMovedBy(q).size, 0, 'acceptance is recorded, never scored');
+228      for (const o of q.o) assert.ok(Number.isInteger(o.v) && o.v >= 0 && o.v <= 3);
+229    }
+230  });
+231  
+232  
+233  // ── The two views: the 3D world (default) and the classic questions ─────
+234  // Both live in index.html and share one engine. The 3D world must answer,
+235  // record the Mirror and save exactly as the classic view does, and a switch
+236  // must resume the same reading at the first unanswered item.
+237  
+238  const html = () => readFileSync(path.join(root, 'index.html'), 'utf8');
+239  
+240  test('two views: the 3D world answers, records the Mirror and saves like the classic view', () => {
+241    const h = html();
+242    const world = slice(h, 'const W3D = (()=>{', '/* ═══════════════════════════════════════════════════════════════\n   THE SWITCH');
+243    const bare = s => s.replace(/\s+/g, '');
+244    for (const line of ['apply(o.w);', 'if(q.acc) S.acc[q.acc]=o.v;', 'S.answers.push({q:q.t, a:o.t});', 'answered++; progress();',
+245                        'S.T.PRS=clamp(avg*1.55);', 'S.coh=clamp(S.coh-S.T.PRS*0.28);', 'saveRecord(r,f,C)'])
+246      assert.ok(bare(world).includes(bare(line)), '3D world is missing: ' + line);
+247    assert.ok(bare(h).includes(bare('S.T.PRS = clamp(avg*1.55);')), 'classic Mirror formula changed');
+248    assert.ok(!/saveRecord3D|function saveRecord\(/.test(world), 'the 3D world must save through the shared saveRecord()');
+249    assert.ok(h.includes('v:INSTRUMENT_VERSION, src:PLAY_MODE, switched:SWITCHES,'), 'every reading records which view it finished in');
+250  });
+251  
+252  test('two views: a switch resumes at the first unanswered item', () => {
+253    const h = html();
+254    const chunk = slice(h, '/* ── 1. THE THREADS', '/* ── 5. RENDER') + slice(h, '/* ── MODE: progress position', '/* ── end MODE position');
+255    const sandbox = { document: { getElementById: () => null }, console };
+256    vm.createContext(sandbox);
+257    vm.runInContext(chunk + '\nvar __p = { S, Q, MIRROR, position };', sandbox);
+258    const { S, Q, MIRROR, position } = sandbox.__p;
+259    assert.deepEqual({ ...position() }, { ch: 0, idx: 0 });
+260    const ch = c => Q.filter(q => q.ch === c);
+261    ch(0).forEach(q => S.answers.push({ q: q.t, a: q.o[0].t }));
+262    ch(1).slice(0, 2).forEach(q => S.answers.push({ q: q.t, a: q.o[1].t }));
+263    assert.deepEqual({ ...position() }, { ch: 1, idx: 2 });
+264    ch(1).slice(2).forEach(q => S.answers.push({ q: q.t, a: q.o[0].t }));
+265    ch(2).forEach(q => S.answers.push({ q: q.t, a: q.o[0].t }));
+266    S.mirrors.push({ t: MIRROR[0].t, a: 10, b: 60, d: 50 });
+267    assert.deepEqual({ ...position() }, { ch: 3, idx: 1 });
+268    while (S.mirrors.length < 6) S.mirrors.push({ t: 'x', a: 0, b: 0, d: 0 });
+269    ch(4).forEach(q => S.answers.push({ q: q.t, a: q.o[0].t }));
+270    ch(5).forEach(q => S.answers.push({ q: q.t, a: q.o[0].t }));
+271    assert.deepEqual({ ...position() }, { ch: 6, idx: 0 });
+272  });
+273  
+274  test('two views: the 3D world is the default, the classic view is a fallback', () => {
+275    const h = html();
+276    assert.ok(h.includes("if(m!=='classic') m='3d';"), '3D must be the default view');
+277    assert.ok(h.includes("if(m==='3d' && !W3D.ensure()){ m='classic'; NO3D=true; }"), 'no WebGL must fall back to the classic view');
+278    assert.ok(h.includes('<script src="vendor/three.min.js"></script>'));
+279  });
+```
+
+---
+
 ## 9. Running the project
 
 **Locally** — download the repository and open `index.html` in any modern browser. No
-server, no install, no build step. The game works fully offline; only cloud submission and
+server, no install, no build step. Run `npm test` (Node 18 or later) for the tests,. `index.html` needs `vendor/three.min.js` beside it for the 3D world; without it the Questions view opens. The game works fully offline; only cloud submission and
 the dashboard's cloud pull require a connection.
 
 **Deployed** — push to a GitHub repository, then Settings → Pages → Deploy from branch →
@@ -2260,4 +4453,4 @@ ID and API key into both pages, publish the rules with your own admin UID).
 
 ---
 
-*Impulse · The Bridge · v1.0 · MIT Licence*
+*Impulse · The Bridge · instrument calibration v2.0 · listing generated 5 December 2026 · MIT Licence*

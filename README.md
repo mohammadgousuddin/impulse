@@ -10,16 +10,24 @@ Once GitHub Pages is enabled (see below):
 
 | Page | URL |
 |---|---|
-| The Impulse | `https://<your-username>.github.io/impulse/` |
+| The Impulse (opens in the 3D world) | `https://<your-username>.github.io/impulse/` |
+| Straight to the questions view | `https://<your-username>.github.io/impulse/?mode=classic` |
 | Admin dashboard | `https://<your-username>.github.io/impulse/admin.html` |
 
 ## Files
 
 | File | What |
 |---|---|
-| `index.html` | The game. Fully self-contained — cinematic living background, 26 scenarios, the Mirror mechanic, verdict + report. Archives every completed reading to the browser's local storage. |
+| `index.html` | The survey, calibration v2.0, in **two views on one page**. It opens in the **3D world**: a first-person walk through six romantic rooms, one per chapter, ending at three doors. The **Questions** view is the classic page, with light and dark themes. A switch on the opening page, and a button at the top during the survey, moves between the two at any point; the answers carry over. Both views use one engine and save the same record, with `src` (`3d` or `classic`, the view it finished in) and `switched` (how many times the reader switched). If the browser cannot run 3D, the Questions view opens instead. |
+| `world.html` | Redirects old links to `index.html?mode=3d`. |
+| `vendor/three.min.js` | three.js r128 (MIT licence), the only library in the project, used by the 3D world. |
 | `admin.html` | Admin dashboard. Reads the same archive: KPIs, charts, per-user drill-down, and a term-by-term breakdown of how the engine scored every user. Export / Import JSON, demo seed. |
+| `test/engine.test.mjs` | 18 automated tests: 10 on the scoring engine, 5 on calibration, 3 on the two views (same answering and saving, resuming after a switch, 3D as the default). Run with `npm test`. |
 | `design.md` | The full design document — the eight threads, the three-door scoring model, the Mirror gender-pressure mechanic, failure modes, and storage schema. |
+
+## What this is, and is not
+
+Impulse is a tool for reflection. It shows a person a pattern in their own answers. It has not been validated against real marriages and it does not predict how any marriage will turn out. Research on 11,196 couples (Joel et al., 2020) found that a person's own traits explain only about a fifth of relationship quality, which sets a ceiling on what any instrument of this kind could do.
 
 ## How the data works
 
@@ -74,4 +82,4 @@ service cloud.firestore {
 
 ## Credits
 
-Built from scratch — engine, scenarios, and design. No frameworks, no dependencies except Google Fonts.
+Built from scratch — engine, scenarios, design and every 3D room. No frameworks; the only library is three.js for the 3D version, plus Google Fonts.

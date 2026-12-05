@@ -170,25 +170,28 @@ The six Mirror scenarios cover: who initiates, career vs relocation, financial a
 
 ## 4. Structure of Play
 
-Five chapters, 26 beats, ~10 minutes. No score is ever shown mid-game — the threads are drawn as light on the left edge, moving, unlabelled, so the player feels change without being able to game it.
+Six chapters, 36 beats (30 scenarios and 6 Mirror items), about 12 minutes. No score is ever shown mid-game — the threads are drawn as light on the left edge, moving, unlabelled, so the player feels change without being able to game it.
 
 **Chapter 0 — The Threshold**
 Name, gender, age band. One slider: *how loudly does your family's opinion live in your head?* This is a calibration prime, not a question — it sets the emotional register.
 
 **Chapter I — The House You Grew Up In** (5)
-Kinship. Whether the family net is warm or heavy. Base KIN, first RDY signal.
+Kinship. Whether the family net is warm or heavy. KIN, with AUT as the only second thread.
 
 **Chapter II — The Room With No Lights** (5)
 Attachment. Conflict, silence, distance, jealousy, repair. ANX and AVO.
 
-**Chapter III — The Fork** (5)
-Autonomy and ambiguity. The unresolved middle. AUT and AMB.
+**Chapter III — The Fork** (7)
+Autonomy and ambiguity. The unresolved middle. AUT and AMB (KIN as a second thread on two items).
 
 **Chapter IV — The Mirror** (6)
-The dual-slider mechanic. PRS.
+The dual-slider mechanic. PRS, and nothing else: the sliders no longer nudge any other thread.
 
-**Chapter V — Ten Years From Now** (5)
-Regret. Written in future tense, second person — the player reads their own older self. REG and final RDY.
+**Chapter V — Ten Years From Now** (6)
+Regret. Written in future tense, second person — the player reads their own older self. REG only.
+
+**Chapter VI — The Doorstep** (7)
+Two family-acceptance questions (recorded, never scored), then five readiness items. RDY is measured here and nowhere else.
 
 **The Verdict**
 Radar of eight threads → three-door bars with confidence → narrative report.
@@ -244,7 +247,7 @@ The arithmetic in §2 produces a number. The council produces an *argument*. Bot
 | **Kinship** | Chapter I — family as net vs cage, cost of disapproval | High KIN + high AUT → Bridge. High KIN alone → Given. Low KIN → Chosen. |
 | **Mirror** | Chapter IV — the want/expectation gap | High PRS + high AUT → Bridge (love is not wrong, it is *expensive*). High PRS + low AUT → Given. |
 | **Regret** | Chapter V — which regret you can forgive | Inaction-regretting → Chosen. Action-regretting → Given. |
-| **Readiness** | all chapters | Never leans. **Holds the veto.** |
+| **Readiness** | Chapter VI — its own five items | Never leans. **Holds the veto.** |
 
 Each returns four things: a **relevance** (how much this player's answers give it to weigh), a **lean**, a **confidence**, and — separately — a **concern**: the thing it is watching for even if the door goes its way.
 
@@ -267,28 +270,122 @@ The synthesiser never overrules the arithmetic. It is a second opinion that is p
 
 *Verified across seven simulated archetypes: all three leans reachable, routing genuinely varies by player, and veto / dissent / split / no-quorum each fire.*
 
-## 8. Data storage & administration
+## 8. Calibration v2.0 (16 November 2026)
+
+An audit of the first item-to-thread table found four defects. The table was rebuilt; the door formulas in §2 were **not** changed.
+
+| Defect found in v1 | v1 | v2 |
+|---|---|---|
+| Scenarios moving three or more threads at once | 18 of 20 | 0 of 30 |
+| Scenarios feeding Regret | 4 | 6 |
+| Scenarios moving Readiness | 20 of 20 | 5, all in Chapter VI |
+| Mirror sliders also nudging other threads | 3 of 6 | 0 of 6 |
+
+**Checked by simulation** — 20,000 respondents answering at random, same seed for both versions:
+
+| | v1 | v2 |
+|---|---|---|
+| Kinship stuck at 0 or 100 | 28.1% | 0.0% |
+| Self-Authorship stuck at 0 or 100 | 9.8% | 0.0% |
+| Worst thread stuck at an end | 28.1% (KIN) | 0.7% (ANX) |
+| Strongest built-in correlation of Readiness with another thread | 0.42 | 0.01 |
+| Strongest built-in correlation between any two threads | 0.50 (AUT–KIN) | 0.44 (AUT–KIN) |
+| Mean of each thread under random answers, distance from its start | up to 30.7 points (KIN) | at most 5.7 points (KIN) |
+| Random answers returned as "Split" | 41.2% | 60.8% |
+| Largest saved record (database limit 20,000 characters) | 6,668 | 8,081 |
+
+Random answers carry no profile, so "Split" is the correct result for them; the rise from 41% to 61% is the instrument refusing more often to invent a verdict.
+
+**What v2 did not fix, stated plainly:**
+
+- **AUT and KIN are still tied together by construction (0.44).** Four scenarios offer options that raise one and lower the other. The Bridge door needs both high, so this coupling works against it.
+- **The door formulas favour the Bridge at neutral.** A respondent sitting exactly at every starting value gets Bridge 38.6%, Given 31.2%, Chosen 30.2%, because the balance term pays out whenever AUT equals KIN at any level. The weights are still theory-derived and set by hand; they can only be corrected against real outcome data.
+- **Under random answers the Chosen door wins 12.7% of the time**, the Given 39.3% and the Bridge 48.1%.
+- **The readiness gate at 45 is not validated.** Random answering falls below it 43% of the time.
+- Nothing here is psychometric validation. Simulation shows the arithmetic behaves; it says nothing about whether the threads measure what they are named for.
+
+**Family acceptance.** Two items ask how the family would respond to a self-chosen partner and how much that matters. They are stored (`acc.expected`, `acc.importance`, each 0–3), shown back in one report card, and never scored: there is no evidence-based weight to give them yet. They were added because Arif & Fatima (2015) found that choice marriages with parental acceptance were as satisfying as arranged ones, and only choice marriages without acceptance scored lower.
+
+**Versioning.** Every saved reading carries `v:"2.0"`. Readings with no `v` field are version 1. The two must not be pooled in any analysis.
+
+**Where the research now places this project.** A three-category marriage typology already exists in the literature (Arif & Fatima, 2015), so the Bridge is original as a scoring term, not as a category. The larger comparative studies (Nepal, Chengdu) lean toward better marital quality where the person had a say, so "the literature does not converge" overstates it. A study of 11,196 couples (Joel et al., 2020) found a person's own traits explain about 21% of relationship quality and that change over time is nearly unpredictable, which is why the refusal already listed in §6 — it never claims prediction — is now also stated on the opening screen.
+
+---
+
+## 9. Data storage & administration
 
 Every completed reading is archived automatically to the browser's local storage under the key `bridge_records_v1`. One record per playthrough:
 
 ```
-{ id, ts, name, gender, age, familyVolume,
+{ id, v, src, switched, ts, name, gender, age, familyVolume,
   T:{AUT,KIN,ANX,AVO,AMB,REG,PRS,RDY}, coh, external,
   pct:{love,arranged,bridge}, rank, gap, conf, fail,
-  mirrors:[{t,a,b,d}×6], answers:[{q,a}×20] }
+  mirrors:[{t,a,b,d}×6], answers:[{q,a}×30],
+  acc:{expected,importance}, council:{...} }
 ```
 
 No server, no accounts, nothing leaves the device. `the-bridge-admin.html`, opened in the same browser, reads the same archive and shows: KPI cards (totals, door split, avg readiness, avg pressure), a verdict donut, per-thread population averages with a men/women comparison when both are present, a readiness histogram against the 45-point gate, and a per-user table with full drill-down — all eight threads, all three door scores, every mirror gap, every answer given, and a term-by-term arithmetic table showing exactly how the engine computed each door score for that user (the "how the engine predicted it" view; the dashboard mirrors the engine formula and its output is verified identical to the game's recorded shares).
 
 Archives move between devices via Export / Import JSON in the dashboard header; import de-duplicates by record id. Seed-demo generates 14 plausible profiles through the real engine for exploring the dashboard before real data exists.
 
-## 9. Files
+## 10. Files
 
 | File | What |
 |---|---|
-| `THE-BRIDGE-design.md` | This document — framework, math, constraints |
-| `the-bridge.html` | The game. Self-contained, offline, archives every reading |
-| `the-bridge-admin.html` | Admin dashboard. Reads the archive, explains every score |
+| `index.html` | The survey in two views: the 3D world (default) and the Questions view (see §11) |
+| `world.html` | Redirect to `index.html?mode=3d`, for old links |
+| `admin.html` | Admin dashboard: sign-in, archive, charts, per-user drill-down, term-by-term scoring |
+| `vendor/three.min.js` | three.js r128 (MIT), the only library, used by the 3D world |
+| `test/engine.test.mjs` | 18 automated tests |
+| `firestore.rules` | Database security rules |
+| `design.md` | This document |
+
+## 11. Two views: the 3D world and the Questions view
+
+The same instrument can be answered in two ways. **The 3D world** (5 December 2026) is a first-person walk through six rooms, one per chapter. **The Questions view** is the classic page. Since 5 December both live in `index.html`; the 3D world opens by default. Nothing about the measurement differs between them: the engine, the 30 scenarios, the six Mirror items, the scoring, the council and the saved record are those of calibration v2.0.
+
+### Switching
+
+- The opening page of each view has a two-part switch, *3D world · Questions*. During the survey, the 3D world has a *Questions view* button in its top bar, and the Questions view has a *3D world* button beside the theme toggle.
+- A switch keeps the reading. The new view works out from the saved answers where the reading has got to (the first unanswered item) and resumes there, so nothing is asked twice and nothing is skipped.
+- After a reading is finished, switching starts a new reading in the other view.
+- The last view used is remembered in the browser. `?mode=classic` or `?mode=3d` in the address opens a view directly.
+- If the browser cannot start WebGL, the Questions view opens and the switch is replaced by a short note.
+- Every saved reading records `src` (the view it was finished in) and `switched` (how many times the reader switched during it).
+
+### Rooms
+
+| Chapter | Room | Answering | Hearts |
+|---|---|---|---|
+| Threshold | A sky of floating hearts | The same form as the classic page | — |
+| I · The House You Grew Up In | A warm family house: dinner table with the good plates, wall of photographs, stairs, a closed door | Four answer cards float out of the heart | 5 |
+| II · The Room With No Lights | Dark floor under stars, candles, an unmade bed, a phone that has not lit up | Cards | 5 |
+| III · The Fork | Blossom path at sunset that splits toward a gold door left open and a violet door kept shut | Cards | 7 |
+| IV · The Mirror | A hall of six mirrors | Two sliders; a rose figure (what I want) and a violet figure (what is expected) move in the glass, joined by a beam whose length is the gap | 6 |
+| V · Ten Years From Now | A terrace over the sea at dawn, wisteria pergola, a table for two | Cards | 6 |
+| VI · The Doorstep | A lantern-lit street at night ending at one front door | Cards | 7 |
+| The doors | Three doors under the stars, each labelled with its share; the winning door glows | Walking to it opens it; if readiness is below 45 it opens only a crack | — |
+
+### Interaction
+
+- **Moving:** W A S D / arrows, drag to look, click or tap the floor to walk there, Space or the button to glide to the next heart; a joystick on touch screens.
+- **Answering:** click a card, press 1–4, or switch to a plain list of buttons (the default on narrow touch screens).
+- **Feedback:** petals burst from the chosen card, a flower of light grows where each answer was given, the rose and gold threads of light braid closer as the walk progresses, and the eight-thread rail in the corner moves.
+- **Things to touch:** objects in each room (plates, photographs, candles, lanterns, mirrors) glow under the pointer and respond with a short line when touched. They do not affect the reading.
+- **Sound:** a few soft synthesised tones; can be switched off.
+- **Fallbacks:** reduced-motion settings are respected; if the browser cannot start WebGL, the page says so and links to the classic survey.
+
+### Keeping the two views identical
+
+- There is one engine in `index.html`; both views call it. The 3D world's `answer()` and `mirrorSet()` perform exactly the steps of the classic `pick()` and `mirrorNext()`, and both views save through the same `saveRecord()`.
+- The two views' styles are scoped to `html.m3d` and `html.m2d`, and the 3D code lives inside one function scope, so neither view can change the other.
+- Three tests enforce this. In addition, scripted play-throughs in a simulated browser ran the whole reading in the 3D world, the whole reading in the Questions view, and two mixed readings that switched 3D → Questions → 3D partway through. Every run saved exactly one record with all 30 answers and 6 Mirror pairs, in order, and its traits, coherence and door matched a replay of the same answers through the engine exactly.
+
+### Not yet done
+
+- `admin.html` was not changed, so the dashboard does not yet show `src` or `switched`; both are in every export.
+- Not yet tried on real phones; performance on low-end devices is unknown.
+- Whether people answer differently in 3D than in the Questions view has not been studied. Until it is, analyse readings by `src`, and treat readings with `switched` above 0 as their own group.
 
 ---
 
