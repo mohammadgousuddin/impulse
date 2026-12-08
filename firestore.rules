@@ -1,24 +1,25 @@
 rules_version = '2';
 
 // Impulse - The Bridge : Cloud Firestore security rules
-// Any visitor may submit a reading, but only a well-shaped one — this
-// closes an open write: without it, any client on the internet (not
-// just this app) could write arbitrary documents into the collection.
-// Only the signed-in admin may read the archive. Nobody may edit or
-// delete a reading.
+// Any visitor may submit a reading, but only a well-shaped one: a document id
+// like the survey makes (r + up to 40 lowercase letters or digits), exactly two
+// string fields (json, under 20,000 characters, and ts), nothing else.
+// Only the signed-in admin may read the archive. Nobody may edit or delete a
+// reading (delete test documents by hand in the Firebase console).
 // Deployed to project: impulse-e6a58
 
 service cloud.firestore {
   match /databases/{database}/documents {
     match /readings/{docId} {
       allow create: if docId.matches('^r[0-9a-z]{1,40}$')
-                    && request.resource.data.keys().hasOnly(['json','ts'])
+                    && request.resource.data.keys().hasOnly(['json', 'ts'])
                     && request.resource.data.json is string
                     && request.resource.data.json.size() < 20000
                     && request.resource.data.ts is string
                     && request.resource.data.ts.size() < 40;
-      allow read: if request.auth != null && request.auth.uid == 'WyFgaQf3XKe7nmTTs4K2IIuLTm12';
+      allow read: if request.auth != null
+                  && request.auth.uid == 'WyFgaQf3XKe7nmTTs4K2IIuLTm12';
       allow update, delete: if false;
-      }
     }
   }
+}

@@ -18,11 +18,11 @@ Once GitHub Pages is enabled (see below):
 
 | File | What |
 |---|---|
-| `index.html` | The survey, calibration v2.0, in **two views on one page**. It opens in the **3D world**: a first-person walk through six romantic rooms, one per chapter, ending at three doors. The **Questions** view is the classic page, with light and dark themes. A switch on the opening page, and a button at the top during the survey, moves between the two at any point; the answers carry over. Both views use one engine and save the same record, with `src` (`3d` or `classic`, the view it finished in) and `switched` (how many times the reader switched). If the browser cannot run 3D, the Questions view opens instead. |
+| `index.html` | The survey, calibration v3.0, in **two views on one page**. It opens in the **3D world**: a first-person walk through six romantic rooms, one per chapter, ending at three doors. The **Questions** view is the classic page, with light and dark themes. A switch on the opening page, and a button at the top during the survey, moves between the two at any point; the answers carry over. Both views use one engine and save the same record, with `src` (`3d` or `classic`, the view it finished in) and `switched` (how many times the reader switched). If the browser cannot run 3D, the Questions view opens instead. |
 | `world.html` | Redirects old links to `index.html?mode=3d`. |
 | `vendor/three.min.js` | three.js r128 (MIT licence), the only library in the project, used by the 3D world. |
 | `admin.html` | Admin dashboard. Reads the same archive: KPIs, charts, per-user drill-down, and a term-by-term breakdown of how the engine scored every user. Export / Import JSON, demo seed. |
-| `test/engine.test.mjs` | 18 automated tests: 10 on the scoring engine, 5 on calibration, 3 on the two views (same answering and saving, resuming after a switch, 3D as the default). Run with `npm test`. |
+| `test/engine.test.mjs` | 21 automated tests: 10 on the scoring engine, 5 on calibration v2, 3 on calibration v3 (fairness, decoupling, old-reading parity), 3 on the two views (same answering and saving, resuming after a switch, 3D as the default). Run with `npm test`. |
 | `design.md` | The full design document — the eight threads, the three-door scoring model, the Mirror gender-pressure mechanic, failure modes, and storage schema. |
 
 ## What this is, and is not
@@ -33,16 +33,17 @@ Impulse is a tool for reflection. It shows a person a pattern in their own answe
 
 Two layers:
 
-1. **Local** — every completed reading is saved to `localStorage` in the visitor's own browser, so the game works offline and a reading is never lost to a flaky connection.
-2. **Cloud** — every reading is also written to a **Cloud Firestore** database (project `impulse-e6a58`), so the admin dashboard sees readings from every visitor, on any device.
+1. **Cloud** — a finished reading is sent at once to a **Cloud Firestore** database (project `impulse-e6a58`), so the admin dashboard sees readings from every visitor, on any device. It is sent before anything else happens, so it still arrives from browsers that block local storage, and it is sent with `keepalive`, so it still goes if the tab is closing. In the 3D world it is sent the moment the last question is answered.
+2. **Outbox** — if sending fails, the reading waits in the visitor's browser and is sent automatically on their next visit, or as soon as the connection returns. The reader is told plainly whether the reading was sent or is waiting.
+3. **Local** — a copy is also kept in the visitor's own browser.
 
-`admin.html` merges both sources, de-duplicates by record id, and drops malformed records. The **Refresh** button re-pulls from the cloud; **Export / Import JSON** moves an archive between machines.
+`admin.html` reads every page of the cloud archive and merges it with its own browser's copy, de-duplicating by record id. It renews its sign-in automatically (Firebase tokens last an hour), escapes all submitted text, and skips any malformed document instead of failing; the header says how many were skipped. Demo profiles made with **Seed demo data** are hidden unless **Show demo data** is pressed, and **Remove demo data** clears them. A **View** column shows whether each reading was finished in the 3D world or the Questions view. **Refresh** re-pulls from the cloud; **Export / Import JSON** moves an archive between machines.
 
 ### Security model
 
 | Who | Can do |
 |---|---|
-| Any visitor | Submit a reading (`create`) |
+| Any visitor | Submit a reading (`create`), only in the shape the survey makes |
 | Signed-in admin only | Read the archive |
 | Nobody | Edit or delete a reading |
 
@@ -58,20 +59,7 @@ The admin login lives at `admin.html`. The session lasts until the tab is closed
 2. **Authentication → Sign-in method → Email/Password → Enable**, then **Users → Add user** for your admin account.
 3. **Project settings → General → Your apps → Web** to get the Project ID and Web API key.
 4. In `index.html` and `admin.html`, set `CLOUD={projectId:'…',apiKey:'…'}`; in `admin.html` also set `ADMIN_UID` to the UID shown in the Users tab.
-5. Publish these rules under **Firestore → Rules**:
-
-```
-rules_version = '2';
-service cloud.firestore {
-  match /databases/{database}/documents {
-    match /readings/{docId} {
-      allow create: if true;
-      allow read: if request.auth != null && request.auth.uid == 'YOUR_ADMIN_UID';
-      allow update, delete: if false;
-    }
-  }
-}
-```
+5. Publish the rules in `firestore.rules` under **Firestore → Rules**, with your own admin UID in place of the one there. They accept only well-shaped readings and let only the admin read them.
 
 ## Publish on GitHub Pages
 

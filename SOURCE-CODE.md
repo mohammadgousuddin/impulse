@@ -6,7 +6,7 @@
 **Slogan** *"If you have lost your path in love, Impulse shows you the direction — not the path."*
 **Live** https://mohammadgousuddin.github.io/impulse/
 **Repository** https://github.com/mohammadgousuddin/impulse
-**Generated** 2026-12-05 (calibration v2.0 · one page, two views: 3D world and Questions)
+**Generated** 2026-12-08 (calibration v3.0 · one page, two views · delivery and dashboard fixes)
 **Licence** MIT
 
 ---
@@ -56,11 +56,11 @@ against documented Google REST endpoints. Node is needed only to run the tests a
 
 ```
 impulse/
-├── index.html             the survey: 3D world (default) + Questions view   (3,225 lines)
-├── admin.html             the dashboard                                     (695 lines)
+├── index.html             the survey: 3D world (default) + Questions view   (3,280 lines)
+├── admin.html             the dashboard                                     (809 lines)
 ├── world.html             redirect to index.html?mode=3d, for old links
 ├── vendor/three.min.js    three.js r128, MIT (third-party, not listed here)
-├── test/engine.test.mjs   18 automated tests                                (279 lines)
+├── test/engine.test.mjs   24 automated tests                                (360 lines)
 ├── firestore.rules        database security rules
 ├── design.md              the design document (§8 calibration, §11 the two views)
 ├── how-it-works.html      the illustrated walkthrough
@@ -75,6 +75,11 @@ impulse/
 
 | File | CSS | JavaScript | Total |
 |---|---|---|---|
+| `index.html` | 476 | 2,741 (classic + engine 1,409 · 3D world 1,265 · switch 68) | 3,280 |
+| `admin.html` | 154 | 592 | 809 |
+| `test/engine.test.mjs` | — | 360 | 360 |
+
+---|---|---|---|
 | `index.html` | 476 | 2,688 (classic 1,360 · 3D world 1,262 · switch 67) | 3,225 |
 | `admin.html` | 154 | 480 | 695 |
 | `test/engine.test.mjs` | — | 279 | 279 |
@@ -219,6 +224,12 @@ uncomfortable.
 
 ---
 
+### Delivery of readings (8 December 2026)
+
+A finished reading is posted to Firestore before anything is written locally, with `keepalive`, and in the 3D world as soon as the last question is answered. A failed post waits in an outbox (`bridge_outbox_v1`) and is retried on the next visit and whenever the connection returns. The dashboard renews its one-hour sign-in token, reads every page of the archive, escapes all submitted text and skips malformed documents. See `design.md` §9.
+
+---
+
 ## 6. Security model
 
 | Actor | Create a reading | Read the archive | Edit / delete |
@@ -251,13 +262,9 @@ The security rules are what protect the data.
 
 ## 7. Testing
 
-`npm test` runs `node --test test/engine.test.mjs`. The file extracts the engine straight out of `index.html` (and the explanation routine out of `admin.html`) and runs it in a `node:vm` sandbox, so the tests exercise the shipped code. **18 tests, all passing on 5 December 2026.**
+`npm test` runs `node --test test/engine.test.mjs`. The file extracts the engine straight out of `index.html` (and the explanation routine out of `admin.html`) and runs it in a `node:vm` sandbox, so the tests exercise the shipped code. **24 tests, all passing on 8 December 2026:** 10 on the scoring engine, 5 on calibration, 3 on the two views, 3 on calibration v3.0 and its parity with older readings, 2 on delivery of readings and 1 on the dashboard.
 
-- **Scoring engine (10)** — door arithmetic, normalisation, confidence bands, the Mirror formula, council outcomes, and parity between the survey's percentages and the dashboard's independent re-computation.
-- **Calibration (5)** — at most two threads per scenario; readiness only in Chapter VI; at least four scenarios per scored thread; both ends of every scale reachable; Mirror items carry no weights and the two acceptance items are unscored.
-- **Two views (3)** — the 3D world answers, records the Mirror and saves exactly as the Questions view does; a switch resumes at the first unanswered item; the 3D world is the default and the Questions view is the fallback.
-
-Scripted play-throughs in a simulated browser ran the whole reading in each view and two mixed readings that switched views partway through; each saved one complete record that matched a replay through the engine (`design.md` §11). The calibration simulation is in `design.md` §8. None of this is psychometric validation.
+Scripted play-throughs in a simulated browser ran whole readings in each view, mixed readings that switched views, a reading with the network down (queued, then delivered), and a reading in a browser that blocks storage (still delivered). Every run saved exactly one complete record that matched a replay through the engine. A dashboard harness checked 17 and 652 cloud documents, an expired session, malformed documents and demo data. None of this is psychometric validation.
 
 ---
 
@@ -267,33 +274,34 @@ Line numbers are for reference in discussion and are not part of the files. `ven
 
 ---
 
-### 8.1 · `firestore.rules` — database security rules
+### 8.1 · `firestore.rules` — database security rules (published 8 December 2026)
 
 ```
  1  rules_version = '2';
  2  
  3  // Impulse - The Bridge : Cloud Firestore security rules
- 4  // Any visitor may submit a reading, but only a well-shaped one — this
- 5  // closes an open write: without it, any client on the internet (not
- 6  // just this app) could write arbitrary documents into the collection.
- 7  // Only the signed-in admin may read the archive. Nobody may edit or
- 8  // delete a reading.
+ 4  // Any visitor may submit a reading, but only a well-shaped one: a document id
+ 5  // like the survey makes (r + up to 40 lowercase letters or digits), exactly two
+ 6  // string fields (json, under 20,000 characters, and ts), nothing else.
+ 7  // Only the signed-in admin may read the archive. Nobody may edit or delete a
+ 8  // reading (delete test documents by hand in the Firebase console).
  9  // Deployed to project: impulse-e6a58
 10  
 11  service cloud.firestore {
 12    match /databases/{database}/documents {
 13      match /readings/{docId} {
 14        allow create: if docId.matches('^r[0-9a-z]{1,40}$')
-15                      && request.resource.data.keys().hasOnly(['json','ts'])
+15                      && request.resource.data.keys().hasOnly(['json', 'ts'])
 16                      && request.resource.data.json is string
 17                      && request.resource.data.json.size() < 20000
 18                      && request.resource.data.ts is string
 19                      && request.resource.data.ts.size() < 40;
-20        allow read: if request.auth != null && request.auth.uid == 'WyFgaQf3XKe7nmTTs4K2IIuLTm12';
-21        allow update, delete: if false;
-22        }
+20        allow read: if request.auth != null
+21                    && request.auth.uid == 'WyFgaQf3XKe7nmTTs4K2IIuLTm12';
+22        allow update, delete: if false;
 23      }
 24    }
+25  }
 ```
 
 ---
@@ -783,9 +791,16 @@ Line numbers are for reference in discussion and are not part of the files. `ven
 
 ---
 
-### 8.3 · `index.html` — the Questions view and the shared engine
+### 8.3 · `index.html` — view chosen before first paint
 
-The engine (threads, scenarios, Mirror, door scoring, council), storage and cloud, and the classic screens, report and share card.
+```js
+1  /* choose the view before the first paint, so nothing flashes */
+2  (function(){var m=null;try{m=new URLSearchParams(location.search).get('mode')||localStorage.getItem('impulse_mode');}catch(e){}document.documentElement.classList.add(m==='classic'?'m2d':'m3d');})();
+```
+
+---
+
+### 8.4 · `index.html` — the Questions view, the shared engine, and delivery
 
 ```js
    1  
@@ -963,7 +978,7 @@ The engine (threads, scenarios, Mirror, door scoring, council), storage and clou
  173  };
  174  // Stamped on every saved reading so that data collected under different
  175  // calibrations is never mixed by accident. Readings with no "v" are v1.
- 176  const INSTRUMENT_VERSION='2.0';
+ 176  const INSTRUMENT_VERSION='3.0';
  177  
  178  /* ── 2. THE SCENARIOS ────────────────────────────────────────── */
  179  const CHAPTERS = [
@@ -995,10 +1010,10 @@ The engine (threads, scenarios, Mirror, door scoring, council), storage and clou
  205  {ch:0, s:"Dinner. The good plates, which means something is being discussed. Your chair is the one you have sat in since you were seven.",
  206   t:"You are nineteen. You've made a decision your parents disagree with — nothing dramatic. A course. A city. Nobody shouts. Your mother just goes quiet.",
  207   o:[
- 208    {t:"The silence works. I fold before dessert.",                  w:{KIN:8,AUT:-8}},
- 209    {t:"I hold. But I carry that silence around for weeks.",         w:{KIN:3,AUT:3}},
- 210    {t:"I hold, and I let her carry it.",                            w:{KIN:-8,AUT:9}},
- 211    {t:"I never made the decision. I checked first.",                w:{KIN:6,AUT:-10}}]},
+ 208    {t:"The silence works. I fold before dessert.",                  w:{KIN:6,AUT:-6}},
+ 209    {t:"I hold. But I carry that silence around for weeks.",         w:{KIN:6,AUT:5}},
+ 210    {t:"I hold, and I let her carry it.",                            w:{KIN:-4,AUT:8}},
+ 211    {t:"I never made the decision. I checked first.",                w:{AUT:-9}}]},
  212  
  213  {ch:0, s:"Every house has a weather. Some houses you could cry in. Some houses you learned to close the door first.",
  214   t:"Be honest about that house. When something went wrong for you, what did it become?",
@@ -1027,9 +1042,9 @@ The engine (threads, scenarios, Mirror, door scoring, council), storage and clou
  237  {ch:0, s:"You have the receipts, the dates, the screenshot. You are, for once, unambiguously right. The proof is warm in your pocket all through dinner.",
  238   t:"Your parents are wrong about something that matters, and you can prove it. What do you do with the proof?",
  239   o:[
- 240    {t:"Keep it. Being right isn't worth the room.",                 w:{KIN:8,AUT:-8}},
- 241    {t:"Show it gently, and let them keep their face.",              w:{KIN:2,AUT:4}},
- 242    {t:"Put it on the table.",                                       w:{AUT:9,KIN:-6}},
+ 240    {t:"Keep it. Being right isn't worth the room.",                 w:{KIN:7,AUT:-4}},
+ 241    {t:"Show it gently, and let them keep their face.",              w:{KIN:4,AUT:5}},
+ 242    {t:"Put it on the table.",                                       w:{AUT:9}},
  243    {t:"Show it to everyone except them.",                           w:{KIN:-4,c:-8}}]},
  244  
  245  /* ── CHAPTER II · ATTACHMENT (anxious, avoidant) ───────────── */
@@ -1095,17 +1110,17 @@ The engine (threads, scenarios, Mirror, door scoring, council), storage and clou
  305  {ch:2, s:"An aunt did the work. Photographs, professions, families known for two generations. It arrives folded, like a menu, like a blessing, like a trap — you can't decide which.",
  306   t:"Someone hands you a shortlist. Three people. All genuinely good, all vetted, all willing.",
  307   o:[
- 308    {t:"Thank god. Let's start.",                                    w:{AUT:-10,KIN:4}},
- 309    {t:"I'll meet them. My terms, my pace, my no.",                  w:{AUT:6,KIN:4}},
- 310    {t:"A list of people is not a list of people.",                  w:{AUT:9,KIN:-4}},
+ 308    {t:"Thank god. Let's start.",                                    w:{AUT:-9,KIN:2}},
+ 309    {t:"I'll meet them. My terms, my pace, my no.",                  w:{AUT:6,KIN:5}},
+ 310    {t:"A list of people is not a list of people.",                  w:{AUT:9,KIN:-3}},
  311    {t:"I'd meet all three, choose none, and do it again next year.",w:{c:-6}}]},
  312  
  313  {ch:2, s:"Years from now, someone young will ask you — half joking, entirely serious — how you knew. You will give them one sentence. This one.",
  314   t:"What actually makes a marriage <em>yours</em>?",
  315   o:[
- 316    {t:"That I picked it.",                                          w:{AUT:9,KIN:-4}},
- 317    {t:"That I stayed in it.",                                       w:{AUT:-4,KIN:3}},
- 318    {t:"That both families are in the photograph.",                  w:{KIN:6,AUT:-3}},
+ 316    {t:"That I picked it.",                                          w:{AUT:9}},
+ 317    {t:"That I stayed in it.",                                       w:{AUT:-4,KIN:-2}},
+ 318    {t:"That both families are in the photograph.",                  w:{KIN:7}},
  319    {t:"That I could have left, and didn't.",                        w:{AUT:5,KIN:3}}]},
  320  
  321  {ch:2, s:"A sealed envelope on the left. An open horizon on the right. Whichever you touch, the other one turns to smoke — and you will remember the smoke.",
@@ -1297,10 +1312,10 @@ The engine (threads, scenarios, Mirror, door scoring, council), storage and clou
  507    const T=S.T, SEC = clamp(100 - Math.max(T.ANX,T.AVO) + 8);
  508    // insecurity costs every door, just in different currencies — avoidance weighs
  509    // heavier on the chosen path, anxiety heavier on the given one
- 510    const SECL = clamp(100 - (0.65*T.AVO + 0.45*T.ANX));
+ 510    const SECL = clamp(100 - (0.65*T.AVO + 0.45*T.ANX) + 12);
  511    let love = .30*T.AUT + .20*T.AMB + .20*T.REG + .15*(100-T.KIN) + .15*SECL;
  512    let arr  = .30*T.KIN + .20*(100-T.AMB) + .20*(100-T.REG) + .15*(100-T.AUT) + .15*SEC;
- 513    let bri  = .45*Math.min(T.AUT,T.KIN) + .25*(100-Math.abs(T.AUT-T.KIN)) + .15*T.AMB + .15*SEC;
+ 513    let bri  = .45*Math.min(T.AUT,T.KIN) + .25*(58-Math.abs(T.AUT-T.KIN)) + .15*T.AMB + .15*SEC;
  514  
  515    // inherited pressure taxes the doors that require standing against the room
  516    love -= T.PRS*0.14;
@@ -1571,7 +1586,7 @@ The engine (threads, scenarios, Mirror, door scoring, council), storage and clou
  781      <div class="rule"></div>
  782      <div class="field">
  783        <label for="nm">What should this reading call you</label>
- 784        <input type="text" id="nm" placeholder="a name, or anything" autocomplete="off">
+ 784        <input type="text" id="nm" placeholder="a name, or anything" autocomplete="off" maxlength="60">
  785      </div>
  786      <div class="field">
  787        <label id="lbl-gd">You are</label>
@@ -1732,430 +1747,477 @@ The engine (threads, scenarios, Mirror, door scoring, council), storage and clou
  942    el('sa').oninput=upd; el('sb').oninput=upd; upd();
  943  }
  944  const word=v=> v<15?'strongly left':v<38?'leaning left':v<62?'in the middle':v<85?'leaning right':'strongly right';
- 945  function expectedOf(){
- 946    return S.gender==='A man'?'a man':S.gender==='A woman'?'a woman':'someone like you';
- 947  }
- 948  function mirrorNext(){
- 949    const m=MIRROR[mi], a=+el('sa').value, b=+el('sb').value;
- 950    S.mirrors.push({t:m.t,a,b,d:Math.abs(a-b)});
- 951    answered++; progress();
- 952    mi++;
- 953    if(mi<MIRROR.length) go(mirrorScreen);
- 954    else{
- 955      const avg = S.mirrors.reduce((s,x)=>s+x.d,0)/S.mirrors.length;
- 956      S.T.PRS = clamp(avg*1.55);
- 957      S.coh = clamp(S.coh - S.T.PRS*0.28);
- 958      paintRail();
- 959      nextChapter();
- 960    }
- 961  }
- 962  
- 963  /* ── 6. THE VERDICT ──────────────────────────────────────────── */
- 964  function radar(){
- 965    const cx=210,cy=190,R=140,n=THREADS.length;
- 966    const grid = LIGHT ? 'rgba(43,31,44,.16)' : 'rgba(255,255,255,.10)';
- 967    const pt=(i,r)=>{const a=-Math.PI/2+i*2*Math.PI/n;return[cx+Math.cos(a)*r,cy+Math.sin(a)*r];};
- 968    let g='';
- 969    [.25,.5,.75,1].forEach(f=>{
- 970      g+=`<polygon points="${THREADS.map((_,i)=>pt(i,R*f).join(',')).join(' ')}" fill="none" stroke="${grid}"/>`;
- 971    });
- 972    THREADS.forEach((t,i)=>{
- 973      const[x,y]=pt(i,R);
- 974      g+=`<line x1="${cx}" y1="${cy}" x2="${x}" y2="${y}" stroke="${grid}"/>`;
- 975      const[lx,ly]=pt(i,R+26);
- 976      g+=`<text x="${lx}" y="${ly}" fill="${tc(t)}" font-size="11.5" font-weight="600" font-family="Inter,sans-serif"
- 977          text-anchor="${lx>cx+6?'start':lx<cx-6?'end':'middle'}">${t.name.split(' ')[0]}</text>`;
- 978    });
- 979    const poly=THREADS.map((t,i)=>pt(i,R*S.T[t.k]/100).join(',')).join(' ');
- 980    g+=`<polygon class="shape" points="${poly}" fill="${LIGHT?'rgba(192,138,62,.20)':'rgba(217,168,96,.16)'}" stroke="var(--accent)" stroke-width="2"/>`;
- 981    THREADS.forEach((t,i)=>{const[x,y]=pt(i,R*S.T[t.k]/100);
- 982      g+=`<circle cx="${x}" cy="${y}" r="3.6" fill="${tc(t)}"/>`;});
- 983    const summary=THREADS.map(t=>t.name+' '+Math.round(S.T[t.k])).join(', ');
- 984    return `<svg class="radar" viewBox="-34 -6 488 396" role="img" aria-label="Radar chart of your eight threads: ${summary}">${g}</svg>`;
- 985  }
- 986  
- 987  const NOTE={
- 988    AUT:v=>v>65?'A life handed to you would never feel like it happened to you.':v<38?'You are not diminished by guidance — you are steadied by it.':'You want a say. You do not need the whole vote.',
- 989    KIN:v=>v>65?'You marry into a net, not a void. That net has weight, and weight is not the same as a cage.':v<38?'You are unusually free, and freedom of this kind is often the residue of a net that failed.':'Family matters to you at a normal, negotiable volume.',
- 990    ANX:v=>v>60?'You read silence as information. It usually is not.':v<35?'Silence does not frighten you. This is rarer than you think.':'Ordinary vigilance. Nothing to manage.',
- 991    AVO:v=>v>60?'Closeness registers as demand. You will need to consciously choose to stay in rooms.':v<35?'You move toward people under stress. This is the single most protective trait in this whole reading.':'You need some distance. Most people do.',
- 992    AMB:v=>v>65?'You can hold an open question without needing to close it. This is a real advantage in the long middle.':v<38?'The unresolved costs you something physical. Do not choose a path with a long undefined phase.':'You can sit with not-knowing, up to a point.',
- 993    REG:v=>v>62?'The unchosen door will haunt you. You have to choose.':v<38?'The wrong choice will haunt you more than the unmade one. You should be guided.':'Balanced. You will forgive yourself either way, eventually.',
- 994    PRS:v=>v>45?'You are carrying a loud inherited script. This is the cost line on your invoice.':v<18?'You want what you were taught to want, or you were taught very little. Low friction either way.':'A script exists. It is not running you.',
- 995    RDY:v=>v>65?'You are actually ready. Most people at this stage are not.':v<45?'Readiness is not desire. This number overrides everything above it.':'Roughly ready. A few things unsealed.'
- 996  };
- 997  
- 998  /* ── storage: every completed reading is archived ────────────── */
- 999  const STORE_KEY='bridge_records_v1';
-1000  
-1001  /* ── cloud database (Firebase Firestore, REST — no SDK needed) ──
-1002     Fill in projectId + apiKey from your Firebase project to enable
-1003     central storage. Leave empty and the game still works, local-only. */
-1004  const CLOUD={projectId:'impulse-e6a58',apiKey:'AIzaSyDAc0qT3UBcOvzQbSNbyg79wpRiTTTfldU'};
-1005  const cloudOn=()=>!!(CLOUD.projectId&&CLOUD.apiKey);
-1006  function sendToCloud(rec){
-1007    if(!cloudOn())return;
-1008    fetch('https://firestore.googleapis.com/v1/projects/'+CLOUD.projectId+
-1009          '/databases/(default)/documents/readings?documentId='+rec.id+'&key='+CLOUD.apiKey,{
-1010      method:'POST',headers:{'Content-Type':'application/json'},
-1011      body:JSON.stringify({fields:{json:{stringValue:JSON.stringify(rec)},ts:{stringValue:rec.ts}}})
-1012    }).catch(function(){});
-1013  }
-1014  function saveRecord(r,f,C){
-1015    try{
-1016      const rec={
-1017        id:'r'+Date.now().toString(36)+Math.random().toString(36).slice(2,6),
-1018        v:INSTRUMENT_VERSION, src:PLAY_MODE, switched:SWITCHES,
-1019        ts:new Date().toISOString(),
-1020        name:S.name, gender:S.gender, age:S.age, familyVolume:S.familyVolume,
-1021        T:{...S.T}, coh:Math.round(S.coh), external:S.external,
-1022        pct:{love:+r.pct.love.toFixed(2),arranged:+r.pct.arranged.toFixed(2),bridge:+r.pct.bridge.toFixed(2)},
-1023        rank:r.rank, gap:+r.gap.toFixed(2), conf:r.conf, fail:f.n,
-1024        mirrors:S.mirrors.map(m=>({t:m.t,a:m.a,b:m.b,d:m.d})),
-1025        answers:S.answers,
-1026        acc:S.acc,
-1027        council: C?{
-1028          routerNote:C.routerNote,
-1029          councilTop:C.councilTop, councilShare:C.councilShare,
-1030          dissent:C.dissent, vetoed:C.vetoed, note:C.note,
-1031          agents:C.reports.map(a=>({id:a.id,name:a.name,seated:a.seated,rel:a.rel,
-1032                                    lean:a.lean,conf:a.conf,veto:a.veto,
-1033                                    finding:a.finding,concern:a.concern})),
-1034          splits:C.splits.map(sp=>({a:sp.a.name,aLean:sp.a.lean,b:sp.b.name,bLean:sp.b.lean}))
-1035        }:null
-1036      };
-1037      const all=JSON.parse(localStorage.getItem(STORE_KEY)||'[]');
-1038      all.push(rec);
-1039      localStorage.setItem(STORE_KEY,JSON.stringify(all));
-1040      sendToCloud(rec);
-1041      return true;
-1042    }catch(e){ return false; }
-1043  }
-1044  
-1045  
-1046  function councilPanel(C){
-1047    const chip=a=>a.veto?'<span class="lean lean-veto">VETO</span>'
-1048      :a.lean?`<span class="lean lean-${a.lean}">leans ${DOOR[a.lean].n}</span>`
-1049      :'<span class="lean lean-none">abstains</span>';
-1050    const card=a=>`
-1051      <div class="agent ${a.seated?'':'benched'}" style="border-left-color:${a.seated?agc(a):'var(--border)'}">
-1052        <div class="ahead"><span class="aname" style="color:${agc(a)}">${a.name} agent</span>${chip(a)}</div>
-1053        <div class="adom">${a.domain}${a.seated?'':' · consulted, not seated'}</div>
-1054        <div class="wbar"><i data-w="${a.rel}" style="background:${agc(a)}"></i></div>
-1055        <div class="wmeta"><span>relevance to you ${a.rel}</span><span>confidence ${a.conf}</span></div>
-1056        <p>${a.finding}</p>
-1057        <div class="aconcern"><b>What it is watching for</b>${a.concern}</div>
-1058      </div>`;
-1059    return `
-1060    <div class="card">
-1061      <div class="tag">The council · how the reading was decided</div>
-1062      <p class="muted" style="font-family:var(--sans);font-size:.9rem;line-height:1.7;margin-bottom:20px">
-1063        Five specialists read you separately, then a router and a synthesiser decide what to do with them. Each one only knows its own domain, so each is allowed to
-1064        reach a different conclusion — and the router decides which of them your particular answers
-1065        actually give something to weigh.</p>
-1066      <div class="aconcern" style="border-top:none;padding-top:0;margin-bottom:22px">
-1067        <b>Router</b>${C.routerNote}</div>
-1068      <div class="council">${C.reports.map(card).join('')}</div>
-1069    </div>
-1070  
-1071    ${C.splits.length?`<div class="card warn">
-1072      <div class="tag">Where they disagreed</div>
-1073      ${C.splits.map(sp=>`<div class="split">
-1074        <div class="vs">${sp.a.name}
-1075          <span>WANTS</span> <em>${sp.a.lean?DOOR[sp.a.lean].n:'—'}</em>
-1076          <span>·</span> ${sp.b.name}
-1077          <span>WANTS</span> <em>${sp.b.lean?DOOR[sp.b.lean].n:'—'}</em></div>
-1078        <p class="muted" style="font-size:.88rem;line-height:1.7">Neither is wrong. They are protecting
-1079        different parts of you — ${sp.a.name.toLowerCase()} guards ${sp.a.id==='kinship'?'your place in the room':sp.a.id==='attachment'?'how safe you feel up close':sp.a.id==='mirror'?'the cost of the script you carry':sp.a.id==='regret'?'the sentence you will say at fifty':'your footing'}, ${sp.b.name.toLowerCase()} guards ${sp.b.id==='kinship'?'your place in the room':sp.b.id==='attachment'?'how safe you feel up close':sp.b.id==='mirror'?'the cost of the script you carry':sp.b.id==='regret'?'the sentence you will say at fifty':'your footing'}.</p>
-1080      </div>`).join('')}
-1081    </div>`:''}
-1082  
-1083    <div class="card ${C.dissent||C.vetoed?'warn':'good'}">
-1084      <div class="tag">The synthesiser</div>
-1085      ${C.councilTop?`<p class="muted" style="font-family:var(--sans);font-size:.86rem;margin-bottom:14px">
-1086        Weighted vote of the seated agents: <em>${DOOR[C.councilTop].n} ${C.councilShare}%</em>
-1087        &nbsp;·&nbsp; arithmetic engine: <em>${DOOR[C.engineTop].n}</em>
-1088        &nbsp;·&nbsp; ${C.dissent?'<span style="color:var(--rose)">they disagree</span>':'they agree'}</p>`:''}
-1089      <p>${C.note}</p>
-1090    </div>`;
-1091  }
-1092  
-1093  const ACC_EXPECT=['would not accept','would only tolerate','would come round to','would welcome'];
-1094  const ACC_MATTER=['does not matter to you','would be good to have but would not change much','matters a great deal, though you could live without it','is essential to your peace'];
-1095  function acceptanceCard(){
-1096    const e=S.acc.expected, m=S.acc.importance;
-1097    if(e===null||m===null) return '';
-1098    const tension = e<=1 && m>=2;
-1099    return `<div class="card ${tension?'warn':''}">
-1100        <div class="tag">Family acceptance \u2014 recorded, not scored</div>
-1101        <p>You expect that your family <em>${ACC_EXPECT[e]}</em> a partner you chose yourself, and you said their acceptance <em>${ACC_MATTER[m]}</em>.</p>
-1102        ${tension?`<p>That is the pairing to talk through before any door: you expect little acceptance, and you need a lot of it.</p>`:''}
-1103        <p class="muted" style="font-family:var(--sans);font-size:.9rem">These two answers do not change your door. They are kept because some research suggests that whether a family accepts a chosen partner matters to how the marriage feels afterwards.</p>
-1104      </div>`;
-1105  }
-1106  
-1107  function finish(){
-1108    FINISHED=true;
-1109    el('chapmark').textContent='';
-1110    el('prog').firstElementChild.style.width='100%';
-1111    setMood('verdict'); braid=1; heart=1;
-1112    const r=score(), top=r.rank[0], second=r.rank[1], f=failure(top), ask=theAsk(top);
-1113    const T=S.T;
-1114    const C=convene(r);
-1115    const archived=saveRecord(r,f,C);
-1116  
-1117    const drivers=THREADS.filter(t=>['AUT','KIN','AMB','REG','PRS'].includes(t.k))
-1118      .map(t=>({...t,v:T[t.k],dev:Math.abs(T[t.k]-50)}))
-1119      .sort((a,b)=>b.dev-a.dev).slice(0,3);
-1120  
-1121    stage.innerHTML=`
-1122    <div class="slow" style="padding-top:5vh">
-1123      <div class="kicker" style="text-align:center">The Reading · ${S.name}</div>
-1124      <div class="seal">
-1125        <svg viewBox="0 0 120 120">
-1126          <circle class="ring2" cx="60" cy="60" r="52"/>
-1127          <circle class="ring" cx="60" cy="60" r="57"/>
-1128          <text x="60" y="76" text-anchor="middle">${DOOR[top].g}</text>
-1129        </svg>
-1130      </div>
-1131      <h2 style="text-align:center">Your door is<br><span style="color:var(--accent)">${DOOR[top].n}</span></h2>
-1132      <p class="muted" style="margin-top:12px;text-align:center">${DOOR[top].s} &nbsp;·&nbsp; confidence: <em>${r.conf}</em></p>
-1133      <div class="rule"></div>
-1134      <p class="lead">${DOOR[top].line}</p>
-1135  
-1136      <div class="doors">
-1137        ${r.rank.map(k=>`
-1138          <div class="door ${k===top?'win':''}">
-1139            <div class="dhead"><span class="dname">${DOOR[k].n}</span><span class="dpct">${Math.round(r.pct[k])}%</span></div>
-1140            <div class="dbar"><i data-w="${r.pct[k]*1.9}" style="background:${DOOR[k].c}"></i></div>
-1141            <div class="dsub">${DOOR[k].s}</div>
-1142          </div>`).join('')}
-1143      </div>
-1144      ${r.conf==='Split'?`<div class="card warn"><div class="tag">Split result</div>
-1145        <p>Your top two doors are within ${r.gap.toFixed(1)} points. That is not a measurement failure — it is the finding. You are genuinely two people on this question, and whichever door you take, the other one stays in the house with you. Read the failure mode below twice.</p></div>`:''}
+ 945  // The Mirror, item by item (v3.0). Shown to every reader, not only to readers
+ 946  // with a wide gap: an aligned reading is a finding too, and the reader should
+ 947  // see where their own want and the expectation they carry sit, side by side.
+ 948  function mirrorCard(){
+ 949    if(!S.mirrors||!S.mirrors.length) return '';
+ 950    const who=expectedOf(), gap=Math.round(S.T.PRS/1.55);
+ 951    const bar=(v,c)=>`<span style="display:block;height:6px;border-radius:3px;background:rgba(128,128,128,.18);margin:3px 0"><i style="display:block;height:100%;width:${Math.round(v)}%;border-radius:3px;background:${c}"></i></span>`;
+ 952    const rows=S.mirrors.map(m=>`<div style="margin:12px 0 4px">
+ 953        <div style="font-size:.92em;line-height:1.35">${m.t} <b style="float:right;margin-left:8px">${Math.round(m.d)}</b></div>
+ 954        ${bar(m.a,'#e0577a')}${bar(m.b,'#9d86e8')}</div>`).join('');
+ 955    const lead = S.T.PRS>40
+ 956      ? `<p>Across six mirrors, the average distance between <em>what you want</em> and <em>what you believe is expected of ${who}</em> was <em>${gap} points</em>. That gap is not an opinion about gender. It is a measurement of how much of your marriage decision is being made by someone who will not be at the wedding.</p>
+ 957         <p>The widest gap you carried: <em>"${S.mirrors.slice().sort((a,b)=>b.d-a.d)[0].t}"</em></p>`
+ 958      : `<p>Across six mirrors, what you want and what you believe is expected of ${who} sat an average of <em>${gap} points</em> apart. That is close. Whatever the content of the expectation, you are not carrying much distance from it, and that is a real source of calm.</p>`;
+ 959    return `<div class="card"><div class="tag">The mirror — what it caught</div>${lead}
+ 960      <p style="font-size:.85em;opacity:.8;margin-top:10px"><span style="color:#e0577a">■</span> what you want &nbsp; <span style="color:#9d86e8">■</span> what is expected of ${who} &nbsp; · number = the gap</p>
+ 961      ${rows}</div>`;
+ 962  }
+ 963  function expectedOf(){
+ 964    return S.gender==='A man'?'a man':S.gender==='A woman'?'a woman':'someone like you';
+ 965  }
+ 966  function mirrorNext(){
+ 967    const m=MIRROR[mi], a=+el('sa').value, b=+el('sb').value;
+ 968    S.mirrors.push({t:m.t,a,b,d:Math.abs(a-b)});
+ 969    answered++; progress();
+ 970    mi++;
+ 971    if(mi<MIRROR.length) go(mirrorScreen);
+ 972    else{
+ 973      const avg = S.mirrors.reduce((s,x)=>s+x.d,0)/S.mirrors.length;
+ 974      S.T.PRS = clamp(avg*1.55);
+ 975      S.coh = clamp(S.coh - S.T.PRS*0.28);
+ 976      paintRail();
+ 977      nextChapter();
+ 978    }
+ 979  }
+ 980  
+ 981  /* ── 6. THE VERDICT ──────────────────────────────────────────── */
+ 982  function radar(){
+ 983    const cx=210,cy=190,R=140,n=THREADS.length;
+ 984    const grid = LIGHT ? 'rgba(43,31,44,.16)' : 'rgba(255,255,255,.10)';
+ 985    const pt=(i,r)=>{const a=-Math.PI/2+i*2*Math.PI/n;return[cx+Math.cos(a)*r,cy+Math.sin(a)*r];};
+ 986    let g='';
+ 987    [.25,.5,.75,1].forEach(f=>{
+ 988      g+=`<polygon points="${THREADS.map((_,i)=>pt(i,R*f).join(',')).join(' ')}" fill="none" stroke="${grid}"/>`;
+ 989    });
+ 990    THREADS.forEach((t,i)=>{
+ 991      const[x,y]=pt(i,R);
+ 992      g+=`<line x1="${cx}" y1="${cy}" x2="${x}" y2="${y}" stroke="${grid}"/>`;
+ 993      const[lx,ly]=pt(i,R+26);
+ 994      g+=`<text x="${lx}" y="${ly}" fill="${tc(t)}" font-size="11.5" font-weight="600" font-family="Inter,sans-serif"
+ 995          text-anchor="${lx>cx+6?'start':lx<cx-6?'end':'middle'}">${t.name.split(' ')[0]}</text>`;
+ 996    });
+ 997    const poly=THREADS.map((t,i)=>pt(i,R*S.T[t.k]/100).join(',')).join(' ');
+ 998    g+=`<polygon class="shape" points="${poly}" fill="${LIGHT?'rgba(192,138,62,.20)':'rgba(217,168,96,.16)'}" stroke="var(--accent)" stroke-width="2"/>`;
+ 999    THREADS.forEach((t,i)=>{const[x,y]=pt(i,R*S.T[t.k]/100);
+1000      g+=`<circle cx="${x}" cy="${y}" r="3.6" fill="${tc(t)}"/>`;});
+1001    const summary=THREADS.map(t=>t.name+' '+Math.round(S.T[t.k])).join(', ');
+1002    return `<svg class="radar" viewBox="-34 -6 488 396" role="img" aria-label="Radar chart of your eight threads: ${summary}">${g}</svg>`;
+1003  }
+1004  
+1005  const NOTE={
+1006    AUT:v=>v>65?'A life handed to you would never feel like it happened to you.':v<38?'You are not diminished by guidance — you are steadied by it.':'You want a say. You do not need the whole vote.',
+1007    KIN:v=>v>65?'You marry into a net, not a void. That net has weight, and weight is not the same as a cage.':v<38?'You are unusually free, and freedom of this kind is often the residue of a net that failed.':'Family matters to you at a normal, negotiable volume.',
+1008    ANX:v=>v>60?'You read silence as information. It usually is not.':v<35?'Silence does not frighten you. This is rarer than you think.':'Ordinary vigilance. Nothing to manage.',
+1009    AVO:v=>v>60?'Closeness registers as demand. You will need to consciously choose to stay in rooms.':v<35?'You move toward people under stress. This is the single most protective trait in this whole reading.':'You need some distance. Most people do.',
+1010    AMB:v=>v>65?'You can hold an open question without needing to close it. This is a real advantage in the long middle.':v<38?'The unresolved costs you something physical. Do not choose a path with a long undefined phase.':'You can sit with not-knowing, up to a point.',
+1011    REG:v=>v>62?'The unchosen door will haunt you. You have to choose.':v<38?'The wrong choice will haunt you more than the unmade one. You should be guided.':'Balanced. You will forgive yourself either way, eventually.',
+1012    PRS:v=>v>45?'You are carrying a loud inherited script. This is the cost line on your invoice.':v<18?'You want what you were taught to want, or you were taught very little. Low friction either way.':'A script exists. It is not running you.',
+1013    RDY:v=>v>65?'You are actually ready. Most people at this stage are not.':v<45?'Readiness is not desire. This number overrides everything above it.':'Roughly ready. A few things unsealed.'
+1014  };
+1015  
+1016  /* ── storage: every completed reading is archived ────────────── */
+1017  const STORE_KEY='bridge_records_v1';
+1018  
+1019  /* ── cloud database (Firebase Firestore, REST — no SDK needed) ──
+1020     Fill in projectId + apiKey from your Firebase project to enable
+1021     central storage. Leave empty and the game still works, local-only. */
+1022  const CLOUD={projectId:'impulse-e6a58',apiKey:'AIzaSyDAc0qT3UBcOvzQbSNbyg79wpRiTTTfldU'};
+1023  const cloudOn=()=>!!(CLOUD.projectId&&CLOUD.apiKey);
+1024  /* ── reliable delivery ──
+1025     A finished reading is posted to the archive at once (keepalive, so it still
+1026     goes if the tab is closing). If the post fails, the reading waits in an
+1027     outbox in this browser and is sent again on the next visit or as soon as the
+1028     connection returns. The reader is told plainly which of these happened. */
+1029  const OUTBOX_KEY='bridge_outbox_v1';
+1030  let SEND_STATE='';
+1031  const ARCH_TEXT={
+1032    sending:'Sending this reading to the central archive\u2026',
+1033    sent:'This reading was saved to the central archive.',
+1034    queued:'This reading is saved on this device and will be sent to the archive automatically the next time this page is opened with a connection.',
+1035    failed:'This reading could not be sent to the archive. Please check your connection and keep this page open for a moment.',
+1036    local:'This reading was saved on this device.'
+1037  };
+1038  function archNote(){ return ARCH_TEXT[SEND_STATE]||''; }
+1039  function noteSend(st){ SEND_STATE=st; document.querySelectorAll('.archnote').forEach(n=>{ n.textContent=archNote(); }); }
+1040  function outboxGet(){ try{ const a=JSON.parse(localStorage.getItem(OUTBOX_KEY)||'[]'); return Array.isArray(a)?a:[]; }catch(e){ return []; } }
+1041  function outboxSet(a){ try{ if(a.length) localStorage.setItem(OUTBOX_KEY,JSON.stringify(a)); else localStorage.removeItem(OUTBOX_KEY); return true; }catch(e){ return false; } }
+1042  function postRecord(rec){
+1043    return fetch('https://firestore.googleapis.com/v1/projects/'+CLOUD.projectId+
+1044          '/databases/(default)/documents/readings?documentId='+rec.id+'&key='+CLOUD.apiKey,{
+1045      method:'POST',headers:{'Content-Type':'application/json'},keepalive:true,
+1046      body:JSON.stringify({fields:{json:{stringValue:JSON.stringify(rec)},ts:{stringValue:rec.ts}}})
+1047    }).then(r=>{ if(r.ok||r.status===409) return true; throw new Error('HTTP '+r.status); });   // 409 = already in the archive
+1048  }
+1049  function sendToCloud(rec){
+1050    if(!cloudOn()){ noteSend('local'); return Promise.resolve(false); }
+1051    noteSend('sending');
+1052    return postRecord(rec)
+1053      .then(()=>{ outboxSet(outboxGet().filter(x=>x&&x.id!==rec.id)); noteSend('sent'); return true; })
+1054      .catch(()=>{ const ob=outboxGet().filter(x=>x&&x.id!==rec.id); ob.push(rec);
+1055                   noteSend(outboxSet(ob.slice(-50))?'queued':'failed'); return false; });
+1056  }
+1057  let flushing=false;
+1058  function flushOutbox(){
+1059    if(flushing||!cloudOn()) return;
+1060    const ob=outboxGet(); if(!ob.length) return;
+1061    flushing=true;
+1062    Promise.all(ob.map(rec=>postRecord(rec).then(()=>rec&&rec.id,()=>null))).then(ids=>{
+1063      const done=new Set(ids.filter(Boolean));
+1064      outboxSet(outboxGet().filter(x=>x&&!done.has(x.id)));
+1065      flushing=false;
+1066    });
+1067  }
+1068  window.addEventListener('online',flushOutbox);
+1069  function saveRecord(r,f,C){
+1070    try{
+1071      const rec={
+1072        id:'r'+Date.now().toString(36)+Math.random().toString(36).slice(2,6),
+1073        v:INSTRUMENT_VERSION, src:PLAY_MODE, switched:SWITCHES,
+1074        ts:new Date().toISOString(),
+1075        name:String(S.name||'').slice(0,60), gender:S.gender, age:S.age, familyVolume:S.familyVolume,   // capped: the database accepts readings under 20,000 characters
+1076        T:{...S.T}, coh:Math.round(S.coh), external:S.external,
+1077        pct:{love:+r.pct.love.toFixed(2),arranged:+r.pct.arranged.toFixed(2),bridge:+r.pct.bridge.toFixed(2)},
+1078        rank:r.rank, gap:+r.gap.toFixed(2), conf:r.conf, fail:f.n,
+1079        mirrors:S.mirrors.map(m=>({t:m.t,a:m.a,b:m.b,d:m.d})),
+1080        answers:S.answers,
+1081        acc:S.acc,
+1082        council: C?{
+1083          routerNote:C.routerNote,
+1084          councilTop:C.councilTop, councilShare:C.councilShare,
+1085          dissent:C.dissent, vetoed:C.vetoed, note:C.note,
+1086          agents:C.reports.map(a=>({id:a.id,name:a.name,seated:a.seated,rel:a.rel,
+1087                                    lean:a.lean,conf:a.conf,veto:a.veto,
+1088                                    finding:a.finding,concern:a.concern})),
+1089          splits:C.splits.map(sp=>({a:sp.a.name,aLean:sp.a.lean,b:sp.b.name,bLean:sp.b.lean}))
+1090        }:null
+1091      };
+1092      // send first: a browser that blocks or fills its storage must still reach the archive
+1093      sendToCloud(rec);
+1094      try{ const all=JSON.parse(localStorage.getItem(STORE_KEY)||'[]'); all.push(rec); localStorage.setItem(STORE_KEY,JSON.stringify(all)); }catch(e){}
+1095      return true;
+1096    }catch(e){ return false; }
+1097  }
+1098  
+1099  
+1100  function councilPanel(C){
+1101    const chip=a=>a.veto?'<span class="lean lean-veto">VETO</span>'
+1102      :a.lean?`<span class="lean lean-${a.lean}">leans ${DOOR[a.lean].n}</span>`
+1103      :'<span class="lean lean-none">abstains</span>';
+1104    const card=a=>`
+1105      <div class="agent ${a.seated?'':'benched'}" style="border-left-color:${a.seated?agc(a):'var(--border)'}">
+1106        <div class="ahead"><span class="aname" style="color:${agc(a)}">${a.name} agent</span>${chip(a)}</div>
+1107        <div class="adom">${a.domain}${a.seated?'':' · consulted, not seated'}</div>
+1108        <div class="wbar"><i data-w="${a.rel}" style="background:${agc(a)}"></i></div>
+1109        <div class="wmeta"><span>relevance to you ${a.rel}</span><span>confidence ${a.conf}</span></div>
+1110        <p>${a.finding}</p>
+1111        <div class="aconcern"><b>What it is watching for</b>${a.concern}</div>
+1112      </div>`;
+1113    return `
+1114    <div class="card">
+1115      <div class="tag">The council · how the reading was decided</div>
+1116      <p class="muted" style="font-family:var(--sans);font-size:.9rem;line-height:1.7;margin-bottom:20px">
+1117        Five specialists read you separately, then a router and a synthesiser decide what to do with them. Each one only knows its own domain, so each is allowed to
+1118        reach a different conclusion — and the router decides which of them your particular answers
+1119        actually give something to weigh.</p>
+1120      <div class="aconcern" style="border-top:none;padding-top:0;margin-bottom:22px">
+1121        <b>Router</b>${C.routerNote}</div>
+1122      <div class="council">${C.reports.map(card).join('')}</div>
+1123    </div>
+1124  
+1125    ${C.splits.length?`<div class="card warn">
+1126      <div class="tag">Where they disagreed</div>
+1127      ${C.splits.map(sp=>`<div class="split">
+1128        <div class="vs">${sp.a.name}
+1129          <span>WANTS</span> <em>${sp.a.lean?DOOR[sp.a.lean].n:'—'}</em>
+1130          <span>·</span> ${sp.b.name}
+1131          <span>WANTS</span> <em>${sp.b.lean?DOOR[sp.b.lean].n:'—'}</em></div>
+1132        <p class="muted" style="font-size:.88rem;line-height:1.7">Neither is wrong. They are protecting
+1133        different parts of you — ${sp.a.name.toLowerCase()} guards ${sp.a.id==='kinship'?'your place in the room':sp.a.id==='attachment'?'how safe you feel up close':sp.a.id==='mirror'?'the cost of the script you carry':sp.a.id==='regret'?'the sentence you will say at fifty':'your footing'}, ${sp.b.name.toLowerCase()} guards ${sp.b.id==='kinship'?'your place in the room':sp.b.id==='attachment'?'how safe you feel up close':sp.b.id==='mirror'?'the cost of the script you carry':sp.b.id==='regret'?'the sentence you will say at fifty':'your footing'}.</p>
+1134      </div>`).join('')}
+1135    </div>`:''}
+1136  
+1137    <div class="card ${C.dissent||C.vetoed?'warn':'good'}">
+1138      <div class="tag">The synthesiser</div>
+1139      ${C.councilTop?`<p class="muted" style="font-family:var(--sans);font-size:.86rem;margin-bottom:14px">
+1140        Weighted vote of the seated agents: <em>${DOOR[C.councilTop].n} ${C.councilShare}%</em>
+1141        &nbsp;·&nbsp; arithmetic engine: <em>${DOOR[C.engineTop].n}</em>
+1142        &nbsp;·&nbsp; ${C.dissent?'<span style="color:var(--rose)">they disagree</span>':'they agree'}</p>`:''}
+1143      <p>${C.note}</p>
+1144    </div>`;
+1145  }
 1146  
-1147      ${radar()}
-1148  
-1149      <div class="card">
-1150        <div class="tag">The eight threads</div>
-1151        <div class="tlist">
-1152          ${THREADS.map(t=>`
-1153            <div>
-1154              <div class="trow">
-1155                <span class="tname">${t.name}</span>
-1156                <span class="tbar"><i data-w="${T[t.k]}" style="background:${tc(t)}"></i></span>
-1157                <span class="tval">${Math.round(T[t.k])}</span>
-1158              </div>
-1159              <div class="tnote" style="margin:-4px 0 8px">${NOTE[t.k](T[t.k])}</div>
-1160            </div>`).join('')}
-1161        </div>
-1162      </div>
-1163  
-1164      <div class="card">
-1165        <div class="tag">Why</div>
-1166        <p>Three threads decided this, in this order:</p>
-1167        ${drivers.map(d=>`<p><em>${d.name} — ${Math.round(d.v)}.</em> ${NOTE[d.k](d.v)}</p>`).join('')}
-1168        <p>Your runner-up is <em>${DOOR[second].n}</em>. That matters: under stress, people do not stay at their strongest door. They drift to their second.</p>
-1169      </div>
+1147  const ACC_EXPECT=['would not accept','would only tolerate','would come round to','would welcome'];
+1148  const ACC_MATTER=['does not matter to you','would be good to have but would not change much','matters a great deal, though you could live without it','is essential to your peace'];
+1149  function acceptanceCard(){
+1150    const e=S.acc.expected, m=S.acc.importance;
+1151    if(e===null||m===null) return '';
+1152    const tension = e<=1 && m>=2;
+1153    return `<div class="card ${tension?'warn':''}">
+1154        <div class="tag">Family acceptance \u2014 recorded, not scored</div>
+1155        <p>You expect that your family <em>${ACC_EXPECT[e]}</em> a partner you chose yourself, and you said their acceptance <em>${ACC_MATTER[m]}</em>.</p>
+1156        ${tension?`<p>That is the pairing to talk through before any door: you expect little acceptance, and you need a lot of it.</p>`:''}
+1157        <p class="muted" style="font-family:var(--sans);font-size:.9rem">These two answers do not change your door. They are kept because some research suggests that whether a family accepts a chosen partner matters to how the marriage feels afterwards.</p>
+1158      </div>`;
+1159  }
+1160  
+1161  function finish(){
+1162    FINISHED=true;
+1163    el('chapmark').textContent='';
+1164    el('prog').firstElementChild.style.width='100%';
+1165    setMood('verdict'); braid=1; heart=1;
+1166    const r=score(), top=r.rank[0], second=r.rank[1], f=failure(top), ask=theAsk(top);
+1167    const T=S.T;
+1168    const C=convene(r);
+1169    const archived=saveRecord(r,f,C);
 1170  
-1171      ${councilPanel(C)}
-1172  
-1173      <div class="card warn">
-1174        <div class="tag">Your failure mode</div>
-1175        <h3 style="margin-bottom:14px;color:var(--rose)">${f.n}</h3>
-1176        ${f.p.map(p=>`<p>${p}</p>`).join('')}
-1177      </div>
-1178  
-1179      <div class="card good">
-1180        <div class="tag">Your ask — what to actually look for</div>
-1181        ${ask.map(a=>`<p>${a}</p>`).join('')}
-1182      </div>
-1183  
-1184      <div class="card">
-1185        <div class="tag">The invoice</div>
-1186        <p>Every door has a price. Yours:</p>
-1187        <p><em>${INVOICE[top]}</em></p>
-1188        <p class="muted" style="font-family:var(--sans);font-size:.88rem">A reading that only lists benefits is flattery. This one isn't.</p>
-1189      </div>
-1190  
-1191      ${acceptanceCard()}
-1192  
-1193      <div class="card ${T.RDY<45?'warn':'good'}">
-1194        <div class="tag">Readiness — asked separately, on purpose</div>
-1195        <p><em>${Math.round(T.RDY)} / 100.</em> ${NOTE.RDY(T.RDY)}</p>
-1196        ${T.RDY<45?`<p>Readiness and path are different questions, and almost every tool in this space confuses them. You can be a textbook ${DOOR[top].n} temperament and be completely unready to marry anyone. That is where you are. It is not a flaw. It is a date on a calendar you have not reached.</p>`
-1197        :`<p>Path tells you which door. Readiness tells you whether to walk through it this year. Yours says you can.</p>`}
-1198      </div>
-1199  
-1200      ${T.PRS>40?`<div class="card">
-1201        <div class="tag">The mirror — what it caught</div>
-1202        <p>Across six scenarios, the average distance between <em>what you want</em> and <em>what you believe is expected of ${expectedOf()}</em> was <em>${Math.round(T.PRS/1.55)} points</em>.</p>
-1203        <p>That gap is not an opinion about gender. It is a measurement of how much of your marriage decision is being made by someone who will not be at the wedding.</p>
-1204        <p>The widest gap you carried: <em>"${S.mirrors.slice().sort((a,b)=>b.d-a.d)[0].t}"</em></p>
-1205      </div>`:''}
-1206  
-1207      ${S.external?`<div class="card warn"><div class="tag">One more thing</div>
-1208        <p>You said the choice would change if nobody were watching. Everything in this reading still holds — but read it knowing that the person who answered these questions was not entirely alone in the room.</p></div>`:''}
-1209  
-1210      <div class="foot">
-1211        The two threads behind this page met tonight because you finished.<br>
-1212        This is not a prediction. It is a structured mirror — it told you what you already told it,<br>
-1213        arranged so you could finally see the shape.<br><br>
-1214        ${archived?'<span style="opacity:.55">This reading was archived '+(cloudOn()?'to the central database':'on this device')+'. It appears in the admin dashboard.</span><br>':''}
-1215        <span style="opacity:.6">Impulse · The Bridge · ${new Date().getFullYear()}</span>
+1171    const drivers=THREADS.filter(t=>['AUT','KIN','AMB','REG','PRS'].includes(t.k))
+1172      .map(t=>({...t,v:T[t.k],dev:Math.abs(T[t.k]-50)}))
+1173      .sort((a,b)=>b.dev-a.dev).slice(0,3);
+1174  
+1175    stage.innerHTML=`
+1176    <div class="slow" style="padding-top:5vh">
+1177      <div class="kicker" style="text-align:center">The Reading · ${S.name}</div>
+1178      <div class="seal">
+1179        <svg viewBox="0 0 120 120">
+1180          <circle class="ring2" cx="60" cy="60" r="52"/>
+1181          <circle class="ring" cx="60" cy="60" r="57"/>
+1182          <text x="60" y="76" text-anchor="middle">${DOOR[top].g}</text>
+1183        </svg>
+1184      </div>
+1185      <h2 style="text-align:center">Your door is<br><span style="color:var(--accent)">${DOOR[top].n}</span></h2>
+1186      <p class="muted" style="margin-top:12px;text-align:center">${DOOR[top].s} &nbsp;·&nbsp; confidence: <em>${r.conf}</em></p>
+1187      <div class="rule"></div>
+1188      <p class="lead">${DOOR[top].line}</p>
+1189  
+1190      <div class="doors">
+1191        ${r.rank.map(k=>`
+1192          <div class="door ${k===top?'win':''}">
+1193            <div class="dhead"><span class="dname">${DOOR[k].n}</span><span class="dpct">${Math.round(r.pct[k])}%</span></div>
+1194            <div class="dbar"><i data-w="${r.pct[k]*1.9}" style="background:${DOOR[k].c}"></i></div>
+1195            <div class="dsub">${DOOR[k].s}</div>
+1196          </div>`).join('')}
+1197      </div>
+1198      ${r.conf==='Split'?`<div class="card warn"><div class="tag">Split result</div>
+1199        <p>Your top two doors are within ${r.gap.toFixed(1)} points. That is not a measurement failure — it is the finding. You are genuinely two people on this question, and whichever door you take, the other one stays in the house with you. Read the failure mode below twice.</p></div>`:''}
+1200  
+1201      ${radar()}
+1202  
+1203      <div class="card">
+1204        <div class="tag">The eight threads</div>
+1205        <div class="tlist">
+1206          ${THREADS.map(t=>`
+1207            <div>
+1208              <div class="trow">
+1209                <span class="tname">${t.name}</span>
+1210                <span class="tbar"><i data-w="${T[t.k]}" style="background:${tc(t)}"></i></span>
+1211                <span class="tval">${Math.round(T[t.k])}</span>
+1212              </div>
+1213              <div class="tnote" style="margin:-4px 0 8px">${NOTE[t.k](T[t.k])}</div>
+1214            </div>`).join('')}
+1215        </div>
 1216      </div>
 1217  
-1218      <div class="acts">
-1219        <button class="btn" onclick="shareCard()" id="shareBtn">Share your result</button>
-1220        <button class="btn" onclick="window.print()">Save this reading</button>
-1221        <button class="btn ghost" onclick="location.reload()">Begin again</button>
-1222      </div>
-1223      <div style="height:60px"></div>
-1224    </div>`;
-1225  
-1226    setTimeout(()=>{
-1227      document.querySelectorAll('.dbar i, .tbar i, .wbar i').forEach(n=>{
-1228        n.style.width=Math.min(100,+n.dataset.w)+'%';
-1229      });
-1230    },260);
-1231  }
+1218      <div class="card">
+1219        <div class="tag">Why</div>
+1220        <p>Three threads decided this, in this order:</p>
+1221        ${drivers.map(d=>`<p><em>${d.name} — ${Math.round(d.v)}.</em> ${NOTE[d.k](d.v)}</p>`).join('')}
+1222        <p>Your runner-up is <em>${DOOR[second].n}</em>. That matters: under stress, people do not stay at their strongest door. They drift to their second.</p>
+1223      </div>
+1224  
+1225      ${councilPanel(C)}
+1226  
+1227      <div class="card warn">
+1228        <div class="tag">Your failure mode</div>
+1229        <h3 style="margin-bottom:14px;color:var(--rose)">${f.n}</h3>
+1230        ${f.p.map(p=>`<p>${p}</p>`).join('')}
+1231      </div>
 1232  
-1233  /* ── 7. SHARE CARD ───────────────────────────────────────────── */
-1234  const DOOR_SOLID={love:'#e0577a',arranged:'#9d86e8',bridge:'#d9a860'};
-1235  
-1236  function roundRect(ctx,x,y,w,h,r){
-1237    ctx.beginPath();
-1238    ctx.moveTo(x+r,y);
-1239    ctx.arcTo(x+w,y,x+w,y+h,r);
-1240    ctx.arcTo(x+w,y+h,x,y+h,r);
-1241    ctx.arcTo(x,y+h,x,y,r);
-1242    ctx.arcTo(x,y,x+w,y,r);
-1243    ctx.closePath();
-1244  }
-1245  function drawSpaced(ctx,text,cx,y,font,color,spacing){
-1246    ctx.font=font; ctx.fillStyle=color; ctx.textAlign='left';
-1247    const chars=[...text];
-1248    const widths=chars.map(ch=>ctx.measureText(ch).width);
-1249    const total=widths.reduce((a,b)=>a+b,0)+spacing*(chars.length-1);
-1250    let x=cx-total/2;
-1251    chars.forEach((ch,i)=>{ ctx.fillText(ch,x,y); x+=widths[i]+spacing; });
-1252  }
+1233      <div class="card good">
+1234        <div class="tag">Your ask — what to actually look for</div>
+1235        ${ask.map(a=>`<p>${a}</p>`).join('')}
+1236      </div>
+1237  
+1238      <div class="card">
+1239        <div class="tag">The invoice</div>
+1240        <p>Every door has a price. Yours:</p>
+1241        <p><em>${INVOICE[top]}</em></p>
+1242        <p class="muted" style="font-family:var(--sans);font-size:.88rem">A reading that only lists benefits is flattery. This one isn't.</p>
+1243      </div>
+1244  
+1245      ${acceptanceCard()}
+1246  
+1247      <div class="card ${T.RDY<45?'warn':'good'}">
+1248        <div class="tag">Readiness — asked separately, on purpose</div>
+1249        <p><em>${Math.round(T.RDY)} / 100.</em> ${NOTE.RDY(T.RDY)}</p>
+1250        ${T.RDY<45?`<p>Readiness and path are different questions, and almost every tool in this space confuses them. You can be a textbook ${DOOR[top].n} temperament and be completely unready to marry anyone. That is where you are. It is not a flaw. It is a date on a calendar you have not reached.</p>`
+1251        :`<p>Path tells you which door. Readiness tells you whether to walk through it this year. Yours says you can.</p>`}
+1252      </div>
 1253  
-1254  async function buildShareCanvas(){
-1255    const r=score(), top=r.rank[0], T=S.T;
-1256    const W=1080,H=1350;
-1257    const cv=document.createElement('canvas');
-1258    cv.width=W; cv.height=H;
-1259    const c=cv.getContext('2d');
-1260  
-1261    const bgGrad=c.createLinearGradient(0,0,0,H);
-1262    bgGrad.addColorStop(0,'#0d0716'); bgGrad.addColorStop(1,'#08040e');
-1263    c.fillStyle=bgGrad; c.fillRect(0,0,W,H);
-1264    const glow=(x,y,rad,col,a)=>{
-1265      const g=c.createRadialGradient(x,y,0,x,y,rad);
-1266      g.addColorStop(0,`rgba(${col},${a})`); g.addColorStop(1,'rgba(0,0,0,0)');
-1267      c.fillStyle=g; c.fillRect(0,0,W,H);
-1268    };
-1269    glow(W*0.12,H*0.04,700,'122,35,56',.35);
-1270    glow(W*0.92,H*0.97,650,'106,86,168',.3);
-1271  
-1272    try{ await document.fonts.ready; }catch(e){}
-1273  
-1274    const gold='#d9a860', ink='#f4ece6', mut='#cbb8c6', dim='#ad99aa';
-1275  
-1276    drawSpaced(c,'IMPULSE · THE BRIDGE',W/2,120,'500 22px Inter, sans-serif',gold,6);
-1277  
-1278    c.textAlign='center';
-1279    c.fillStyle=mut; c.font='italic 300 32px "Cormorant Garamond", serif';
-1280    c.fillText('Your door is',W/2,220);
+1254      ${mirrorCard()}
+1255  
+1256      ${S.external?`<div class="card warn"><div class="tag">One more thing</div>
+1257        <p>You said the choice would change if nobody were watching. Everything in this reading still holds — but read it knowing that the person who answered these questions was not entirely alone in the room.</p></div>`:''}
+1258  
+1259      <div class="foot">
+1260        The two threads behind this page met tonight because you finished.<br>
+1261        This is not a prediction. It is a structured mirror — it told you what you already told it,<br>
+1262        arranged so you could finally see the shape.<br><br>
+1263        <span class="archnote" style="opacity:.75">${archNote()}</span><br>
+1264        <span style="opacity:.6">Impulse · The Bridge · ${new Date().getFullYear()}</span>
+1265      </div>
+1266  
+1267      <div class="acts">
+1268        <button class="btn" onclick="shareCard()" id="shareBtn">Share your result</button>
+1269        <button class="btn" onclick="window.print()">Save this reading</button>
+1270        <button class="btn ghost" onclick="location.reload()">Begin again</button>
+1271      </div>
+1272      <div style="height:60px"></div>
+1273    </div>`;
+1274  
+1275    setTimeout(()=>{
+1276      document.querySelectorAll('.dbar i, .tbar i, .wbar i').forEach(n=>{
+1277        n.style.width=Math.min(100,+n.dataset.w)+'%';
+1278      });
+1279    },260);
+1280  }
 1281  
-1282    c.fillStyle=gold; c.font='300 118px "Cormorant Garamond", serif';
-1283    c.fillText(DOOR[top].n,W/2,340);
+1282  /* ── 7. SHARE CARD ───────────────────────────────────────────── */
+1283  const DOOR_SOLID={love:'#e0577a',arranged:'#9d86e8',bridge:'#d9a860'};
 1284  
-1285    c.fillStyle=mut; c.font='300 30px Inter, sans-serif';
-1286    c.fillText(DOOR[top].s+'  ·  confidence: '+r.conf,W/2,392);
-1287  
-1288    let y=490;
-1289    r.rank.forEach(k=>{
-1290      c.textAlign='left';
-1291      c.fillStyle= k===top? gold: mut;
-1292      c.font='300 36px "Cormorant Garamond", serif';
-1293      c.fillText(DOOR[k].n,90,y);
-1294      c.textAlign='right';
-1295      c.fillStyle=gold; c.font='300 36px "Cormorant Garamond", serif';
-1296      c.fillText(Math.round(r.pct[k])+'%',W-90,y);
-1297  
-1298      const barY=y+22, barW=W-180;
-1299      c.fillStyle='rgba(255,255,255,.08)';
-1300      roundRect(c,90,barY,barW,10,5); c.fill();
-1301      const frac=Math.min(1,(r.pct[k]*1.9)/100);
-1302      c.fillStyle=DOOR_SOLID[k];
-1303      roundRect(c,90,barY,barW*frac,10,5); c.fill();
-1304      y+=115;
-1305    });
-1306  
-1307    const drivers=THREADS.filter(t=>['AUT','KIN','AMB','REG','PRS'].includes(t.k))
-1308      .map(t=>({...t,v:T[t.k],dev:Math.abs(T[t.k]-50)}))
-1309      .sort((a,b)=>b.dev-a.dev).slice(0,3);
-1310  
-1311    y+=30;
-1312    c.textAlign='left';
-1313    c.fillStyle=gold; c.font='500 22px Inter, sans-serif';
-1314    c.fillText('WHY',90,y);
-1315    y+=54;
-1316    drivers.forEach(d=>{
-1317      c.fillStyle=ink; c.font='300 32px "Cormorant Garamond", serif';
-1318      c.fillText(d.name,90,y);
-1319      c.textAlign='right';
-1320      c.fillStyle=dim; c.font='300 32px "Cormorant Garamond", serif';
-1321      c.fillText(Math.round(d.v),W-90,y);
-1322      c.textAlign='left';
-1323      y+=58;
-1324    });
-1325  
-1326    c.textAlign='center';
-1327    c.fillStyle=dim; c.font='300 22px Inter, sans-serif';
-1328    c.fillText('A structured mirror for the love / arranged marriage question.',W/2,H-88);
-1329    c.fillStyle=gold; c.font='300 24px Inter, sans-serif';
-1330    c.fillText(location.hostname||'Impulse · The Bridge',W/2,H-50);
-1331  
-1332    return cv;
-1333  }
-1334  
-1335  async function shareCard(){
-1336    const btn=el('shareBtn');
-1337    const prevText=btn.textContent;
-1338    btn.disabled=true; btn.textContent='Preparing…';
-1339    try{
-1340      const cv=await buildShareCanvas();
-1341      await new Promise(resolve=>{
-1342        cv.toBlob(async blob=>{
-1343          const file=new File([blob],'impulse-the-bridge-result.png',{type:'image/png'});
-1344          if(navigator.canShare && navigator.canShare({files:[file]})){
-1345            try{ await navigator.share({files:[file],title:'Impulse — The Bridge',text:'My door: '+DOOR[score().rank[0]].n}); return resolve(); }
-1346            catch(e){ /* share cancelled or unsupported — fall through to download */ }
-1347          }
-1348          const url=URL.createObjectURL(blob);
-1349          const a=document.createElement('a');
-1350          a.href=url; a.download='impulse-the-bridge-result.png';
-1351          document.body.appendChild(a); a.click(); a.remove();
-1352          setTimeout(()=>URL.revokeObjectURL(url),4000);
-1353          resolve();
-1354        },'image/png');
-1355      });
-1356    } finally {
-1357      btn.disabled=false; btn.textContent=prevText;
-1358    }
-1359  }
-1360  
-1361  
+1285  function roundRect(ctx,x,y,w,h,r){
+1286    ctx.beginPath();
+1287    ctx.moveTo(x+r,y);
+1288    ctx.arcTo(x+w,y,x+w,y+h,r);
+1289    ctx.arcTo(x+w,y+h,x,y+h,r);
+1290    ctx.arcTo(x,y+h,x,y,r);
+1291    ctx.arcTo(x,y,x+w,y,r);
+1292    ctx.closePath();
+1293  }
+1294  function drawSpaced(ctx,text,cx,y,font,color,spacing){
+1295    ctx.font=font; ctx.fillStyle=color; ctx.textAlign='left';
+1296    const chars=[...text];
+1297    const widths=chars.map(ch=>ctx.measureText(ch).width);
+1298    const total=widths.reduce((a,b)=>a+b,0)+spacing*(chars.length-1);
+1299    let x=cx-total/2;
+1300    chars.forEach((ch,i)=>{ ctx.fillText(ch,x,y); x+=widths[i]+spacing; });
+1301  }
+1302  
+1303  async function buildShareCanvas(){
+1304    const r=score(), top=r.rank[0], T=S.T;
+1305    const W=1080,H=1350;
+1306    const cv=document.createElement('canvas');
+1307    cv.width=W; cv.height=H;
+1308    const c=cv.getContext('2d');
+1309  
+1310    const bgGrad=c.createLinearGradient(0,0,0,H);
+1311    bgGrad.addColorStop(0,'#0d0716'); bgGrad.addColorStop(1,'#08040e');
+1312    c.fillStyle=bgGrad; c.fillRect(0,0,W,H);
+1313    const glow=(x,y,rad,col,a)=>{
+1314      const g=c.createRadialGradient(x,y,0,x,y,rad);
+1315      g.addColorStop(0,`rgba(${col},${a})`); g.addColorStop(1,'rgba(0,0,0,0)');
+1316      c.fillStyle=g; c.fillRect(0,0,W,H);
+1317    };
+1318    glow(W*0.12,H*0.04,700,'122,35,56',.35);
+1319    glow(W*0.92,H*0.97,650,'106,86,168',.3);
+1320  
+1321    try{ await document.fonts.ready; }catch(e){}
+1322  
+1323    const gold='#d9a860', ink='#f4ece6', mut='#cbb8c6', dim='#ad99aa';
+1324  
+1325    drawSpaced(c,'IMPULSE · THE BRIDGE',W/2,120,'500 22px Inter, sans-serif',gold,6);
+1326  
+1327    c.textAlign='center';
+1328    c.fillStyle=mut; c.font='italic 300 32px "Cormorant Garamond", serif';
+1329    c.fillText('Your door is',W/2,220);
+1330  
+1331    c.fillStyle=gold; c.font='300 118px "Cormorant Garamond", serif';
+1332    c.fillText(DOOR[top].n,W/2,340);
+1333  
+1334    c.fillStyle=mut; c.font='300 30px Inter, sans-serif';
+1335    c.fillText(DOOR[top].s+'  ·  confidence: '+r.conf,W/2,392);
+1336  
+1337    let y=490;
+1338    r.rank.forEach(k=>{
+1339      c.textAlign='left';
+1340      c.fillStyle= k===top? gold: mut;
+1341      c.font='300 36px "Cormorant Garamond", serif';
+1342      c.fillText(DOOR[k].n,90,y);
+1343      c.textAlign='right';
+1344      c.fillStyle=gold; c.font='300 36px "Cormorant Garamond", serif';
+1345      c.fillText(Math.round(r.pct[k])+'%',W-90,y);
+1346  
+1347      const barY=y+22, barW=W-180;
+1348      c.fillStyle='rgba(255,255,255,.08)';
+1349      roundRect(c,90,barY,barW,10,5); c.fill();
+1350      const frac=Math.min(1,(r.pct[k]*1.9)/100);
+1351      c.fillStyle=DOOR_SOLID[k];
+1352      roundRect(c,90,barY,barW*frac,10,5); c.fill();
+1353      y+=115;
+1354    });
+1355  
+1356    const drivers=THREADS.filter(t=>['AUT','KIN','AMB','REG','PRS'].includes(t.k))
+1357      .map(t=>({...t,v:T[t.k],dev:Math.abs(T[t.k]-50)}))
+1358      .sort((a,b)=>b.dev-a.dev).slice(0,3);
+1359  
+1360    y+=30;
+1361    c.textAlign='left';
+1362    c.fillStyle=gold; c.font='500 22px Inter, sans-serif';
+1363    c.fillText('WHY',90,y);
+1364    y+=54;
+1365    drivers.forEach(d=>{
+1366      c.fillStyle=ink; c.font='300 32px "Cormorant Garamond", serif';
+1367      c.fillText(d.name,90,y);
+1368      c.textAlign='right';
+1369      c.fillStyle=dim; c.font='300 32px "Cormorant Garamond", serif';
+1370      c.fillText(Math.round(d.v),W-90,y);
+1371      c.textAlign='left';
+1372      y+=58;
+1373    });
+1374  
+1375    c.textAlign='center';
+1376    c.fillStyle=dim; c.font='300 22px Inter, sans-serif';
+1377    c.fillText('A structured mirror for the love / arranged marriage question.',W/2,H-88);
+1378    c.fillStyle=gold; c.font='300 24px Inter, sans-serif';
+1379    c.fillText(location.hostname||'Impulse · The Bridge',W/2,H-50);
+1380  
+1381    return cv;
+1382  }
+1383  
+1384  async function shareCard(){
+1385    const btn=el('shareBtn');
+1386    const prevText=btn.textContent;
+1387    btn.disabled=true; btn.textContent='Preparing…';
+1388    try{
+1389      const cv=await buildShareCanvas();
+1390      await new Promise(resolve=>{
+1391        cv.toBlob(async blob=>{
+1392          const file=new File([blob],'impulse-the-bridge-result.png',{type:'image/png'});
+1393          if(navigator.canShare && navigator.canShare({files:[file]})){
+1394            try{ await navigator.share({files:[file],title:'Impulse — The Bridge',text:'My door: '+DOOR[score().rank[0]].n}); return resolve(); }
+1395            catch(e){ /* share cancelled or unsupported — fall through to download */ }
+1396          }
+1397          const url=URL.createObjectURL(blob);
+1398          const a=document.createElement('a');
+1399          a.href=url; a.download='impulse-the-bridge-result.png';
+1400          document.body.appendChild(a); a.click(); a.remove();
+1401          setTimeout(()=>URL.revokeObjectURL(url),4000);
+1402          resolve();
+1403        },'image/png');
+1404      });
+1405    } finally {
+1406      btn.disabled=false; btn.textContent=prevText;
+1407    }
+1408  }
+1409  
+1410  
 ```
 
 ---
 
-### 8.4 · `index.html` — the 3D world
-
-The rooms, hearts, answer cards, the Mirror hall, the doors, movement, touch controls and the reading, all inside one function scope.
+### 8.5 · `index.html` — the 3D world
 
 ```js
    1  /* ═══════════════════════════════════════════════════════════════
@@ -2974,458 +3036,461 @@ The rooms, hearts, answer cards, the Mirror hall, the doors, movement, touch con
  814      const s=room.stations[si]; placeBeacon(s.x,s.z);
  815      showGo('Go to the heart ➜',goTarget);
  816    }else{
- 817      placePortal(room.exit.x,room.exit.z,room.exit.yaw); sfxDoor();
- 818      showGo(ci<5?'Next room ➜':'To the doors ➜',goTarget);
- 819      setHint(ci<5?'The way on is open. Walk into the light.':'Every room is done. Walk into the light.',5000);
- 820    }
- 821  }
- 822  function goTarget(){
- 823    if(mode!=='walk') return;
- 824    if(beacon.on) glideTo(beacon.x,beacon.z,Math.max(.4,room.trig-.6));
- 825    else if(portal.on) glideTo(portal.x,portal.z,.3);
- 826  }
- 827  function openStation(){
- 828    glide=null; hideBeacon(); hideGo(); setHint(''); sfxOpen();
- 829    if(atDoors) return openDoor();
- 830    if(ci===3) return openMirror();
- 831    mode='ask'; curQ=queue[si]; answering=false;
- 832    const s=room.stations[si];
- 833    presentQuestion(Math.atan2(-(s.x-P.x),-(s.z-P.z)),true);
- 834  }
- 835  function presentQuestion(yaw,animate){
- 836    const q=curQ, s=room.stations[si];
- 837    el('capK').textContent='Chapter '+CHAPTERS[ci].n+' · '+(si+1)+' of '+queue.length;
- 838    el('capS').innerHTML=q.s||''; el('capT').innerHTML=q.t;
- 839    const L=el('capList');
- 840    if(listMode){
- 841      L.innerHTML=q.o.map((o,i)=>`<button class="opt" type="button" data-i="${i}"><b>${i+1}</b><span>${o.t}</span></button>`).join('');
- 842      L.classList.add('on'); L.querySelectorAll('.opt').forEach(b=>b.onclick=()=>answer(+b.dataset.i));
- 843      el('capHow').textContent='';
- 844      clearCards(); capEl.classList.add('on');
- 845      turnTo(yaw,-.12,.6);
- 846      setTimeout(()=>{ const f=L.querySelector('.opt'); if(f) f.focus({preventScroll:true}); },80);
- 847    }else{
- 848      L.innerHTML=''; L.classList.remove('on');
- 849      el('capHow').textContent=IS_TOUCH?'Tap the card that is most true.':'Click the card that is most true, or press 1, 2, 3 or 4.';
- 850      capEl.classList.add('on');
- 851      const topFrac=(capEl.getBoundingClientRect().height+66)/innerHeight;
- 852      const fit=spawnCards(q.o,topFrac,yaw,s,animate);
- 853      turnTo(yaw,fit.pitch,animate?.6:.01);
- 854    }
- 855  }
- 856  function answer(i){
- 857    if(mode!=='ask'||answering||!curQ||i<0||i>=curQ.o.length) return;
- 858    answering=true;
- 859    const q=curQ, o=q.o[i], s=room.stations[si];
- 860    /* identical to pick() in index.html, so a 3D reading and a classic one are scored the same way */
- 861    apply(o.w);
- 862    if(q.acc) S.acc[q.acc]=o.v;
- 863    S.answers.push({q:q.t, a:o.t});
- 864    answered++; progress();
- 865  
- 866    sfxPick(i);
- 867    el('capList').querySelectorAll('.opt').forEach((b,j)=>{ b.disabled=true; if(j===i) b.classList.add('sel'); });
- 868    const c=cards[i];
- 869    if(c){
- 870      const wp=new THREE.Vector3(); c.m.getWorldPosition(wp); burst(wp.x,wp.y,wp.z,0xff8fab,44);
- 871      cards.forEach((cc,j)=>{ cc.live=false; const y0=cc.m.position.y;
- 872        tween(j===i?.85:.45,k=>{ if(j===i){ cc.m.position.y=y0+k*.5; cc.m.scale.setScalar(1.07+k*.12); cc.gl.material.opacity=(1-k)*.8; } else cc.m.scale.setScalar(Math.max(.01,1-k)); cc.m.material.opacity=1-k; }); });
- 873    }else burst(s.x,1.6,s.z,0xff8fab,44);
- 874    bloom(s.x,s.z,[0xff6f91,0xffd08a,0xc9a4ff,0xff9db8][i%4]);
- 875    setTimeout(()=>{
- 876      capEl.classList.remove('on'); clearCards(); curQ=null; answering=false; si++;
- 877      mode='walk'; turnTo(P.yaw,0,.5); nextStation();
- 878    }, CALM?300:950);
- 879  }
- 880  
- 881  /* ── the mirror ──────────────────────────────────────────────── */
- 882  const mirZ=(m,v,span)=>m.z+(v/100-.5)*span*m.side;
- 883  function openMirror(){
- 884    mode='mirror'; answering=false;
- 885    const m=room.mirrors[si], q=MIRROR[si], x0=P.x, z0=P.z;
- 886    tween(.8,k=>{ P.x=mix(x0,m.stand.x,k); P.z=mix(z0,m.stand.z,k); });
- 887    turnTo(m.yaw,-.02,.8);
- 888    focus={x:m.wx-m.side*.6,y:3.1,z:m.z};
- 889    el('capK').textContent='Chapter IV · The Mirror · '+(si+1)+' of '+MIRROR.length;
- 890    el('capS').innerHTML=q.s; el('capT').innerHTML=q.t;
- 891    el('capList').innerHTML=''; el('capList').classList.remove('on'); el('capHow').textContent='';
- 892    capEl.classList.add('on');
- 893    mirEl.innerHTML=`
- 894      <div class="mrow a"><div class="mlab"><span class="who">What I actually want</span><span class="val" id="va"></span></div>
- 895        <input type="range" id="sa" min="0" max="100" value="50" aria-label="What I actually want, from ${q.L} to ${q.R}">
- 896        <div class="ends"><span>${q.L}</span><span>${q.R}</span></div></div>
- 897      <div class="mrow b"><div class="mlab"><span class="who">What's expected of ${expectedOf()}</span><span class="val" id="vb"></span></div>
- 898        <input type="range" id="sb" min="0" max="100" value="50" aria-label="What's expected of ${expectedOf()}, from ${q.L} to ${q.R}">
- 899        <div class="ends"><span>${q.L}</span><span>${q.R}</span></div></div>
- 900      <p id="dtxt"></p>
- 901      <div class="mfoot"><span class="tnote">Move both. The light between the two figures is the measurement: <b id="dval">0</b></span>
- 902        <button class="btn" id="setB" type="button">Set</button></div>`;
- 903    mirEl.classList.add('on');
- 904    [m.silA,m.silB].forEach(sl=>tween(.8,k=>sl.material.opacity=k*.88));
- 905    [m.orbA,m.orbB,m.gA,m.gB,m.beam].forEach(o=>o.visible=true);
- 906    el('sa').oninput=updMirror; el('sb').oninput=updMirror; el('setB').onclick=mirrorSet;
- 907    updMirror();
- 908    setTimeout(()=>{ const a=el('sa'); if(a) a.focus({preventScroll:true}); },120);
- 909  }
- 910  function updMirror(){
- 911    const m=room.mirrors[si]; if(!m||!el('sa')) return;
- 912    const a=+el('sa').value, b=+el('sb').value, d=Math.abs(a-b);
- 913    const za=mirZ(m,a,1.2), zb=mirZ(m,b,1.2);
- 914    m.silA.position.z=za; m.silB.position.z=zb;
- 915    m.orbA.position.z=m.gA.position.z=za; m.orbB.position.z=m.gB.position.z=zb;
- 916    m.beam.position.z=(za+zb)/2; m.beam.scale.z=Math.max(.01,Math.abs(za-zb)); m.beam.material.opacity=d<6?.15:.9;
- 917    el('va').textContent=word(a); el('vb').textContent=word(b); el('dval').textContent=d;
- 918    el('dtxt').textContent = d<8 ? 'Aligned. You want what you were taught to want — that is low friction, and it is a strength.'
- 919      : d<25 ? 'A small gap. Manageable, but it will show up in the small decisions.'
- 920      : d<45 ? 'A real gap. You are carrying a script that is not yours.'
- 921      : 'A wide gap. Every decision here will be a negotiation with a room that is not present.';
- 922  }
- 923  function mirrorSet(){
- 924    if(mode!=='mirror'||answering) return; answering=true;
- 925    const m=room.mirrors[si], q=MIRROR[si], a=+el('sa').value, b=+el('sb').value;
- 926    /* identical to mirrorNext() in index.html */
- 927    S.mirrors.push({t:q.t,a,b,d:Math.abs(a-b)});
- 928    answered++; progress();
- 929    if(S.mirrors.length===MIRROR.length){
- 930      const avg=S.mirrors.reduce((s,x)=>s+x.d,0)/S.mirrors.length;
- 931      S.T.PRS=clamp(avg*1.55);
- 932      S.coh=clamp(S.coh-S.T.PRS*0.28);
- 933      paintRail();
- 934    }
- 935    sfxPick(2); burst(m.wx-m.side*.4,2.4,m.z,0xffd08a,44);
- 936    tween(.9,k=>{ m.silA.material.opacity=.88*(1-k); m.silB.material.opacity=.88*(1-k); m.done.material.opacity=k*.9; },
- 937      ()=>[m.orbA,m.orbB,m.gA,m.gB,m.beam].forEach(o=>o.visible=false));
- 938    bloom(m.side*2.7,m.z,[0xff6f91,0xc9a4ff][si%2]);
- 939    setTimeout(()=>{ mirEl.classList.remove('on'); capEl.classList.remove('on'); answering=false; si++; mode='walk'; turnTo(0,0,.6); nextStation(); }, CALM?300:950);
- 940  }
- 941  
- 942  /* ── between rooms ───────────────────────────────────────────── */
- 943  function enterPortal(){
- 944    if(mode!=='walk') return;
- 945    mode='busy'; glide=null; hideGo(); setHint(''); sfxDoor();
- 946    fadeThrough(()=>{ hidePortal(); if(ci<5) goChapter(ci+1); else enterDoors(); });
- 947  }
- 948  
- 949  /* ── the doors ───────────────────────────────────────────────── */
- 950  function enterDoors(){
- 951    const r=score(), top=r.rank[0], f=failure(top), C=convene(r);
- 952    FINISHED=true;
- 953    const archived=saveRecord(r,f,C);
- 954    RES={r,top,f,C,archived,ask:theAsk(top)};
- 955    el('prog').firstElementChild.style.width='100%'; braid=1;
- 956    ci=6; atDoors=true; queue=[]; si=0;
- 957    loadRoom(()=>roomVerdict(r,C.vetoed));
- 958    hideStage(); hud.classList.add('on');
- 959    el('chapmark').textContent='The Doors';
- 960    const w=room.win; room.stations=[{x:w.x*.74,z:w.z*.74}];
- 961    mode='walk'; placeBeacon(room.stations[0].x,room.stations[0].z);
- 962    showGo('Open my door ➜',goTarget);
- 963    setHint('Your door is lit: <b>'+DOOR[top].n+'</b>. Walk to it to open your reading.',7000);
- 964  }
- 965  function openDoor(){
- 966    mode='busy';
- 967    const w=room.win;
- 968    turnTo(Math.atan2(-(w.x-P.x),-(w.z-P.z)),.12,.7);
- 969    const open=RES.C.vetoed?-.32:-1.35;
- 970    tween(1.5,k=>{ w.piv.rotation.y=open*k; });
- 971    sfxDoor(); burst(w.x,2.2,w.z,DOOR_HEX[RES.top],70);
- 972    if(RES.C.vetoed) setHint('Not yet. Readiness holds this door for now — it is still yours.',3600);
- 973    setTimeout(()=>fadeThrough(showReading),RES.C.vetoed?2700:1800);
- 974  }
- 975  
- 976  /* ── the reading ─────────────────────────────────────────────── */
- 977  function showReading(){
- 978    mode='reading'; hud.classList.remove('on'); hideGo(); setHint('');
- 979    const {r,top,f,C,archived,ask}=RES, T=S.T, second=r.rank[1];
- 980    const drivers=THREADS.filter(t=>['AUT','KIN','AMB','REG','PRS'].includes(t.k))
- 981      .map(t=>({...t,v:T[t.k],dev:Math.abs(T[t.k]-50)})).sort((a,b)=>b.dev-a.dev).slice(0,3);
- 982    const e=S.acc.expected, mt=S.acc.importance, tension=e!==null&&mt!==null&&e<=1&&mt>=2;
- 983    const agent=a=>`<div class="agent" style="border-left-color:${a.seated?a.c:'rgba(255,255,255,.22)'}">
- 984        <div class="ahead" style="color:${a.c}">${a.name}<span>${a.veto?'holds the door shut':a.lean?'leans '+DOOR[a.lean].n:'abstains'} · ${a.seated?'seated':'consulted, not seated'} · relevance ${a.rel}</span></div>
- 985        <p>${a.finding}</p><p class="tnote" style="margin-top:6px">Watching for: ${a.concern}</p></div>`;
- 986    showStage(`<div class="wrap">
- 987      <div class="kicker">The Reading · ${S.name.replace(/</g,'&lt;')}</div>
- 988      <h2 class="big">Your door is<br><span>${DOOR[top].n}</span></h2>
- 989      <p class="muted" style="margin-top:10px">${DOOR[top].s} · confidence: <em>${r.conf}</em></p>
- 990      <div class="rule"></div>
- 991      <p class="lead">${DOOR[top].line}</p>
- 992  
- 993      <div class="card"><div class="tag">The three doors</div>
- 994        ${r.rank.map(k=>`<div class="door ${k===top?'win':''}"><div class="dhead"><span class="dname">${DOOR[k].n}</span><span>${Math.round(r.pct[k])}%</span></div>
- 995          <div class="dbar"><i data-w="${r.pct[k]*1.9}" style="background:${DOOR_CSS[k]}"></i></div><div class="dsub">${DOOR[k].s}</div></div>`).join('')}</div>
- 996      ${r.conf==='Split'?`<div class="card warn"><div class="tag">Split result</div><p>Your top two doors are within ${r.gap.toFixed(1)} points. That is not a measurement failure — it is the finding. You are genuinely two people on this question, and whichever door you take, the other one stays in the house with you.</p></div>`:''}
+ 817      if(ci===5&&!RES) finalizeReading();          // the last item is answered: the reading is complete and saved now
+ 818      placePortal(room.exit.x,room.exit.z,room.exit.yaw); sfxDoor();
+ 819      showGo(ci<5?'Next room ➜':'To the doors ➜',goTarget);
+ 820      setHint(ci<5?'The way on is open. Walk into the light.':'Your reading is saved. Walk into the light to open your door.',6000);
+ 821    }
+ 822  }
+ 823  function goTarget(){
+ 824    if(mode!=='walk') return;
+ 825    if(beacon.on) glideTo(beacon.x,beacon.z,Math.max(.4,room.trig-.6));
+ 826    else if(portal.on) glideTo(portal.x,portal.z,.3);
+ 827  }
+ 828  function openStation(){
+ 829    glide=null; hideBeacon(); hideGo(); setHint(''); sfxOpen();
+ 830    if(atDoors) return openDoor();
+ 831    if(ci===3) return openMirror();
+ 832    mode='ask'; curQ=queue[si]; answering=false;
+ 833    const s=room.stations[si];
+ 834    presentQuestion(Math.atan2(-(s.x-P.x),-(s.z-P.z)),true);
+ 835  }
+ 836  function presentQuestion(yaw,animate){
+ 837    const q=curQ, s=room.stations[si];
+ 838    el('capK').textContent='Chapter '+CHAPTERS[ci].n+' · '+(si+1)+' of '+queue.length;
+ 839    el('capS').innerHTML=q.s||''; el('capT').innerHTML=q.t;
+ 840    const L=el('capList');
+ 841    if(listMode){
+ 842      L.innerHTML=q.o.map((o,i)=>`<button class="opt" type="button" data-i="${i}"><b>${i+1}</b><span>${o.t}</span></button>`).join('');
+ 843      L.classList.add('on'); L.querySelectorAll('.opt').forEach(b=>b.onclick=()=>answer(+b.dataset.i));
+ 844      el('capHow').textContent='';
+ 845      clearCards(); capEl.classList.add('on');
+ 846      turnTo(yaw,-.12,.6);
+ 847      setTimeout(()=>{ const f=L.querySelector('.opt'); if(f) f.focus({preventScroll:true}); },80);
+ 848    }else{
+ 849      L.innerHTML=''; L.classList.remove('on');
+ 850      el('capHow').textContent=IS_TOUCH?'Tap the card that is most true.':'Click the card that is most true, or press 1, 2, 3 or 4.';
+ 851      capEl.classList.add('on');
+ 852      const topFrac=(capEl.getBoundingClientRect().height+66)/innerHeight;
+ 853      const fit=spawnCards(q.o,topFrac,yaw,s,animate);
+ 854      turnTo(yaw,fit.pitch,animate?.6:.01);
+ 855    }
+ 856  }
+ 857  function answer(i){
+ 858    if(mode!=='ask'||answering||!curQ||i<0||i>=curQ.o.length) return;
+ 859    answering=true;
+ 860    const q=curQ, o=q.o[i], s=room.stations[si];
+ 861    /* identical to pick() in index.html, so a 3D reading and a classic one are scored the same way */
+ 862    apply(o.w);
+ 863    if(q.acc) S.acc[q.acc]=o.v;
+ 864    S.answers.push({q:q.t, a:o.t});
+ 865    answered++; progress();
+ 866  
+ 867    sfxPick(i);
+ 868    el('capList').querySelectorAll('.opt').forEach((b,j)=>{ b.disabled=true; if(j===i) b.classList.add('sel'); });
+ 869    const c=cards[i];
+ 870    if(c){
+ 871      const wp=new THREE.Vector3(); c.m.getWorldPosition(wp); burst(wp.x,wp.y,wp.z,0xff8fab,44);
+ 872      cards.forEach((cc,j)=>{ cc.live=false; const y0=cc.m.position.y;
+ 873        tween(j===i?.85:.45,k=>{ if(j===i){ cc.m.position.y=y0+k*.5; cc.m.scale.setScalar(1.07+k*.12); cc.gl.material.opacity=(1-k)*.8; } else cc.m.scale.setScalar(Math.max(.01,1-k)); cc.m.material.opacity=1-k; }); });
+ 874    }else burst(s.x,1.6,s.z,0xff8fab,44);
+ 875    bloom(s.x,s.z,[0xff6f91,0xffd08a,0xc9a4ff,0xff9db8][i%4]);
+ 876    setTimeout(()=>{
+ 877      capEl.classList.remove('on'); clearCards(); curQ=null; answering=false; si++;
+ 878      mode='walk'; turnTo(P.yaw,0,.5); nextStation();
+ 879    }, CALM?300:950);
+ 880  }
+ 881  
+ 882  /* ── the mirror ──────────────────────────────────────────────── */
+ 883  const mirZ=(m,v,span)=>m.z+(v/100-.5)*span*m.side;
+ 884  function openMirror(){
+ 885    mode='mirror'; answering=false;
+ 886    const m=room.mirrors[si], q=MIRROR[si], x0=P.x, z0=P.z;
+ 887    tween(.8,k=>{ P.x=mix(x0,m.stand.x,k); P.z=mix(z0,m.stand.z,k); });
+ 888    turnTo(m.yaw,-.02,.8);
+ 889    focus={x:m.wx-m.side*.6,y:3.1,z:m.z};
+ 890    el('capK').textContent='Chapter IV · The Mirror · '+(si+1)+' of '+MIRROR.length;
+ 891    el('capS').innerHTML=q.s; el('capT').innerHTML=q.t;
+ 892    el('capList').innerHTML=''; el('capList').classList.remove('on'); el('capHow').textContent='';
+ 893    capEl.classList.add('on');
+ 894    mirEl.innerHTML=`
+ 895      <div class="mrow a"><div class="mlab"><span class="who">What I actually want</span><span class="val" id="va"></span></div>
+ 896        <input type="range" id="sa" min="0" max="100" value="50" aria-label="What I actually want, from ${q.L} to ${q.R}">
+ 897        <div class="ends"><span>${q.L}</span><span>${q.R}</span></div></div>
+ 898      <div class="mrow b"><div class="mlab"><span class="who">What's expected of ${expectedOf()}</span><span class="val" id="vb"></span></div>
+ 899        <input type="range" id="sb" min="0" max="100" value="50" aria-label="What's expected of ${expectedOf()}, from ${q.L} to ${q.R}">
+ 900        <div class="ends"><span>${q.L}</span><span>${q.R}</span></div></div>
+ 901      <p id="dtxt"></p>
+ 902      <div class="mfoot"><span class="tnote">Move both. The light between the two figures is the measurement: <b id="dval">0</b></span>
+ 903        <button class="btn" id="setB" type="button">Set</button></div>`;
+ 904    mirEl.classList.add('on');
+ 905    [m.silA,m.silB].forEach(sl=>tween(.8,k=>sl.material.opacity=k*.88));
+ 906    [m.orbA,m.orbB,m.gA,m.gB,m.beam].forEach(o=>o.visible=true);
+ 907    el('sa').oninput=updMirror; el('sb').oninput=updMirror; el('setB').onclick=mirrorSet;
+ 908    updMirror();
+ 909    setTimeout(()=>{ const a=el('sa'); if(a) a.focus({preventScroll:true}); },120);
+ 910  }
+ 911  function updMirror(){
+ 912    const m=room.mirrors[si]; if(!m||!el('sa')) return;
+ 913    const a=+el('sa').value, b=+el('sb').value, d=Math.abs(a-b);
+ 914    const za=mirZ(m,a,1.2), zb=mirZ(m,b,1.2);
+ 915    m.silA.position.z=za; m.silB.position.z=zb;
+ 916    m.orbA.position.z=m.gA.position.z=za; m.orbB.position.z=m.gB.position.z=zb;
+ 917    m.beam.position.z=(za+zb)/2; m.beam.scale.z=Math.max(.01,Math.abs(za-zb)); m.beam.material.opacity=d<6?.15:.9;
+ 918    el('va').textContent=word(a); el('vb').textContent=word(b); el('dval').textContent=d;
+ 919    el('dtxt').textContent = d<8 ? 'Aligned. You want what you were taught to want — that is low friction, and it is a strength.'
+ 920      : d<25 ? 'A small gap. Manageable, but it will show up in the small decisions.'
+ 921      : d<45 ? 'A real gap. You are carrying a script that is not yours.'
+ 922      : 'A wide gap. Every decision here will be a negotiation with a room that is not present.';
+ 923  }
+ 924  function mirrorSet(){
+ 925    if(mode!=='mirror'||answering) return; answering=true;
+ 926    const m=room.mirrors[si], q=MIRROR[si], a=+el('sa').value, b=+el('sb').value;
+ 927    /* identical to mirrorNext() in index.html */
+ 928    S.mirrors.push({t:q.t,a,b,d:Math.abs(a-b)});
+ 929    answered++; progress();
+ 930    if(S.mirrors.length===MIRROR.length){
+ 931      const avg=S.mirrors.reduce((s,x)=>s+x.d,0)/S.mirrors.length;
+ 932      S.T.PRS=clamp(avg*1.55);
+ 933      S.coh=clamp(S.coh-S.T.PRS*0.28);
+ 934      paintRail();
+ 935    }
+ 936    sfxPick(2); burst(m.wx-m.side*.4,2.4,m.z,0xffd08a,44);
+ 937    tween(.9,k=>{ m.silA.material.opacity=.88*(1-k); m.silB.material.opacity=.88*(1-k); m.done.material.opacity=k*.9; },
+ 938      ()=>[m.orbA,m.orbB,m.gA,m.gB,m.beam].forEach(o=>o.visible=false));
+ 939    bloom(m.side*2.7,m.z,[0xff6f91,0xc9a4ff][si%2]);
+ 940    setTimeout(()=>{ mirEl.classList.remove('on'); capEl.classList.remove('on'); answering=false; si++; mode='walk'; turnTo(0,0,.6); nextStation(); }, CALM?300:950);
+ 941  }
+ 942  
+ 943  /* ── between rooms ───────────────────────────────────────────── */
+ 944  function enterPortal(){
+ 945    if(mode!=='walk') return;
+ 946    mode='busy'; glide=null; hideGo(); setHint(''); sfxDoor();
+ 947    fadeThrough(()=>{ hidePortal(); if(ci<5) goChapter(ci+1); else enterDoors(); });
+ 948  }
+ 949  
+ 950  /* ── the doors ───────────────────────────────────────────────── */
+ 951  function finalizeReading(){
+ 952    const r=score(), top=r.rank[0], f=failure(top), C=convene(r);
+ 953    FINISHED=true;
+ 954    const archived=saveRecord(r,f,C);
+ 955    RES={r,top,f,C,archived,ask:theAsk(top)};
+ 956  }
+ 957  function enterDoors(){
+ 958    if(!RES) finalizeReading();
+ 959    const {r,top,C}=RES;
+ 960    el('prog').firstElementChild.style.width='100%'; braid=1;
+ 961    ci=6; atDoors=true; queue=[]; si=0;
+ 962    loadRoom(()=>roomVerdict(r,C.vetoed));
+ 963    hideStage(); hud.classList.add('on');
+ 964    el('chapmark').textContent='The Doors';
+ 965    const w=room.win; room.stations=[{x:w.x*.74,z:w.z*.74}];
+ 966    mode='walk'; placeBeacon(room.stations[0].x,room.stations[0].z);
+ 967    showGo('Open my door ➜',goTarget);
+ 968    setHint('Your door is lit: <b>'+DOOR[top].n+'</b>. Walk to it to open your reading.',7000);
+ 969  }
+ 970  function openDoor(){
+ 971    mode='busy';
+ 972    const w=room.win;
+ 973    turnTo(Math.atan2(-(w.x-P.x),-(w.z-P.z)),.12,.7);
+ 974    const open=RES.C.vetoed?-.32:-1.35;
+ 975    tween(1.5,k=>{ w.piv.rotation.y=open*k; });
+ 976    sfxDoor(); burst(w.x,2.2,w.z,DOOR_HEX[RES.top],70);
+ 977    if(RES.C.vetoed) setHint('Not yet. Readiness holds this door for now — it is still yours.',3600);
+ 978    setTimeout(()=>fadeThrough(showReading),RES.C.vetoed?2700:1800);
+ 979  }
+ 980  
+ 981  /* ── the reading ─────────────────────────────────────────────── */
+ 982  function showReading(){
+ 983    mode='reading'; hud.classList.remove('on'); hideGo(); setHint('');
+ 984    const {r,top,f,C,archived,ask}=RES, T=S.T, second=r.rank[1];
+ 985    const drivers=THREADS.filter(t=>['AUT','KIN','AMB','REG','PRS'].includes(t.k))
+ 986      .map(t=>({...t,v:T[t.k],dev:Math.abs(T[t.k]-50)})).sort((a,b)=>b.dev-a.dev).slice(0,3);
+ 987    const e=S.acc.expected, mt=S.acc.importance, tension=e!==null&&mt!==null&&e<=1&&mt>=2;
+ 988    const agent=a=>`<div class="agent" style="border-left-color:${a.seated?a.c:'rgba(255,255,255,.22)'}">
+ 989        <div class="ahead" style="color:${a.c}">${a.name}<span>${a.veto?'holds the door shut':a.lean?'leans '+DOOR[a.lean].n:'abstains'} · ${a.seated?'seated':'consulted, not seated'} · relevance ${a.rel}</span></div>
+ 990        <p>${a.finding}</p><p class="tnote" style="margin-top:6px">Watching for: ${a.concern}</p></div>`;
+ 991    showStage(`<div class="wrap">
+ 992      <div class="kicker">The Reading · ${S.name.replace(/</g,'&lt;')}</div>
+ 993      <h2 class="big">Your door is<br><span>${DOOR[top].n}</span></h2>
+ 994      <p class="muted" style="margin-top:10px">${DOOR[top].s} · confidence: <em>${r.conf}</em></p>
+ 995      <div class="rule"></div>
+ 996      <p class="lead">${DOOR[top].line}</p>
  997  
- 998      <div class="card"><div class="tag">The eight threads</div>
- 999        ${THREADS.map(t=>`<div class="trow"><span>${t.name}</span><span class="tbar"><i data-w="${T[t.k]}" style="background:${t.c}"></i></span><span class="tval">${Math.round(T[t.k])}</span></div>
-1000          <div class="tnote" style="margin:2px 0 6px">${NOTE[t.k](T[t.k])}</div>`).join('')}</div>
-1001  
-1002      <div class="card"><div class="tag">Why</div>
-1003        <p>Three threads decided this, in this order:</p>
-1004        ${drivers.map(d=>`<p><em>${d.name} — ${Math.round(d.v)}.</em> ${NOTE[d.k](d.v)}</p>`).join('')}
-1005        <p>Your runner-up is <em>${DOOR[second].n}</em>. Under stress, people do not stay at their strongest door. They drift to their second.</p></div>
+ 998      <div class="card"><div class="tag">The three doors</div>
+ 999        ${r.rank.map(k=>`<div class="door ${k===top?'win':''}"><div class="dhead"><span class="dname">${DOOR[k].n}</span><span>${Math.round(r.pct[k])}%</span></div>
+1000          <div class="dbar"><i data-w="${r.pct[k]*1.9}" style="background:${DOOR_CSS[k]}"></i></div><div class="dsub">${DOOR[k].s}</div></div>`).join('')}</div>
+1001      ${r.conf==='Split'?`<div class="card warn"><div class="tag">Split result</div><p>Your top two doors are within ${r.gap.toFixed(1)} points. That is not a measurement failure — it is the finding. You are genuinely two people on this question, and whichever door you take, the other one stays in the house with you.</p></div>`:''}
+1002  
+1003      <div class="card"><div class="tag">The eight threads</div>
+1004        ${THREADS.map(t=>`<div class="trow"><span>${t.name}</span><span class="tbar"><i data-w="${T[t.k]}" style="background:${t.c}"></i></span><span class="tval">${Math.round(T[t.k])}</span></div>
+1005          <div class="tnote" style="margin:2px 0 6px">${NOTE[t.k](T[t.k])}</div>`).join('')}</div>
 1006  
-1007      <div class="card"><div class="tag">The council · how the reading was decided</div>
-1008        <p class="tnote">${C.routerNote}</p>
-1009        ${C.reports.map(agent).join('')}
-1010        <div class="tag" style="margin-top:16px">The synthesiser</div>
-1011        ${C.councilTop?`<p class="tnote">Weighted vote of the seated agents: ${DOOR[C.councilTop].n} ${C.councilShare}% · arithmetic engine: ${DOOR[C.engineTop].n} · ${C.dissent?'they disagree':'they agree'}</p>`:''}
-1012        <p>${C.note}</p></div>
-1013  
-1014      <div class="card warn"><div class="tag">Your failure mode</div><h3>${f.n}</h3>${f.p.map(p=>`<p>${p}</p>`).join('')}</div>
-1015      <div class="card good"><div class="tag">Your ask — what to actually look for</div>${ask.map(a=>`<p>${a}</p>`).join('')}</div>
-1016      <div class="card"><div class="tag">The invoice</div><p>Every door has a price. Yours:</p><p><em>${INVOICE[top]}</em></p></div>
-1017  
-1018      ${e!==null&&mt!==null?`<div class="card ${tension?'warn':''}"><div class="tag">Family acceptance — recorded, not scored</div>
-1019        <p>You expect that your family <em>${ACC_EXPECT[e]}</em> a partner you chose yourself, and you said their acceptance <em>${ACC_MATTER[mt]}</em>.</p>
-1020        ${tension?'<p>That is the pairing to talk through before any door: you expect little acceptance, and you need a lot of it.</p>':''}
-1021        <p class="tnote">These two answers do not change your door. They are kept because some research suggests that whether a family accepts a chosen partner matters to how the marriage feels afterwards.</p></div>`:''}
+1007      <div class="card"><div class="tag">Why</div>
+1008        <p>Three threads decided this, in this order:</p>
+1009        ${drivers.map(d=>`<p><em>${d.name} — ${Math.round(d.v)}.</em> ${NOTE[d.k](d.v)}</p>`).join('')}
+1010        <p>Your runner-up is <em>${DOOR[second].n}</em>. Under stress, people do not stay at their strongest door. They drift to their second.</p></div>
+1011  
+1012      <div class="card"><div class="tag">The council · how the reading was decided</div>
+1013        <p class="tnote">${C.routerNote}</p>
+1014        ${C.reports.map(agent).join('')}
+1015        <div class="tag" style="margin-top:16px">The synthesiser</div>
+1016        ${C.councilTop?`<p class="tnote">Weighted vote of the seated agents: ${DOOR[C.councilTop].n} ${C.councilShare}% · arithmetic engine: ${DOOR[C.engineTop].n} · ${C.dissent?'they disagree':'they agree'}</p>`:''}
+1017        <p>${C.note}</p></div>
+1018  
+1019      <div class="card warn"><div class="tag">Your failure mode</div><h3>${f.n}</h3>${f.p.map(p=>`<p>${p}</p>`).join('')}</div>
+1020      <div class="card good"><div class="tag">Your ask — what to actually look for</div>${ask.map(a=>`<p>${a}</p>`).join('')}</div>
+1021      <div class="card"><div class="tag">The invoice</div><p>Every door has a price. Yours:</p><p><em>${INVOICE[top]}</em></p></div>
 1022  
-1023      <div class="card ${T.RDY<45?'warn':'good'}"><div class="tag">Readiness — asked separately, on purpose</div>
-1024        <p><em>${Math.round(T.RDY)} / 100.</em> ${NOTE.RDY(T.RDY)}</p>
-1025        ${T.RDY<45?`<p>Readiness and path are different questions. You can be a textbook ${DOOR[top].n} temperament and still not be ready to marry anyone yet. It is not a flaw. It is a date on a calendar you have not reached.</p>`
-1026        :`<p>Path tells you which door. Readiness tells you whether to walk through it this year. Yours says you can.</p>`}</div>
+1023      ${e!==null&&mt!==null?`<div class="card ${tension?'warn':''}"><div class="tag">Family acceptance — recorded, not scored</div>
+1024        <p>You expect that your family <em>${ACC_EXPECT[e]}</em> a partner you chose yourself, and you said their acceptance <em>${ACC_MATTER[mt]}</em>.</p>
+1025        ${tension?'<p>That is the pairing to talk through before any door: you expect little acceptance, and you need a lot of it.</p>':''}
+1026        <p class="tnote">These two answers do not change your door. They are kept because some research suggests that whether a family accepts a chosen partner matters to how the marriage feels afterwards.</p></div>`:''}
 1027  
-1028      ${T.PRS>40?`<div class="card"><div class="tag">The mirror — what it caught</div>
-1029        <p>Across six mirrors, the average distance between <em>what you want</em> and <em>what you believe is expected of ${expectedOf()}</em> was <em>${Math.round(T.PRS/1.55)} points</em>.</p>
-1030        <p>The widest gap you carried: <em>"${S.mirrors.slice().sort((a,b)=>b.d-a.d)[0].t}"</em></p></div>`:''}
-1031      ${S.external?`<div class="card warn"><div class="tag">One more thing</div><p>You said the choice would change if nobody were watching. Everything in this reading still holds — but read it knowing that the person who answered was not entirely alone in the room.</p></div>`:''}
+1028      <div class="card ${T.RDY<45?'warn':'good'}"><div class="tag">Readiness — asked separately, on purpose</div>
+1029        <p><em>${Math.round(T.RDY)} / 100.</em> ${NOTE.RDY(T.RDY)}</p>
+1030        ${T.RDY<45?`<p>Readiness and path are different questions. You can be a textbook ${DOOR[top].n} temperament and still not be ready to marry anyone yet. It is not a flaw. It is a date on a calendar you have not reached.</p>`
+1031        :`<p>Path tells you which door. Readiness tells you whether to walk through it this year. Yours says you can.</p>`}</div>
 1032  
-1033      <div class="foot">This is not a prediction. It is a structured mirror: it told you what you already told it, arranged so you could see the shape.<br>
-1034        ${archived?'This reading was archived '+(cloudOn()?'to the central database':'on this device')+'. It appears in the admin dashboard.<br>':''}
-1035        Impulse · The Bridge in 3D · ${new Date().getFullYear()}</div>
-1036      <div class="acts">
-1037        <button class="btn" id="againB" type="button">Walk among the doors</button>
-1038        <button class="btn ghost" type="button" onclick="window.print()">Save this reading</button>
-1039        <button class="btn ghost" type="button" onclick="location.reload()">Begin again</button>
-1040      </div>
-1041    </div>`, true);
-1042    setTimeout(()=>stage.querySelectorAll('.dbar i,.tbar i').forEach(n=>n.style.width=Math.min(100,+n.dataset.w)+'%'),260);
-1043    el('againB').onclick=()=>{ hideStage(); mode='walk'; hud.classList.add('on'); showGo('My reading ➜',showReading); setHint('Wander as long as you like. The reading is one tap away.',5000); };
-1044  }
-1045  
-1046  /* ── 8. MOVING AND TOUCHING ──────────────────────────────────── */
-1047  const keys={}, mouse={x:0,y:0,has:false}, ndc=new THREE.Vector2();
-1048  const look={id:null,x:0,y:0,moved:0};
-1049  const joy={on:false,x:0,y:0,id:null};
-1050  let glide=null;
-1051  function glideTo(x,z,stop){ glide={x,z,stop:stop===undefined?1.2:stop}; }
-1052  
-1053  function stepPlayer(dt){
-1054    if(mode!=='walk') return;
-1055    let f=0, s=0, turn=0;
-1056    if(keys.w||keys.arrowup) f+=1;   if(keys.s||keys.arrowdown) f-=1;
-1057    if(keys.a) s-=1;                  if(keys.d) s+=1;
-1058    if(keys.arrowleft||keys.q) turn+=1; if(keys.arrowright||keys.e) turn-=1;
-1059    if(joy.on){ f-=joy.y; turn-=joy.x*.9; }
-1060    if(f||s||turn) glide=null;
-1061    P.yaw+=turn*dt*1.9;
-1062    let dx=0, dz=0;
-1063    if(glide){
-1064      const gx=glide.x-P.x, gz=glide.z-P.z, d=Math.hypot(gx,gz);
-1065      if(d<=glide.stop+.02) glide=null;
-1066      else{
-1067        P.yaw+=angDiff(Math.atan2(-gx,-gz),P.yaw)*Math.min(1,dt*4);
-1068        P.pitch+=(0-P.pitch)*Math.min(1,dt*3);
-1069        const st=Math.min(d-glide.stop,3.8*dt); dx=gx/d*st; dz=gz/d*st;
-1070      }
-1071    }else if(f||s){
-1072      const n=Math.max(1,Math.hypot(f,s)), sp=(keys.shift?5.2:3.2)*dt;
-1073      f/=n; s/=n;
-1074      const fx=-Math.sin(P.yaw), fz=-Math.cos(P.yaw), rx=Math.cos(P.yaw), rz=-Math.sin(P.yaw);
-1075      dx=(fx*f+rx*s)*sp; dz=(fz*f+rz*s)*sp;
-1076    }
-1077    if(dx||dz){
-1078      const ox=P.x, oz=P.z;
-1079      P.x+=dx; P.z+=dz; collide();
-1080      const moved=Math.hypot(P.x-ox,P.z-oz);
-1081      P.bob+=moved*3.2;
-1082      if(glide && moved<dt*.2) glide=null;           // stuck against something: stop gliding
-1083    }
-1084  }
-1085  function collide(){
-1086    const b=room.bounds;
-1087    if(room.round){ const d=Math.hypot(P.x,P.z), m=room.round-.6; if(d>m){ P.x*=m/d; P.z*=m/d; } }
-1088    else{ P.x=clamp(P.x,b.x0+.4,b.x1-.4); P.z=clamp(P.z,b.z0+.4,b.z1-.4); }
-1089    for(const s of room.solids){ const dx=P.x-s.x, dz=P.z-s.z, d=Math.hypot(dx,dz), m=s.r+.3; if(d<m&&d>1e-4){ P.x=s.x+dx/d*m; P.z=s.z+dz/d*m; } }
-1090  }
-1091  function castFrom(cx,cy){ ndc.set(cx/innerWidth*2-1,-(cy/innerHeight)*2+1); raycaster.setFromCamera(ndc,camera); }
-1092  function pickCurio(){
-1093    if(!room||!room.curios.length) return null;
-1094    const h=raycaster.intersectObjects(room.curios.map(c=>c.o),false);
-1095    return h.length&&h[0].distance<12 ? room.curios.find(c=>c.o===h[0].object) : null;
-1096  }
-1097  function poke(c){
-1098    const o=c.o; if(o.userData.poking) return; o.userData.poking=true;
-1099    const s0=o.scale.clone();
-1100    tween(.55,k=>{ const f=1+Math.sin(k*Math.PI)*.25; o.scale.set(s0.x*f,s0.y*f,s0.z*f); },()=>{ o.scale.copy(s0); o.userData.poking=false; });
-1101    const wp=new THREE.Vector3(); o.getWorldPosition(wp); burst(wp.x,wp.y,wp.z,c.color,24); sfxTouch();
-1102    const w=WHISPER[Math.min(ci<0?0:ci,WHISPER.length-1)]; setHint('<i>'+w[Math.floor(Math.random()*w.length)]+'</i>',3200);
-1103  }
-1104  function ripple(x,z){
-1105    if(!room) return;
-1106    const m=new THREE.Mesh(new THREE.RingGeometry(.25,.32,32),addv(0xffd08a,.9)); m.rotation.x=-Math.PI/2; m.position.set(x,.05,z); room.g.add(m);
-1107    tween(.7,k=>{ m.scale.setScalar(1+k*2); m.material.opacity=.9*(1-k); },()=>{ if(room) room.g.remove(m); m.geometry.dispose(); m.material.dispose(); });
-1108  }
-1109  function clickAt(cx,cy){
-1110    castFrom(cx,cy);
-1111    if(mode==='ask'){
-1112      const h=raycaster.intersectObjects(cards.map(c=>c.m));
-1113      if(h.length) answer(cards.findIndex(c=>c.m===h[0].object));
-1114      return;
-1115    }
-1116    if(mode!=='walk') return;
-1117    const objs=[]; if(beacon.on) objs.push(beacon.hit); if(portal.on) objs.push(portal.hit);
-1118    if(objs.length && raycaster.intersectObjects(objs).length){ goTarget(); return; }
-1119    const cur=pickCurio(); if(cur){ poke(cur); return; }
-1120    const h=raycaster.intersectObject(room.g,true).filter(x=>x.object.isMesh);
-1121    if(h.length && h[0].point.y<.4 && h[0].distance<32){ glideTo(h[0].point.x,h[0].point.z,.1); ripple(h[0].point.x,h[0].point.z); }
-1122  }
-1123  function hoverCheck(){
-1124    if(!mouse.has||!room) return;
-1125    if(look.id!==null&&look.moved>8){ gl.classList.remove('point'); return; }
-1126    castFrom(mouse.x,mouse.y);
-1127    let pointer=false; hoverGlow.visible=false;
-1128    if(mode==='ask'){
-1129      const live=cards.filter(c=>c.live), h=raycaster.intersectObjects(live.map(c=>c.m));
-1130      hoverCard=h.length?cards.findIndex(c=>c.m===h[0].object):-1; pointer=hoverCard>=0;
-1131    }else if(mode==='walk'){
-1132      const objs=[]; if(beacon.on) objs.push(beacon.hit); if(portal.on) objs.push(portal.hit);
-1133      if(objs.length&&raycaster.intersectObjects(objs).length) pointer=true;
-1134      else{ const c=pickCurio(); if(c){ pointer=true; c.o.getWorldPosition(hoverGlow.position); hoverGlow.material.color.setHex(c.color); hoverGlow.visible=true; } }
-1135    }
-1136    gl.classList.toggle('point',pointer);
-1137  }
-1138  
-1139  function bindInput(){
-1140    gl.addEventListener('pointerdown',e=>{
-1141      if(look.id!==null) return;
-1142      look.id=e.pointerId; look.x=e.clientX; look.y=e.clientY; look.moved=0;
-1143      try{ gl.setPointerCapture(e.pointerId); }catch(_){}
-1144      if(AC&&AC.state==='suspended') AC.resume();
-1145    });
-1146    gl.addEventListener('pointermove',e=>{
-1147      if(e.pointerType==='mouse'){ mouse.x=e.clientX; mouse.y=e.clientY; mouse.has=true; }
-1148      if(e.pointerId!==look.id) return;
-1149      const dx=e.clientX-look.x, dy=e.clientY-look.y; look.x=e.clientX; look.y=e.clientY; look.moved+=Math.abs(dx)+Math.abs(dy);
-1150      if((mode==='walk'||mode==='menu') && look.moved>6){ P.yaw-=dx*.0042; P.pitch=clamp(P.pitch-dy*.0036,-1.1,1.1); glide=null; }
-1151    });
-1152    const up=e=>{ if(e.pointerId!==look.id) return; look.id=null; if(e.type==='pointerup'&&look.moved<8) clickAt(e.clientX,e.clientY); };
-1153    gl.addEventListener('pointerup',up); gl.addEventListener('pointercancel',up);
-1154    gl.addEventListener('pointerleave',()=>{ mouse.has=false; gl.classList.remove('point'); if(hoverGlow) hoverGlow.visible=false; });
-1155  
-1156    const joyK=joyEl.querySelector('i');
-1157    const moveJoy=e=>{ const r=joyEl.getBoundingClientRect(); let x=(e.clientX-(r.left+r.width/2))/(r.width/2), y=(e.clientY-(r.top+r.height/2))/(r.height/2); const n=Math.hypot(x,y); if(n>1){x/=n;y/=n;} joy.x=Math.abs(x)<.12?0:x; joy.y=Math.abs(y)<.12?0:y; joyK.style.transform=`translate(${x*34}px,${y*34}px)`; };
-1158    joyEl.addEventListener('pointerdown',e=>{ joy.id=e.pointerId; try{ joyEl.setPointerCapture(e.pointerId); }catch(_){} joy.on=true; moveJoy(e); e.preventDefault(); });
-1159    joyEl.addEventListener('pointermove',e=>{ if(e.pointerId===joy.id) moveJoy(e); });
-1160    const endJoy=e=>{ if(e.pointerId!==joy.id) return; joy.on=false; joy.x=joy.y=0; joy.id=null; joyK.style.transform=''; };
-1161    joyEl.addEventListener('pointerup',endJoy); joyEl.addEventListener('pointercancel',endJoy);
-1162  
-1163    addEventListener('keydown',e=>{
-1164      if(PLAY_MODE!=='3d') return;
-1165      const t=e.target, tag=(t.tagName||'').toLowerCase(), k=(e.key||'').toLowerCase();
-1166      if(tag==='input'&&t.type==='text') return;
-1167      if(el('help').classList.contains('on')){ if(k==='escape') closeHelp(); return; }
-1168      if(mode==='ask'&&/^[1-4]$/.test(k)){ e.preventDefault(); answer(+k-1); return; }
-1169      if(mode==='mirror'&&k==='enter'&&tag!=='button'){ e.preventDefault(); mirrorSet(); return; }
-1170      if(mode==='walk'&&(k===' '||k==='enter')&&tag!=='button'&&tag!=='a'){ e.preventDefault(); if(goAction) goAction(); return; }
-1171      if(tag==='input') return;                                    // sliders keep their arrow keys
-1172      if(['w','a','s','d','q','e','arrowup','arrowdown','arrowleft','arrowright','shift'].includes(k)){ keys[k]=true; if(k.startsWith('arrow')) e.preventDefault(); }
-1173    });
-1174    addEventListener('keyup',e=>{ keys[(e.key||'').toLowerCase()]=false; });
-1175    addEventListener('blur',()=>{ for(const k in keys) keys[k]=false; });
-1176  
-1177    goBtn.onclick=()=>{ if(goAction) goAction(); };
-1178    el('sndBtn').setAttribute('aria-pressed',soundOn?'true':'false');
-1179    el('sndBtn').onclick=()=>{ soundOn=!soundOn; el('sndBtn').setAttribute('aria-pressed',soundOn?'true':'false'); try{ localStorage.setItem('bridge3d_sound',soundOn?'on':'off'); }catch(_){} if(soundOn) sfxTouch(); };
-1180    el('listBtn').setAttribute('aria-pressed',listMode?'true':'false');
-1181    el('listBtn').onclick=()=>{ listMode=!listMode; el('listBtn').setAttribute('aria-pressed',listMode?'true':'false'); try{ localStorage.setItem('bridge3d_list',listMode?'on':'off'); }catch(_){}
-1182      if(mode==='ask'&&curQ&&!answering) presentQuestion(P.yaw,false); };
-1183    el('helpKeys').innerHTML=KEYS_HTML;
-1184    el('helpBtn').onclick=()=>{ el('help').classList.add('on'); el('helpClose').focus(); };
-1185    el('helpClose').onclick=closeHelp;
-1186  }
-1187  function closeHelp(){ el('help').classList.remove('on'); }
-1188  
-1189  /* ── 9. THE LOOP ─────────────────────────────────────────────── */
-1190  function onResize(){
-1191    const w=innerWidth, h=innerHeight;
-1192    renderer.setSize(w,h);
-1193    camera.aspect=w/h; camera.fov=w/h<1?76:64; camera.updateProjectionMatrix();
-1194    if(mode==='ask'&&curQ&&!answering&&!listMode) presentQuestion(P.yaw,false);
-1195  }
-1196  let lastT=performance.now(), frameN=0;
-1197  function loop(now){
-1198    if(PLAY_MODE!=='3d'){ running=false; return; }   // asleep while the classic view is showing
-1199    requestAnimationFrame(loop);
-1200    const dt=Math.min(.05,Math.max(0,(now-lastT)/1000)); lastT=now; tNow+=dt; frameN++;
-1201    if(mode==='menu'||mode==='card') P.yaw+=dt*(mode==='menu'?.05:.02);
-1202    stepPlayer(dt);
-1203    tickTweens(dt);
-1204    if(mode==='walk'&&room){
-1205      if(beacon.on&&dist(beacon)<room.trig) openStation();
-1206      else if(portal.on&&dist(portal)<1.9) enterPortal();
-1207    }
-1208    if(room) room.ticks.forEach(f=>f(tNow,dt));
-1209    tickBeacon(tNow); tickPetals(tNow,dt); tickWisps(tNow,dt); tickCards(tNow,dt); tickBursts(dt);
-1210    if(!IS_TOUCH&&frameN%3===0) hoverCheck();
-1211    joyEl.classList.toggle('on',IS_TOUCH&&mode==='walk');
-1212    camera.position.set(P.x,EYE+(CALM?0:Math.sin(P.bob)*.035),P.z);
-1213    camera.rotation.x=P.pitch; camera.rotation.y=P.yaw;
-1214    if(sky) sky.position.copy(camera.position);
-1215    renderer.render(scene,camera);
-1216  }
-1217  
-1218  /* ── 10. START AND STOP ──────────────────────────────────────── */
-1219  let running=false, inited=null;
-1220  function run(){ if(running) return; running=true; lastT=performance.now(); requestAnimationFrame(loop); }
-1221  function ensure(){ if(inited===null){ try{ inited=init()===true; }catch(e){ inited=false; } } return inited; }
-1222  function rail3d(){ const l=LIGHT; LIGHT=false; buildRail(); LIGHT=l; }   // bright thread colours on the dark HUD
-1223  function init(){
-1224    if(typeof THREE==='undefined') return false;
-1225    try{ renderer=new THREE.WebGLRenderer({canvas:gl,antialias:!(IS_TOUCH&&devicePixelRatio>2),powerPreference:'high-performance'}); }
-1226    catch(e){ return false; }
-1227    if(!renderer.getContext()) return false;
-1228    renderer.setPixelRatio(Math.min(devicePixelRatio,IS_TOUCH?1.5:1.75));
-1229    scene=new THREE.Scene();
-1230    camera=new THREE.PerspectiveCamera(64,innerWidth/innerHeight,.05,800); camera.rotation.order='YXZ';
-1231    raycaster=new THREE.Raycaster();
-1232    GLOW=cTex(128,128,(g,w,h)=>{ const gr=g.createRadialGradient(w/2,h/2,0,w/2,h/2,w/2); gr.addColorStop(0,'rgba(255,255,255,1)'); gr.addColorStop(.25,'rgba(255,255,255,.75)'); gr.addColorStop(.6,'rgba(255,255,255,.18)'); gr.addColorStop(1,'rgba(255,255,255,0)'); g.fillStyle=gr; g.fillRect(0,0,w,h); });
-1233    PETAL=cTex(64,64,(g,w,h)=>{ g.translate(w/2,h/2); g.rotate(.6); const gr=g.createRadialGradient(-4,-6,2,0,0,26); gr.addColorStop(0,'rgba(255,255,255,1)'); gr.addColorStop(1,'rgba(255,225,235,.85)'); g.fillStyle=gr; g.beginPath(); g.moveTo(0,-26); g.bezierCurveTo(20,-16,18,14,0,26); g.bezierCurveTo(-18,14,-20,-16,0,-26); g.fill(); });
-1234    GLOW._keep=PETAL._keep=true;
-1235    HEART_GEO=heartGeo();
-1236    scene.add(cardGroup);
-1237    makeBeacon(); makeWisps();
-1238    hoverGlow=glowSprite(0xffd9e4,1.8,.9,false); hoverGlow.visible=false; hoverGlow.renderOrder=50; scene.add(hoverGlow);
-1239    onResize(); addEventListener('resize',onResize);
-1240    bindInput();
-1241    return true;
-1242  }
-1243  
-1244  /* enter the 3D world at a point in the reading: null = the opening page,
-1245     {ch,idx} = the first unanswered item, ch 6 = every item answered */
-1246  function enter(pos){
-1247    run(); el('fade').classList.remove('on'); hideGo(); setHint('');
-1248    if(!pos){ hud.classList.remove('on'); loadRoom(roomIntro); P.pitch=.1; scrIntro(); return; }
-1249    rail3d(); hud.classList.add('on'); progress();
-1250    if(pos.ch>=6){ enterDoors(); return; }
-1251    goChapter(pos.ch,pos.idx);
-1252  }
-1253  function leave(){
-1254    mode='off'; glide=null; answering=false; curQ=null; for(const k in keys) keys[k]=false;
-1255    hideGo(); setHint(''); capEl.classList.remove('on'); mirEl.classList.remove('on'); mirEl.innerHTML='';
-1256    el('capList').innerHTML=''; clearCards(); hud.classList.remove('on'); el('help').classList.remove('on');
-1257    stage.classList.remove('on','solid'); stage.innerHTML=''; el('fade').classList.remove('on');
-1258  }
-1259  return { ensure, enter, leave };
-1260  
-1261  })();
-1262  
+1033      ${mirrorCard()}
+1034      ${S.external?`<div class="card warn"><div class="tag">One more thing</div><p>You said the choice would change if nobody were watching. Everything in this reading still holds — but read it knowing that the person who answered was not entirely alone in the room.</p></div>`:''}
+1035  
+1036      <div class="foot">This is not a prediction. It is a structured mirror: it told you what you already told it, arranged so you could see the shape.<br>
+1037        <span class="archnote">${archNote()}</span><br>
+1038        Impulse · The Bridge in 3D · ${new Date().getFullYear()}</div>
+1039      <div class="acts">
+1040        <button class="btn" id="againB" type="button">Walk among the doors</button>
+1041        <button class="btn ghost" type="button" onclick="window.print()">Save this reading</button>
+1042        <button class="btn ghost" type="button" onclick="location.reload()">Begin again</button>
+1043      </div>
+1044    </div>`, true);
+1045    setTimeout(()=>stage.querySelectorAll('.dbar i,.tbar i').forEach(n=>n.style.width=Math.min(100,+n.dataset.w)+'%'),260);
+1046    el('againB').onclick=()=>{ hideStage(); mode='walk'; hud.classList.add('on'); showGo('My reading ➜',showReading); setHint('Wander as long as you like. The reading is one tap away.',5000); };
+1047  }
+1048  
+1049  /* ── 8. MOVING AND TOUCHING ──────────────────────────────────── */
+1050  const keys={}, mouse={x:0,y:0,has:false}, ndc=new THREE.Vector2();
+1051  const look={id:null,x:0,y:0,moved:0};
+1052  const joy={on:false,x:0,y:0,id:null};
+1053  let glide=null;
+1054  function glideTo(x,z,stop){ glide={x,z,stop:stop===undefined?1.2:stop}; }
+1055  
+1056  function stepPlayer(dt){
+1057    if(mode!=='walk') return;
+1058    let f=0, s=0, turn=0;
+1059    if(keys.w||keys.arrowup) f+=1;   if(keys.s||keys.arrowdown) f-=1;
+1060    if(keys.a) s-=1;                  if(keys.d) s+=1;
+1061    if(keys.arrowleft||keys.q) turn+=1; if(keys.arrowright||keys.e) turn-=1;
+1062    if(joy.on){ f-=joy.y; turn-=joy.x*.9; }
+1063    if(f||s||turn) glide=null;
+1064    P.yaw+=turn*dt*1.9;
+1065    let dx=0, dz=0;
+1066    if(glide){
+1067      const gx=glide.x-P.x, gz=glide.z-P.z, d=Math.hypot(gx,gz);
+1068      if(d<=glide.stop+.02) glide=null;
+1069      else{
+1070        P.yaw+=angDiff(Math.atan2(-gx,-gz),P.yaw)*Math.min(1,dt*4);
+1071        P.pitch+=(0-P.pitch)*Math.min(1,dt*3);
+1072        const st=Math.min(d-glide.stop,3.8*dt); dx=gx/d*st; dz=gz/d*st;
+1073      }
+1074    }else if(f||s){
+1075      const n=Math.max(1,Math.hypot(f,s)), sp=(keys.shift?5.2:3.2)*dt;
+1076      f/=n; s/=n;
+1077      const fx=-Math.sin(P.yaw), fz=-Math.cos(P.yaw), rx=Math.cos(P.yaw), rz=-Math.sin(P.yaw);
+1078      dx=(fx*f+rx*s)*sp; dz=(fz*f+rz*s)*sp;
+1079    }
+1080    if(dx||dz){
+1081      const ox=P.x, oz=P.z;
+1082      P.x+=dx; P.z+=dz; collide();
+1083      const moved=Math.hypot(P.x-ox,P.z-oz);
+1084      P.bob+=moved*3.2;
+1085      if(glide && moved<dt*.2) glide=null;           // stuck against something: stop gliding
+1086    }
+1087  }
+1088  function collide(){
+1089    const b=room.bounds;
+1090    if(room.round){ const d=Math.hypot(P.x,P.z), m=room.round-.6; if(d>m){ P.x*=m/d; P.z*=m/d; } }
+1091    else{ P.x=clamp(P.x,b.x0+.4,b.x1-.4); P.z=clamp(P.z,b.z0+.4,b.z1-.4); }
+1092    for(const s of room.solids){ const dx=P.x-s.x, dz=P.z-s.z, d=Math.hypot(dx,dz), m=s.r+.3; if(d<m&&d>1e-4){ P.x=s.x+dx/d*m; P.z=s.z+dz/d*m; } }
+1093  }
+1094  function castFrom(cx,cy){ ndc.set(cx/innerWidth*2-1,-(cy/innerHeight)*2+1); raycaster.setFromCamera(ndc,camera); }
+1095  function pickCurio(){
+1096    if(!room||!room.curios.length) return null;
+1097    const h=raycaster.intersectObjects(room.curios.map(c=>c.o),false);
+1098    return h.length&&h[0].distance<12 ? room.curios.find(c=>c.o===h[0].object) : null;
+1099  }
+1100  function poke(c){
+1101    const o=c.o; if(o.userData.poking) return; o.userData.poking=true;
+1102    const s0=o.scale.clone();
+1103    tween(.55,k=>{ const f=1+Math.sin(k*Math.PI)*.25; o.scale.set(s0.x*f,s0.y*f,s0.z*f); },()=>{ o.scale.copy(s0); o.userData.poking=false; });
+1104    const wp=new THREE.Vector3(); o.getWorldPosition(wp); burst(wp.x,wp.y,wp.z,c.color,24); sfxTouch();
+1105    const w=WHISPER[Math.min(ci<0?0:ci,WHISPER.length-1)]; setHint('<i>'+w[Math.floor(Math.random()*w.length)]+'</i>',3200);
+1106  }
+1107  function ripple(x,z){
+1108    if(!room) return;
+1109    const m=new THREE.Mesh(new THREE.RingGeometry(.25,.32,32),addv(0xffd08a,.9)); m.rotation.x=-Math.PI/2; m.position.set(x,.05,z); room.g.add(m);
+1110    tween(.7,k=>{ m.scale.setScalar(1+k*2); m.material.opacity=.9*(1-k); },()=>{ if(room) room.g.remove(m); m.geometry.dispose(); m.material.dispose(); });
+1111  }
+1112  function clickAt(cx,cy){
+1113    castFrom(cx,cy);
+1114    if(mode==='ask'){
+1115      const h=raycaster.intersectObjects(cards.map(c=>c.m));
+1116      if(h.length) answer(cards.findIndex(c=>c.m===h[0].object));
+1117      return;
+1118    }
+1119    if(mode!=='walk') return;
+1120    const objs=[]; if(beacon.on) objs.push(beacon.hit); if(portal.on) objs.push(portal.hit);
+1121    if(objs.length && raycaster.intersectObjects(objs).length){ goTarget(); return; }
+1122    const cur=pickCurio(); if(cur){ poke(cur); return; }
+1123    const h=raycaster.intersectObject(room.g,true).filter(x=>x.object.isMesh);
+1124    if(h.length && h[0].point.y<.4 && h[0].distance<32){ glideTo(h[0].point.x,h[0].point.z,.1); ripple(h[0].point.x,h[0].point.z); }
+1125  }
+1126  function hoverCheck(){
+1127    if(!mouse.has||!room) return;
+1128    if(look.id!==null&&look.moved>8){ gl.classList.remove('point'); return; }
+1129    castFrom(mouse.x,mouse.y);
+1130    let pointer=false; hoverGlow.visible=false;
+1131    if(mode==='ask'){
+1132      const live=cards.filter(c=>c.live), h=raycaster.intersectObjects(live.map(c=>c.m));
+1133      hoverCard=h.length?cards.findIndex(c=>c.m===h[0].object):-1; pointer=hoverCard>=0;
+1134    }else if(mode==='walk'){
+1135      const objs=[]; if(beacon.on) objs.push(beacon.hit); if(portal.on) objs.push(portal.hit);
+1136      if(objs.length&&raycaster.intersectObjects(objs).length) pointer=true;
+1137      else{ const c=pickCurio(); if(c){ pointer=true; c.o.getWorldPosition(hoverGlow.position); hoverGlow.material.color.setHex(c.color); hoverGlow.visible=true; } }
+1138    }
+1139    gl.classList.toggle('point',pointer);
+1140  }
+1141  
+1142  function bindInput(){
+1143    gl.addEventListener('pointerdown',e=>{
+1144      if(look.id!==null) return;
+1145      look.id=e.pointerId; look.x=e.clientX; look.y=e.clientY; look.moved=0;
+1146      try{ gl.setPointerCapture(e.pointerId); }catch(_){}
+1147      if(AC&&AC.state==='suspended') AC.resume();
+1148    });
+1149    gl.addEventListener('pointermove',e=>{
+1150      if(e.pointerType==='mouse'){ mouse.x=e.clientX; mouse.y=e.clientY; mouse.has=true; }
+1151      if(e.pointerId!==look.id) return;
+1152      const dx=e.clientX-look.x, dy=e.clientY-look.y; look.x=e.clientX; look.y=e.clientY; look.moved+=Math.abs(dx)+Math.abs(dy);
+1153      if((mode==='walk'||mode==='menu') && look.moved>6){ P.yaw-=dx*.0042; P.pitch=clamp(P.pitch-dy*.0036,-1.1,1.1); glide=null; }
+1154    });
+1155    const up=e=>{ if(e.pointerId!==look.id) return; look.id=null; if(e.type==='pointerup'&&look.moved<8) clickAt(e.clientX,e.clientY); };
+1156    gl.addEventListener('pointerup',up); gl.addEventListener('pointercancel',up);
+1157    gl.addEventListener('pointerleave',()=>{ mouse.has=false; gl.classList.remove('point'); if(hoverGlow) hoverGlow.visible=false; });
+1158  
+1159    const joyK=joyEl.querySelector('i');
+1160    const moveJoy=e=>{ const r=joyEl.getBoundingClientRect(); let x=(e.clientX-(r.left+r.width/2))/(r.width/2), y=(e.clientY-(r.top+r.height/2))/(r.height/2); const n=Math.hypot(x,y); if(n>1){x/=n;y/=n;} joy.x=Math.abs(x)<.12?0:x; joy.y=Math.abs(y)<.12?0:y; joyK.style.transform=`translate(${x*34}px,${y*34}px)`; };
+1161    joyEl.addEventListener('pointerdown',e=>{ joy.id=e.pointerId; try{ joyEl.setPointerCapture(e.pointerId); }catch(_){} joy.on=true; moveJoy(e); e.preventDefault(); });
+1162    joyEl.addEventListener('pointermove',e=>{ if(e.pointerId===joy.id) moveJoy(e); });
+1163    const endJoy=e=>{ if(e.pointerId!==joy.id) return; joy.on=false; joy.x=joy.y=0; joy.id=null; joyK.style.transform=''; };
+1164    joyEl.addEventListener('pointerup',endJoy); joyEl.addEventListener('pointercancel',endJoy);
+1165  
+1166    addEventListener('keydown',e=>{
+1167      if(PLAY_MODE!=='3d') return;
+1168      const t=e.target, tag=(t.tagName||'').toLowerCase(), k=(e.key||'').toLowerCase();
+1169      if(tag==='input'&&t.type==='text') return;
+1170      if(el('help').classList.contains('on')){ if(k==='escape') closeHelp(); return; }
+1171      if(mode==='ask'&&/^[1-4]$/.test(k)){ e.preventDefault(); answer(+k-1); return; }
+1172      if(mode==='mirror'&&k==='enter'&&tag!=='button'){ e.preventDefault(); mirrorSet(); return; }
+1173      if(mode==='walk'&&(k===' '||k==='enter')&&tag!=='button'&&tag!=='a'){ e.preventDefault(); if(goAction) goAction(); return; }
+1174      if(tag==='input') return;                                    // sliders keep their arrow keys
+1175      if(['w','a','s','d','q','e','arrowup','arrowdown','arrowleft','arrowright','shift'].includes(k)){ keys[k]=true; if(k.startsWith('arrow')) e.preventDefault(); }
+1176    });
+1177    addEventListener('keyup',e=>{ keys[(e.key||'').toLowerCase()]=false; });
+1178    addEventListener('blur',()=>{ for(const k in keys) keys[k]=false; });
+1179  
+1180    goBtn.onclick=()=>{ if(goAction) goAction(); };
+1181    el('sndBtn').setAttribute('aria-pressed',soundOn?'true':'false');
+1182    el('sndBtn').onclick=()=>{ soundOn=!soundOn; el('sndBtn').setAttribute('aria-pressed',soundOn?'true':'false'); try{ localStorage.setItem('bridge3d_sound',soundOn?'on':'off'); }catch(_){} if(soundOn) sfxTouch(); };
+1183    el('listBtn').setAttribute('aria-pressed',listMode?'true':'false');
+1184    el('listBtn').onclick=()=>{ listMode=!listMode; el('listBtn').setAttribute('aria-pressed',listMode?'true':'false'); try{ localStorage.setItem('bridge3d_list',listMode?'on':'off'); }catch(_){}
+1185      if(mode==='ask'&&curQ&&!answering) presentQuestion(P.yaw,false); };
+1186    el('helpKeys').innerHTML=KEYS_HTML;
+1187    el('helpBtn').onclick=()=>{ el('help').classList.add('on'); el('helpClose').focus(); };
+1188    el('helpClose').onclick=closeHelp;
+1189  }
+1190  function closeHelp(){ el('help').classList.remove('on'); }
+1191  
+1192  /* ── 9. THE LOOP ─────────────────────────────────────────────── */
+1193  function onResize(){
+1194    const w=innerWidth, h=innerHeight;
+1195    renderer.setSize(w,h);
+1196    camera.aspect=w/h; camera.fov=w/h<1?76:64; camera.updateProjectionMatrix();
+1197    if(mode==='ask'&&curQ&&!answering&&!listMode) presentQuestion(P.yaw,false);
+1198  }
+1199  let lastT=performance.now(), frameN=0;
+1200  function loop(now){
+1201    if(PLAY_MODE!=='3d'){ running=false; return; }   // asleep while the classic view is showing
+1202    requestAnimationFrame(loop);
+1203    const dt=Math.min(.05,Math.max(0,(now-lastT)/1000)); lastT=now; tNow+=dt; frameN++;
+1204    if(mode==='menu'||mode==='card') P.yaw+=dt*(mode==='menu'?.05:.02);
+1205    stepPlayer(dt);
+1206    tickTweens(dt);
+1207    if(mode==='walk'&&room){
+1208      if(beacon.on&&dist(beacon)<room.trig) openStation();
+1209      else if(portal.on&&dist(portal)<1.9) enterPortal();
+1210    }
+1211    if(room) room.ticks.forEach(f=>f(tNow,dt));
+1212    tickBeacon(tNow); tickPetals(tNow,dt); tickWisps(tNow,dt); tickCards(tNow,dt); tickBursts(dt);
+1213    if(!IS_TOUCH&&frameN%3===0) hoverCheck();
+1214    joyEl.classList.toggle('on',IS_TOUCH&&mode==='walk');
+1215    camera.position.set(P.x,EYE+(CALM?0:Math.sin(P.bob)*.035),P.z);
+1216    camera.rotation.x=P.pitch; camera.rotation.y=P.yaw;
+1217    if(sky) sky.position.copy(camera.position);
+1218    renderer.render(scene,camera);
+1219  }
+1220  
+1221  /* ── 10. START AND STOP ──────────────────────────────────────── */
+1222  let running=false, inited=null;
+1223  function run(){ if(running) return; running=true; lastT=performance.now(); requestAnimationFrame(loop); }
+1224  function ensure(){ if(inited===null){ try{ inited=init()===true; }catch(e){ inited=false; } } return inited; }
+1225  function rail3d(){ const l=LIGHT; LIGHT=false; buildRail(); LIGHT=l; }   // bright thread colours on the dark HUD
+1226  function init(){
+1227    if(typeof THREE==='undefined') return false;
+1228    try{ renderer=new THREE.WebGLRenderer({canvas:gl,antialias:!(IS_TOUCH&&devicePixelRatio>2),powerPreference:'high-performance'}); }
+1229    catch(e){ return false; }
+1230    if(!renderer.getContext()) return false;
+1231    renderer.setPixelRatio(Math.min(devicePixelRatio,IS_TOUCH?1.5:1.75));
+1232    scene=new THREE.Scene();
+1233    camera=new THREE.PerspectiveCamera(64,innerWidth/innerHeight,.05,800); camera.rotation.order='YXZ';
+1234    raycaster=new THREE.Raycaster();
+1235    GLOW=cTex(128,128,(g,w,h)=>{ const gr=g.createRadialGradient(w/2,h/2,0,w/2,h/2,w/2); gr.addColorStop(0,'rgba(255,255,255,1)'); gr.addColorStop(.25,'rgba(255,255,255,.75)'); gr.addColorStop(.6,'rgba(255,255,255,.18)'); gr.addColorStop(1,'rgba(255,255,255,0)'); g.fillStyle=gr; g.fillRect(0,0,w,h); });
+1236    PETAL=cTex(64,64,(g,w,h)=>{ g.translate(w/2,h/2); g.rotate(.6); const gr=g.createRadialGradient(-4,-6,2,0,0,26); gr.addColorStop(0,'rgba(255,255,255,1)'); gr.addColorStop(1,'rgba(255,225,235,.85)'); g.fillStyle=gr; g.beginPath(); g.moveTo(0,-26); g.bezierCurveTo(20,-16,18,14,0,26); g.bezierCurveTo(-18,14,-20,-16,0,-26); g.fill(); });
+1237    GLOW._keep=PETAL._keep=true;
+1238    HEART_GEO=heartGeo();
+1239    scene.add(cardGroup);
+1240    makeBeacon(); makeWisps();
+1241    hoverGlow=glowSprite(0xffd9e4,1.8,.9,false); hoverGlow.visible=false; hoverGlow.renderOrder=50; scene.add(hoverGlow);
+1242    onResize(); addEventListener('resize',onResize);
+1243    bindInput();
+1244    return true;
+1245  }
+1246  
+1247  /* enter the 3D world at a point in the reading: null = the opening page,
+1248     {ch,idx} = the first unanswered item, ch 6 = every item answered */
+1249  function enter(pos){
+1250    run(); el('fade').classList.remove('on'); hideGo(); setHint('');
+1251    if(!pos){ hud.classList.remove('on'); loadRoom(roomIntro); P.pitch=.1; scrIntro(); return; }
+1252    rail3d(); hud.classList.add('on'); progress();
+1253    if(pos.ch>=6){ enterDoors(); return; }
+1254    goChapter(pos.ch,pos.idx);
+1255  }
+1256  function leave(){
+1257    mode='off'; glide=null; answering=false; curQ=null; for(const k in keys) keys[k]=false;
+1258    hideGo(); setHint(''); capEl.classList.remove('on'); mirEl.classList.remove('on'); mirEl.innerHTML='';
+1259    el('capList').innerHTML=''; clearCards(); hud.classList.remove('on'); el('help').classList.remove('on');
+1260    stage.classList.remove('on','solid'); stage.innerHTML=''; el('fade').classList.remove('on');
+1261  }
+1262  return { ensure, enter, leave };
 1263  
+1264  })();
+1265  
+1266  
 ```
 
 ---
 
-### 8.5 · `index.html` — the switch between the two views
+### 8.6 · `index.html` — the switch between the two views
 
 ```js
  1  /* ═══════════════════════════════════════════════════════════════
@@ -3495,12 +3560,13 @@ The rooms, hearts, answer cards, the Mirror hall, the doors, movement, touch con
 65    if(m==='3d') W3D.enter(null); else go(scrIntro);
 66  }
 67  startApp();
-68  
+68  setTimeout(flushOutbox,1500);      // send any reading that could not be sent on an earlier visit
+69  
 ```
 
 ---
 
-### 8.6 · `admin.html` — stylesheet
+### 8.7 · `admin.html` — stylesheet
 
 ```css
   1  
@@ -3663,7 +3729,7 @@ The rooms, hearts, answer cards, the Mirror hall, the doors, movement, touch con
 
 ---
 
-### 8.7 · `admin.html` — application logic
+### 8.8 · `admin.html` — application logic
 
 ```js
   1  
@@ -3679,480 +3745,592 @@ The rooms, hearts, answer cards, the Mirror hall, the doors, movement, touch con
  11     accept the admin UID, so the archive cannot be read by anyone else. */
  12  const CLOUD={projectId:'impulse-e6a58',apiKey:'AIzaSyDAc0qT3UBcOvzQbSNbyg79wpRiTTTfldU'};
  13  const cloudOn=()=>!!(CLOUD.projectId&&CLOUD.apiKey);
- 14  let cloudRecs=[], cloudStatus=null, idToken=null;
+ 14  let cloudRecs=[], cloudStatus=null;
  15  
- 16  async function fetchCloud(){
- 17    if(!cloudOn()){cloudStatus='not configured';return;}
- 18    if(!idToken){cloudStatus='not signed in';return;}
- 19    cloudStatus='connecting\u2026';
- 20    try{
- 21      let out=[],token='';
- 22      do{
- 23        const u='https://firestore.googleapis.com/v1/projects/'+CLOUD.projectId+
- 24          '/databases/(default)/documents/readings?pageSize=300'+(token?'&pageToken='+token:'');
- 25        const r=await fetch(u,{headers:{'Authorization':'Bearer '+idToken}});
- 26        const j=await r.json();
- 27        if(j.error) throw j.error;
- 28        (j.documents||[]).forEach(d=>{try{out.push(JSON.parse(d.fields.json.stringValue))}catch(e){}});
- 29        token=j.nextPageToken||'';
- 30      }while(token);
- 31      cloudRecs=out; cloudStatus='connected \u00b7 '+out.length+' cloud record'+(out.length===1?'':'s');
- 32    }catch(e){
- 33      cloudStatus=(e&&e.status==='PERMISSION_DENIED')?'access denied by database rules':'error \u2014 could not reach the database';
- 34    }
- 35  }
- 36  const validRec=r=>r&&r.id&&r.T&&r.pct&&Array.isArray(r.rank)&&r.rank.length===3;
- 37  function allRecords(){
- 38    const m=new Map();
- 39    cloudRecs.concat(load()).forEach(r=>{if(validRec(r)&&!m.has(r.id))m.set(r.id,r);});
- 40    return [...m.values()].sort((a,b)=>a.ts<b.ts?-1:1);
- 41  }
- 42  function refreshCloud(){fetchCloud().then(render);}
- 43  const clamp=(v,a=0,b=100)=>Math.max(a,Math.min(b,v));
- 44  
- 45  const THREADS=[
- 46    {k:'AUT',name:'Self-Authorship',c:'#d9a860'},
- 47    {k:'KIN',name:'Kinship Pull',c:'#e0577a'},
- 48    {k:'ANX',name:'Anxious Wiring',c:'#c96f4a'},
- 49    {k:'AVO',name:'Avoidant Wiring',c:'#5f7fb8'},
- 50    {k:'AMB',name:'Ambiguity Tolerance',c:'#4f9c96'},
- 51    {k:'REG',name:'Regret of Inaction',c:'#9d86e8'},
- 52    {k:'PRS',name:'Inherited Pressure',c:'#b8556e'},
- 53    {k:'RDY',name:'Readiness',c:'#cbb27a'}
- 54  ];
- 55  const DOORC={love:'#e0577a',arranged:'#9d86e8',bridge:'#d9a860'};
- 56  const DOORN={love:'The Chosen',arranged:'The Given',bridge:'The Bridge'};
- 57  const DOORS={love:'Love marriage',arranged:'Arranged marriage',bridge:'Assisted / hybrid'};
- 58  
- 59  /* ── the exact engine, mirrored, decomposed for explanation ── */
- 60  function explain(T){
- 61    const SEC  = clamp(100 - Math.max(T.ANX,T.AVO) + 8);
- 62    const SECL = clamp(100 - (0.65*T.AVO + 0.45*T.ANX));
- 63    const rows={
- 64      love:[
- 65        ['Self-Authorship ×.30',        .30*T.AUT],
- 66        ['Ambiguity Tolerance ×.20',    .20*T.AMB],
- 67        ['Regret of Inaction ×.20',     .20*T.REG],
- 68        ['Freedom from Kin ×.15',       .15*(100-T.KIN)],
- 69        ['Security (love-weighted) ×.15',.15*SECL],
- 70        ['Inherited-pressure tax −.14', -(0.14*T.PRS)]
- 71      ],
- 72      arranged:[
- 73        ['Kinship Pull ×.30',           .30*T.KIN],
- 74        ['Comfort in Certainty ×.20',   .20*(100-T.AMB)],
- 75        ['Action-regret leaning ×.20',  .20*(100-T.REG)],
- 76        ['Ease with Guidance ×.15',     .15*(100-T.AUT)],
- 77        ['Security ×.15',               .15*SEC]
- 78      ],
- 79      bridge:[
- 80        ['Both needs held (min AUT,KIN) ×.45', .45*Math.min(T.AUT,T.KIN)],
- 81        ['Balance of the two ×.25',     .25*(100-Math.abs(T.AUT-T.KIN))],
- 82        ['Ambiguity Tolerance ×.15',    .15*T.AMB],
- 83        ['Security ×.15',               .15*SEC],
- 84        ['Inherited-pressure tax −.05', -(0.05*T.PRS)]
- 85      ]
- 86    };
- 87    const raw={};
- 88    for(const d in rows) raw[d]=rows[d].reduce((s,r)=>s+r[1],0);
- 89    const sum=raw.love+raw.arranged+raw.bridge;
- 90    const pct={love:raw.love/sum*100,arranged:raw.arranged/sum*100,bridge:raw.bridge/sum*100};
- 91    return {rows,raw,pct,SEC,SECL};
- 92  }
- 93  
- 94  /* ── storage ── */
- 95  const load=()=>{try{return JSON.parse(localStorage.getItem(STORE_KEY)||'[]')}catch(e){return[]}};
- 96  const save=d=>localStorage.setItem(STORE_KEY,JSON.stringify(d));
- 97  
- 98  function exportJSON(){
- 99    const blob=new Blob([JSON.stringify(allRecords(),null,2)],{type:'application/json'});
-100    const a=document.createElement('a');
-101    a.href=URL.createObjectURL(blob);
-102    a.download='bridge-archive-'+new Date().toISOString().slice(0,10)+'.json';
-103    a.click();
-104  }
-105  function importJSON(ev){
-106    const f=ev.target.files[0]; if(!f)return;
-107    const r=new FileReader();
-108    r.onload=()=>{try{
-109      const inc=JSON.parse(r.result);
-110      if(!Array.isArray(inc)) throw 0;
-111      const cur=load(), ids=new Set(cur.map(x=>x.id));
-112      inc.forEach(x=>{if(x&&x.id&&!ids.has(x.id))cur.push(x);});
-113      save(cur); render();
-114    }catch(e){alert('Not a valid archive file.')}};
-115    r.readAsText(f);
-116  }
-117  function clearAll(){
-118    if(confirm('Delete every locally archived reading on this device? (Cloud records are kept.) Export first if you need them.')){
-119      localStorage.removeItem(STORE_KEY); render();
-120    }
-121  }
-122  
-123  /* ── demo seed (14 plausible profiles, scored by the real engine) ── */
-124  function seedDemo(){
-125    const names=[['Ayesha','A woman','22–26'],['Rohan','A man','27–31'],['Fatima','A woman','22–26'],
-126     ['Daniyal','A man','22–26'],['Meera','A woman','27–31'],['Omar','A man','32–37'],
-127     ['Zara','A woman','Under 22'],['Arjun','A man','27–31'],['Noor','Neither / other','22–26'],
-128     ['Imran','A man','38+'],['Priya','A woman','27–31'],['Hassan','A man','22–26'],
-129     ['Sana','A woman','32–37'],['Kabir','A man','Under 22']];
-130    const R=(a,b)=>Math.round(a+Math.random()*(b-a));
-131    const cur=load();
-132    names.forEach((n,i)=>{
-133      const archetype=i%4;
-134      let T;
-135      if(archetype===0)      T={AUT:R(68,92),KIN:R(15,40),ANX:R(45,80),AVO:R(30,60),AMB:R(55,80),REG:R(60,88),PRS:R(10,40),RDY:R(40,75)};
-136      else if(archetype===1) T={AUT:R(20,45),KIN:R(65,95),ANX:R(15,45),AVO:R(15,45),AMB:R(15,45),REG:R(15,45),PRS:R(5,30),RDY:R(55,90)};
-137      else if(archetype===2) T={AUT:R(55,75),KIN:R(55,80),ANX:R(30,60),AVO:R(25,55),AMB:R(45,70),REG:R(40,65),PRS:R(20,55),RDY:R(45,80)};
-138      else                   T={AUT:R(40,70),KIN:R(40,75),ANX:R(40,80),AVO:R(55,90),AMB:R(25,55),REG:R(35,65),PRS:R(45,85),RDY:R(15,44)};
-139      const ex=explain(T);
-140      const rank=Object.keys(ex.pct).sort((a,b)=>ex.pct[b]-ex.pct[a]);
-141      const gap=ex.pct[rank[0]]-ex.pct[rank[1]];
-142      const conf=gap>14?'Clear':gap>6?'Leaning':'Split';
-143      const coh=R(35,95);
-144      let fail='The drift';
-145      if(T.RDY<45)fail='Neither door yet';
-146      else if(coh<50)fail='The unnamed fight';
-147      else if(rank[0]==='love'&&T.ANX>60)fail='Disillusionment through intensity';
-148      else if(rank[0]==='love'&&T.PRS>35)fail='The price you did not read';
-149      else if(rank[0]==='arranged'&&T.AUT>60)fail='The quiet resignation';
-150      else if(rank[0]==='arranged'&&T.AVO>60)fail='Two polite strangers';
-151      else if(rank[0]==='bridge'&&T.AMB<40)fail='Paralysis at the bridge';
-152      cur.push({
-153        id:'demo'+Date.now().toString(36)+i, ts:new Date(Date.now()-R(0,45)*864e5).toISOString(),
-154        name:n[0],gender:n[1],age:n[2],familyVolume:R(20,90),
-155        T,coh,external:Math.random()<.2,
-156        pct:{love:+ex.pct.love.toFixed(2),arranged:+ex.pct.arranged.toFixed(2),bridge:+ex.pct.bridge.toFixed(2)},
-157        rank,gap:+gap.toFixed(2),conf,fail,
-158        mirrors:[{t:'Who moves first?',a:R(10,90),b:R(10,90)},{t:'Who packs?',a:R(10,90),b:R(10,90)},
-159                 {t:'Money asymmetry',a:R(10,90),b:R(10,90)},{t:'Feeling in a fight',a:R(10,90),b:R(10,90)},
-160                 {t:'The clock',a:R(10,90),b:R(10,90)},{t:'Whose parents',a:R(10,90),b:R(10,90)}]
-161          .map(m=>({...m,d:Math.abs(m.a-m.b)})),
-162        answers:[{q:'(demo record — answers not captured)',a:'—'}]
-163      });
-164    });
-165    save(cur); render();
-166  }
-167  
-168  /* ── ui state ── */
-169  let sortKey='ts', sortDir=-1, filterDoor='all', search='', openId=null;
-170  
-171  const fmtD=ts=>new Date(ts).toLocaleDateString(undefined,{day:'numeric',month:'short',year:'2-digit'});
-172  const avg=(arr,f)=>arr.length? arr.reduce((s,x)=>s+f(x),0)/arr.length : 0;
-173  
-174  function kpis(recs){
-175    const withCouncil=recs.filter(r=>r.council);
-176    const withC=withCouncil.length;
-177    const dissents=withCouncil.filter(r=>r.council.dissent||r.council.vetoed).length;
-178    const doors={love:0,arranged:0,bridge:0};
-179    recs.forEach(r=>doors[r.rank[0]]++);
-180    const splitN=recs.filter(r=>r.conf==='Split').length;
-181    const unready=recs.filter(r=>r.T.RDY<45).length;
-182    return `
-183    <div class="grid kpis">
-184      <div class="kpi gold"><div class="l">Total readings</div><div class="v">${recs.length}</div>
-185        <div class="s">${splitN} split verdicts</div></div>
-186      <div class="kpi rose"><div class="l">The Chosen</div><div class="v">${doors.love}</div><div class="s">love marriage</div></div>
-187      <div class="kpi ind"><div class="l">The Given</div><div class="v">${doors.arranged}</div><div class="s">arranged marriage</div></div>
-188      <div class="kpi gold"><div class="l">The Bridge</div><div class="v">${doors.bridge}</div><div class="s">assisted / hybrid</div></div>
-189      <div class="kpi teal"><div class="l">Avg readiness</div><div class="v">${Math.round(avg(recs,r=>r.T.RDY))}</div>
-190        <div class="s">${unready} below the gate (45)</div></div>
-191      <div class="kpi rose"><div class="l">Avg inherited pressure</div><div class="v">${Math.round(avg(recs,r=>r.T.PRS))}</div>
-192        <div class="s">mirror gap, scaled</div></div>
-193      <div class="kpi ind"><div class="l">Council dissent</div><div class="v">${withC?Math.round(dissents/withC*100)+'%':'\u2014'}</div>
-194        <div class="s">${withC?dissents+' of '+withC+' readings':'no council data yet'}</div></div>
-195    </div>`;
-196  }
-197  
-198  function hbar(label,val,max,color,extra=''){
-199    return `<div class="hbar"><div class="t"><span>${label}</span><b>${extra||Math.round(val)}</b></div>
-200      <div class="bar"><i style="width:${max?val/max*100:0}%;background:${color}"></i></div></div>`;
-201  }
-202  
-203  function donut(recs){
-204    const doors={love:0,arranged:0,bridge:0};
-205    recs.forEach(r=>doors[r.rank[0]]++);
-206    const total=recs.length||1;
-207    let acc=0, segs='';
-208    ['love','arranged','bridge'].forEach(d=>{
-209      const frac=doors[d]/total, C=2*Math.PI*54;
-210      segs+=`<circle r="54" cx="70" cy="70" fill="none" stroke="${DOORC[d]}" stroke-width="14"
-211        stroke-dasharray="${frac*C} ${C}" stroke-dashoffset="${-acc*C}"
-212        transform="rotate(-90 70 70)" opacity=".9"/>`;
-213      acc+=frac;
-214    });
-215    return `<div class="donutwrap">
-216      <svg width="140" height="140" viewBox="0 0 140 140">
-217        <circle r="54" cx="70" cy="70" fill="none" stroke="rgba(255,255,255,.06)" stroke-width="14"/>
-218        ${segs}
-219        <text x="70" y="66" text-anchor="middle" fill="#f4ece6" font-family="Cormorant Garamond" font-size="26">${recs.length}</text>
-220        <text x="70" y="84" text-anchor="middle" fill="#6d5b68" font-size="8" letter-spacing="2">READINGS</text>
-221      </svg>
-222      <div style="flex:1;min-width:180px">
-223        ${['love','arranged','bridge'].map(d=>hbar(DOORN[d]+' · '+DOORS[d],doors[d],total,DOORC[d],doors[d]+' ('+Math.round(doors[d]/total*100)+'%)')).join('')}
-224      </div>
-225    </div>`;
-226  }
-227  
-228  function threadChart(recs){
-229    const men=recs.filter(r=>r.gender==='A man'), women=recs.filter(r=>r.gender==='A woman');
-230    return THREADS.map(t=>{
-231      const all=avg(recs,r=>r.T[t.k]), m=avg(men,r=>r.T[t.k]), w=avg(women,r=>r.T[t.k]);
-232      return `<div class="hbar">
-233        <div class="t"><span style="color:${t.c}">${t.name}</span>
-234          <b>${Math.round(all)}${(men.length&&women.length)?` <span style="color:var(--dim);font-weight:300">· M ${Math.round(m)} / W ${Math.round(w)}</span>`:''}</b></div>
-235        <div class="bar"><i style="width:${all}%;background:${t.c}"></i></div>
-236      </div>`;
-237    }).join('');
+ 16  /* ── safety helpers ──
+ 17     Anyone on the internet can submit a reading, so nothing in a record is
+ 18     trusted: text is escaped before it touches the page, and a record is only
+ 19     drawn if every number the dashboard uses really is a number. One malformed
+ 20     document can then never blank the dashboard for every other reading. */
+ 21  const esc=v=>String(v==null?'':v).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+ 22  const num=v=>typeof v==='number'&&isFinite(v);
+ 23  const N=(v,d=0)=>num(+v)?+v:d;
+ 24  const DOORK=['love','arranged','bridge'], TK=['AUT','KIN','ANX','AVO','AMB','REG','PRS','RDY'];
+ 25  const isDemo=r=>/^demo/.test(String(r&&r.id));
+ 26  const validRec=r=>!!r&&typeof r==='object'&&typeof r.id==='string'&&/^[A-Za-z0-9_-]{1,60}$/.test(r.id)
+ 27    &&!!r.T&&TK.every(k=>num(r.T[k]))&&!!r.pct&&DOORK.every(k=>num(r.pct[k]))
+ 28    &&Array.isArray(r.rank)&&r.rank.length===3&&r.rank.every(k=>DOORK.includes(k))
+ 29    &&typeof r.ts==='string'&&!isNaN(Date.parse(r.ts));
+ 30  const viewOf=r=>r.src==='3d'?'3D world':r.src==='classic'?'Questions':'—';
+ 31  let skipped=0, showDemo=false;
+ 32  
+ 33  /* ── sign-in session ──
+ 34     Firebase ID tokens last one hour. The refresh token renews them, so the
+ 35     dashboard keeps working in a long-open tab instead of silently showing
+ 36     nothing. If renewal fails, the sign-in screen comes back with a message. */
+ 37  const SESSION_KEY='bridge_admin_session';
+ 38  let session=null;                                   // {idToken, refreshToken, exp}
+ 39  function keepSession(x){ session=x; try{ sessionStorage.setItem(SESSION_KEY,JSON.stringify(x)); sessionStorage.removeItem('bridge_admin_token'); }catch(e){} }
+ 40  async function renew(force){
+ 41    if(!session) return false;
+ 42    if(!force && session.exp-Date.now()>120000) return true;
+ 43    if(!session.refreshToken) return false;
+ 44    try{
+ 45      const r=await fetch('https://securetoken.googleapis.com/v1/token?key='+CLOUD.apiKey,{method:'POST',
+ 46        headers:{'Content-Type':'application/x-www-form-urlencoded'},
+ 47        body:'grant_type=refresh_token&refresh_token='+encodeURIComponent(session.refreshToken)});
+ 48      const j=await r.json();
+ 49      if(!r.ok||!j.id_token) return false;
+ 50      keepSession({idToken:j.id_token,refreshToken:j.refresh_token||session.refreshToken,exp:Date.now()+(N(j.expires_in,3600))*1000});
+ 51      return true;
+ 52    }catch(e){ return false; }
+ 53  }
+ 54  async function authedGet(url){
+ 55    for(let attempt=0;attempt<2;attempt++){
+ 56      await renew(false);
+ 57      if(!session) throw {expired:true};
+ 58      let r;
+ 59      try{ r=await fetch(url,{headers:{'Authorization':'Bearer '+session.idToken}}); }catch(e){ throw {offline:true}; }
+ 60      let j={}; try{ j=await r.json(); }catch(e){}
+ 61      if(r.status===401||(j.error&&j.error.status==='UNAUTHENTICATED')){
+ 62        if(attempt===0&&await renew(true)) continue;
+ 63        throw {expired:true};
+ 64      }
+ 65      if(j.error) throw j.error;
+ 66      if(!r.ok) throw {status:'HTTP '+r.status};
+ 67      return j;
+ 68    }
+ 69    throw {expired:true};
+ 70  }
+ 71  
+ 72  async function fetchCloud(){
+ 73    if(!cloudOn()){cloudStatus='not configured';return;}
+ 74    if(!session){cloudStatus='not signed in';return;}
+ 75    cloudStatus='connecting…';
+ 76    const out=[]; let token='', pages=0;
+ 77    try{
+ 78      do{
+ 79        const u='https://firestore.googleapis.com/v1/projects/'+CLOUD.projectId+
+ 80          '/databases/(default)/documents/readings?pageSize=300'+(token?'&pageToken='+encodeURIComponent(token):'');
+ 81        const j=await authedGet(u);
+ 82        (j.documents||[]).forEach(d=>{ try{ out.push(JSON.parse(d.fields.json.stringValue)); }catch(e){ out.push(null); } });
+ 83        token=j.nextPageToken||''; pages++;
+ 84      }while(token&&pages<500);
+ 85      cloudRecs=out;
+ 86      cloudStatus='connected · '+out.length+' document'+(out.length===1?'':'s')+' in the cloud';
+ 87    }catch(e){
+ 88      if(out.length) cloudRecs=out;                    // keep every page that did arrive
+ 89      cloudStatus = e&&e.expired ? 'session expired — please sign in again'
+ 90        : (e&&e.status==='PERMISSION_DENIED') ? 'access denied by database rules'
+ 91        : (e&&e.offline) ? 'offline — check the internet connection, then press Refresh'
+ 92        : 'error — '+esc((e&&(e.status||e.message))||'could not reach the database')+' (press Refresh to try again)';
+ 93      if(e&&e.expired) showGate('Your session has expired. Please sign in again.');
+ 94    }
+ 95  }
+ 96  function allRecords(includeDemo){
+ 97    const m=new Map(); skipped=0;
+ 98    cloudRecs.concat(load()).forEach(r=>{ if(!validRec(r)){ skipped++; return; } if(!m.has(r.id)) m.set(r.id,r); });
+ 99    let out=[...m.values()];
+100    if(!(includeDemo||showDemo)) out=out.filter(r=>!isDemo(r));
+101    return out.sort((a,b)=>a.ts<b.ts?-1:1);
+102  }
+103  function toggleDemo(){ showDemo=!showDemo; render(); }
+104  function removeDemo(){
+105    const cur=load(), keep=cur.filter(r=>!isDemo(r)), n=cur.length-keep.length;
+106    if(!n){ alert('There is no demo data in this browser.'); return; }
+107    if(confirm('Remove '+n+' demo readings from this browser? Real readings, local or in the cloud, are not touched.')){ save(keep); render(); }
+108  }
+109  function refreshCloud(){fetchCloud().then(render);}
+110  const clamp=(v,a=0,b=100)=>Math.max(a,Math.min(b,v));
+111  
+112  const THREADS=[
+113    {k:'AUT',name:'Self-Authorship',c:'#d9a860'},
+114    {k:'KIN',name:'Kinship Pull',c:'#e0577a'},
+115    {k:'ANX',name:'Anxious Wiring',c:'#c96f4a'},
+116    {k:'AVO',name:'Avoidant Wiring',c:'#5f7fb8'},
+117    {k:'AMB',name:'Ambiguity Tolerance',c:'#4f9c96'},
+118    {k:'REG',name:'Regret of Inaction',c:'#9d86e8'},
+119    {k:'PRS',name:'Inherited Pressure',c:'#b8556e'},
+120    {k:'RDY',name:'Readiness',c:'#cbb27a'}
+121  ];
+122  const DOORC={love:'#e0577a',arranged:'#9d86e8',bridge:'#d9a860'};
+123  const DOORN={love:'The Chosen',arranged:'The Given',bridge:'The Bridge'};
+124  const DOORS={love:'Love marriage',arranged:'Arranged marriage',bridge:'Assisted / hybrid'};
+125  
+126  /* ── the exact engine, mirrored, decomposed for explanation ── */
+127  // v3.0 (6 Dec 2026) re-centred two terms so a neutral respondent scores the
+128  // three doors almost equally. Readings saved under v1/v2 are explained with the
+129  // formula they were scored with, so their recorded shares still match.
+130  function explain(T,v){
+131    const v3 = parseFloat(v)>=3;
+132    const SEC  = clamp(100 - Math.max(T.ANX,T.AVO) + 8);
+133    const SECL = clamp(100 - (0.65*T.AVO + 0.45*T.ANX) + (v3?12:0));
+134    const BAL  = v3?58:100;
+135    const rows={
+136      love:[
+137        ['Self-Authorship ×.30',        .30*T.AUT],
+138        ['Ambiguity Tolerance ×.20',    .20*T.AMB],
+139        ['Regret of Inaction ×.20',     .20*T.REG],
+140        ['Freedom from Kin ×.15',       .15*(100-T.KIN)],
+141        ['Security (love-weighted) ×.15',.15*SECL],
+142        ['Inherited-pressure tax −.14', -(0.14*T.PRS)]
+143      ],
+144      arranged:[
+145        ['Kinship Pull ×.30',           .30*T.KIN],
+146        ['Comfort in Certainty ×.20',   .20*(100-T.AMB)],
+147        ['Action-regret leaning ×.20',  .20*(100-T.REG)],
+148        ['Ease with Guidance ×.15',     .15*(100-T.AUT)],
+149        ['Security ×.15',               .15*SEC]
+150      ],
+151      bridge:[
+152        ['Both needs held (min AUT,KIN) ×.45', .45*Math.min(T.AUT,T.KIN)],
+153        ['Balance of the two ×.25',     .25*(BAL-Math.abs(T.AUT-T.KIN))],
+154        ['Ambiguity Tolerance ×.15',    .15*T.AMB],
+155        ['Security ×.15',               .15*SEC],
+156        ['Inherited-pressure tax −.05', -(0.05*T.PRS)]
+157      ]
+158    };
+159    const raw={};
+160    for(const d in rows) raw[d]=rows[d].reduce((s,r)=>s+r[1],0);
+161    const sum=raw.love+raw.arranged+raw.bridge;
+162    const pct={love:raw.love/sum*100,arranged:raw.arranged/sum*100,bridge:raw.bridge/sum*100};
+163    return {rows,raw,pct,SEC,SECL};
+164  }
+165  
+166  /* ── storage ── */
+167  const load=()=>{try{return JSON.parse(localStorage.getItem(STORE_KEY)||'[]')}catch(e){return[]}};
+168  const save=d=>localStorage.setItem(STORE_KEY,JSON.stringify(d));
+169  
+170  function exportJSON(){
+171    const blob=new Blob([JSON.stringify(allRecords(showDemo),null,2)],{type:'application/json'});
+172    const a=document.createElement('a');
+173    a.href=URL.createObjectURL(blob);
+174    a.download='bridge-archive-'+new Date().toISOString().slice(0,10)+'.json';
+175    a.click();
+176  }
+177  function importJSON(ev){
+178    const f=ev.target.files[0]; if(!f)return;
+179    const r=new FileReader();
+180    r.onload=()=>{try{
+181      const inc=JSON.parse(r.result);
+182      if(!Array.isArray(inc)) throw 0;
+183      const cur=load(), ids=new Set(cur.map(x=>x.id));
+184      inc.forEach(x=>{if(x&&x.id&&!ids.has(x.id))cur.push(x);});
+185      save(cur); render();
+186    }catch(e){alert('Not a valid archive file.')}};
+187    r.readAsText(f);
+188  }
+189  function clearAll(){
+190    if(confirm('Delete every locally archived reading on this device? (Cloud records are kept.) Export first if you need them.')){
+191      localStorage.removeItem(STORE_KEY); render();
+192    }
+193  }
+194  
+195  /* ── demo seed (14 plausible profiles, scored by the real engine) ── */
+196  function seedDemo(){
+197    const names=[['Ayesha','A woman','22–26'],['Rohan','A man','27–31'],['Fatima','A woman','22–26'],
+198     ['Daniyal','A man','22–26'],['Meera','A woman','27–31'],['Omar','A man','32–37'],
+199     ['Zara','A woman','Under 22'],['Arjun','A man','27–31'],['Noor','Neither / other','22–26'],
+200     ['Imran','A man','38+'],['Priya','A woman','27–31'],['Hassan','A man','22–26'],
+201     ['Sana','A woman','32–37'],['Kabir','A man','Under 22']];
+202    const R=(a,b)=>Math.round(a+Math.random()*(b-a));
+203    const cur=load();
+204    names.forEach((n,i)=>{
+205      const archetype=i%4;
+206      let T;
+207      if(archetype===0)      T={AUT:R(68,92),KIN:R(15,40),ANX:R(45,80),AVO:R(30,60),AMB:R(55,80),REG:R(60,88),PRS:R(10,40),RDY:R(40,75)};
+208      else if(archetype===1) T={AUT:R(20,45),KIN:R(65,95),ANX:R(15,45),AVO:R(15,45),AMB:R(15,45),REG:R(15,45),PRS:R(5,30),RDY:R(55,90)};
+209      else if(archetype===2) T={AUT:R(55,75),KIN:R(55,80),ANX:R(30,60),AVO:R(25,55),AMB:R(45,70),REG:R(40,65),PRS:R(20,55),RDY:R(45,80)};
+210      else                   T={AUT:R(40,70),KIN:R(40,75),ANX:R(40,80),AVO:R(55,90),AMB:R(25,55),REG:R(35,65),PRS:R(45,85),RDY:R(15,44)};
+211      const ex=explain(T,'3.0');
+212      const rank=Object.keys(ex.pct).sort((a,b)=>ex.pct[b]-ex.pct[a]);
+213      const gap=ex.pct[rank[0]]-ex.pct[rank[1]];
+214      const conf=gap>14?'Clear':gap>6?'Leaning':'Split';
+215      const coh=R(35,95);
+216      let fail='The drift';
+217      if(T.RDY<45)fail='Neither door yet';
+218      else if(coh<50)fail='The unnamed fight';
+219      else if(rank[0]==='love'&&T.ANX>60)fail='Disillusionment through intensity';
+220      else if(rank[0]==='love'&&T.PRS>35)fail='The price you did not read';
+221      else if(rank[0]==='arranged'&&T.AUT>60)fail='The quiet resignation';
+222      else if(rank[0]==='arranged'&&T.AVO>60)fail='Two polite strangers';
+223      else if(rank[0]==='bridge'&&T.AMB<40)fail='Paralysis at the bridge';
+224      cur.push({
+225        id:'demo'+Date.now().toString(36)+i, v:'3.0', ts:new Date(Date.now()-R(0,45)*864e5).toISOString(),
+226        name:n[0],gender:n[1],age:n[2],familyVolume:R(20,90),
+227        T,coh,external:Math.random()<.2,
+228        pct:{love:+ex.pct.love.toFixed(2),arranged:+ex.pct.arranged.toFixed(2),bridge:+ex.pct.bridge.toFixed(2)},
+229        rank,gap:+gap.toFixed(2),conf,fail,
+230        mirrors:[{t:'Who moves first?',a:R(10,90),b:R(10,90)},{t:'Who packs?',a:R(10,90),b:R(10,90)},
+231                 {t:'Money asymmetry',a:R(10,90),b:R(10,90)},{t:'Feeling in a fight',a:R(10,90),b:R(10,90)},
+232                 {t:'The clock',a:R(10,90),b:R(10,90)},{t:'Whose parents',a:R(10,90),b:R(10,90)}]
+233          .map(m=>({...m,d:Math.abs(m.a-m.b)})),
+234        answers:[{q:'(demo record — answers not captured)',a:'—'}]
+235      });
+236    });
+237    save(cur); showDemo=true; render();
 238  }
 239  
-240  function readinessHist(recs){
-241    const bins=[0,0,0,0,0];
-242    recs.forEach(r=>bins[Math.min(4,Math.floor(r.T.RDY/20))]++);
-243    const mx=Math.max(...bins,1);
-244    const labels=['0–19','20–39','40–59','60–79','80–100'];
-245    return bins.map((b,i)=>hbar('Readiness '+labels[i],b,mx,i<3?'#e0577a':'#4f9c96',b+'')).join('')
-246     + `<div class="legend"><span><i style="background:#e0577a"></i>below / near the gate</span><span><i style="background:#4f9c96"></i>ready band</span></div>`;
-247  }
-248  
-249  function miniThreads(T){
-250    return `<span class="mini">${THREADS.map(t=>
-251      `<i style="height:${Math.max(2,T[t.k]/100*20)}px;background:${t.c}" title="${t.name}: ${Math.round(T[t.k])}"></i>`).join('')}</span>`;
-252  }
-253  
-254  function explainTable(rec){
-255    const ex=explain(rec.T);
-256    return `<table class="explain">
-257      <tr><th>Component of the score</th><th style="text-align:right">Points</th></tr>
-258      ${['love','arranged','bridge'].map(d=>`
-259        <tr><td colspan="2" style="padding-top:12px;color:${DOORC[d]};font-size:.66rem;letter-spacing:.2em;text-transform:uppercase">${DOORN[d]}</td></tr>
-260        ${ex.rows[d].map(r=>`<tr><td style="color:var(--mut)">${r[0]}</td>
-261          <td style="text-align:right" class="${r[1]<0?'neg':''}">${r[1]>=0?'+':''}${r[1].toFixed(1)}</td></tr>`).join('')}
-262        <tr class="tot"><td>Raw total → normalised share</td>
-263          <td style="text-align:right">${ex.raw[d].toFixed(1)} → ${ex.pct[d].toFixed(1)}%</td></tr>`).join('')}
-264    </table>
-265    <p style="font-size:.7rem;color:var(--dim);margin-top:12px;line-height:1.7">
-266    The three raw totals are normalised to shares summing to 100%. The verdict is the highest share; confidence
-267    comes from the gap to the runner-up (&gt;14 Clear, 6–14 Leaning, &lt;6 Split). Security terms:
-268    SEC ${ex.SEC.toFixed(0)} (general), SEC<sub>L</sub> ${ex.SECL.toFixed(0)} (avoidance-weighted, used by The Chosen).
-269    Recorded shares from the live session: ${rec.pct.love}% / ${rec.pct.arranged}% / ${rec.pct.bridge}%.</p>`;
-270  }
-271  
-272  
-273  const AGC={attachment:'#5f7fb8',kinship:'#e0577a',mirror:'#b8556e',regret:'#9d86e8',readiness:'#cbb27a'};
-274  function councilBlock(rec){
-275    const C=rec.council;
-276    if(!C) return `<div class="dsec"><div class="tg">Council</div>
-277      <div style="font-size:.74rem;color:var(--dim);line-height:1.7">
-278      This reading was recorded before the council was added, so no agent breakdown exists for it.
-279      Readings taken from now on include one.</div></div>`;
-280    const chip=a=>a.veto?'<span class="lean lean-veto">VETO</span>'
-281      :a.lean?`<span class="lean lean-${a.lean}">${DOORN[a.lean]}</span>`
-282      :'<span class="lean lean-none">abstained</span>';
-283    return `<div class="dsec">
-284      <div class="tg">Council \u2014 how the verdict was argued</div>
-285      ${(C.agents||[]).map(a=>`
-286        <div class="ag ${a.seated?'':'off'}">
-287          <div class="agh">
-288            <span class="agn">${a.name}${a.seated?'':' <span style="color:var(--dim);font-size:.66rem">\u00b7 not seated</span>'}</span>
-289            ${chip(a)}
-290          </div>
-291          <div class="agbar"><i style="width:${a.rel}%;background:${a.seated?(AGC[a.id]||'#d9a860'):'rgba(255,255,255,.15)'}"></i></div>
-292          <div class="agf">relevance ${a.rel} \u00b7 confidence ${a.conf}</div>
-293        </div>`).join('')}
-294      ${(C.splits&&C.splits.length)?`<div class="cnote"><b style="color:var(--rose)">Disagreements:</b> ${
-295        C.splits.map(sp=>`${sp.a} wanted ${sp.aLean?DOORN[sp.aLean]:'\u2014'} vs ${sp.b} wanted ${sp.bLean?DOORN[sp.bLean]:'\u2014'}`).join(' \u00b7 ')}</div>`:''}
-296      <div class="cnote">
-297        <b>Council vote:</b> ${C.councilTop?DOORN[C.councilTop]+' '+C.councilShare+'%':'abstained'}
-298        &nbsp;\u00b7&nbsp; <b>Arithmetic:</b> ${DOORN[rec.rank[0]]}
-299        &nbsp;\u00b7&nbsp; ${C.vetoed?'<span class="dissent">readiness veto applied</span>'
-300          :C.dissent?'<span class="dissent">council dissented</span>':'agreed'}
-301      </div>
-302      <div class="cnote" style="color:var(--dim)"><b>Router:</b> ${C.routerNote||''}</div>
-303    </div>`;
-304  }
-305  
-306  function drawer(rec){
-307    const win=rec.rank[0];
-308    const worst=(rec.mirrors||[]).slice().sort((a,b)=>b.d-a.d)[0];
-309    return `<tr><td colspan="8" style="padding:0"><div class="drawer">
-310      <h4>${rec.name} — <span style="color:${DOORC[win]}">${DOORN[win]}</span> (${rec.pct[win].toFixed(1)}%, ${rec.conf})</h4>
-311      <div class="meta">${rec.gender} · ${rec.age} · played ${fmtD(rec.ts)} · family volume ${rec.familyVolume}/100 ·
-312        coherence ${rec.coh}${rec.external?' · <span style="color:var(--rose)">flagged: choice changes if unobserved</span>':''}</div>
-313      <div class="dgrid">
-314        <div>
-315          <div class="dsec" style="margin-bottom:16px">
-316            <div class="tg">The eight threads</div>
-317            ${THREADS.map(t=>hbar(t.name,rec.T[t.k],100,t.c)).join('')}
-318          </div>
-319          <div class="dsec" style="margin-bottom:16px">
-320            <div class="tg">Doors</div>
-321            ${rec.rank.map(d=>hbar(DOORN[d],rec.pct[d],100,DOORC[d],rec.pct[d].toFixed(1)+'%')).join('')}
-322            <div style="font-size:.74rem;color:var(--mut);margin-top:10px">Failure mode: <span style="color:var(--rose)">${rec.fail}</span> · gap to runner-up ${rec.gap} pts</div>
-323          </div>
-324          <div style="margin-bottom:16px">${councilBlock(rec)}</div>
-325          <div class="dsec">
-326            <div class="tg">Mirror gaps (want vs expected)</div>
-327            ${(rec.mirrors||[]).map(m=>`<div class="mrow"><span>${m.t}</span><b>Δ ${m.d}</b></div>`).join('')}
-328            ${worst?`<div style="font-size:.7rem;color:var(--dim);margin-top:10px">Widest gap: "${worst.t}" — the loudest inherited script this user carries.</div>`:''}
-329          </div>
-330        </div>
-331        <div>
-332          <div class="dsec" style="margin-bottom:16px">
-333            <div class="tg">How the engine scored it — full arithmetic</div>
-334            ${explainTable(rec)}
-335          </div>
-336          <div class="dsec">
-337            <div class="tg">Answers given (${(rec.answers||[]).length})</div>
-338            <div style="max-height:260px;overflow:auto">
-339            ${(rec.answers||[]).map(a=>`<div class="ansrow"><div class="q">${a.q}</div><div class="a">→ ${a.a}</div></div>`).join('')}
-340            </div>
-341          </div>
-342        </div>
-343      </div>
-344    </div></td></tr>`;
-345  }
-346  
-347  function tableCard(recs){
-348    let rows=recs.filter(r=>{
-349      if(filterDoor!=='all'&&r.rank[0]!==filterDoor)return false;
-350      if(search&&!(r.name||'').toLowerCase().includes(search.toLowerCase()))return false;
-351      return true;
-352    });
-353    const val=r=>{
-354      switch(sortKey){
-355        case 'name':return (r.name||'').toLowerCase();
-356        case 'door':return r.rank[0];
-357        case 'score':return r.pct[r.rank[0]];
-358        case 'rdy':return r.T.RDY;
-359        case 'prs':return r.T.PRS;
-360        default:return r.ts;
-361      }};
-362    rows.sort((a,b)=>val(a)>val(b)?sortDir:-sortDir);
-363  
-364    const th=(k,l)=>`<th onclick="setSort('${k}')">${l}${sortKey===k?(sortDir>0?' ↑':' ↓'):''}</th>`;
-365    return `<div class="card tablecard">
-366      <div class="tablehead">
-367        <h3>Users · ${rows.length} shown</h3>
-368        <div style="display:flex;gap:10px;flex-wrap:wrap">
-369          <input class="search" placeholder="search name…" value="${search}" oninput="search=this.value;render()">
-370          <select onchange="filterDoor=this.value;render()">
-371            <option value="all" ${filterDoor==='all'?'selected':''}>All doors</option>
-372            <option value="love" ${filterDoor==='love'?'selected':''}>The Chosen</option>
-373            <option value="arranged" ${filterDoor==='arranged'?'selected':''}>The Given</option>
-374            <option value="bridge" ${filterDoor==='bridge'?'selected':''}>The Bridge</option>
-375          </select>
-376        </div>
-377      </div>
-378      <div style="overflow:auto">
-379      <table>
-380        <tr>${th('name','User')}${th('ts','Date')}<th style="cursor:default">Profile</th>${th('door','Predicted door')}${th('score','Score')}<th style="cursor:default">Confidence</th>${th('rdy','RDY')}${th('prs','PRS')}</tr>
-381        ${rows.map(r=>{
-382          const win=r.rank[0];
-383          return `<tr class="datarow" onclick="toggle('${r.id}')">
-384            <td><b style="font-weight:500">${r.name||'—'}</b><div style="font-size:.68rem;color:var(--dim)">${r.gender||''} · ${r.age||''}</div></td>
-385            <td style="color:var(--mut)">${fmtD(r.ts)}</td>
-386            <td>${miniThreads(r.T)}</td>
-387            <td><span class="pill p-${win}">${DOORN[win]}</span></td>
-388            <td class="num">${r.pct[win].toFixed(1)}%</td>
-389            <td><span class="pill ${r.conf==='Split'?'p-warn':'p-conf'}">${r.conf}</span></td>
-390            <td class="num" style="color:${r.T.RDY<45?'var(--rose)':'var(--teal)'}">${Math.round(r.T.RDY)}</td>
-391            <td class="num" style="color:${r.T.PRS>45?'var(--rose)':'var(--mut)'}">${Math.round(r.T.PRS)}</td>
-392          </tr>${openId===r.id?drawer(r):''}`;
-393        }).join('')}
-394      </table></div>
-395    </div>`;
-396  }
-397  
-398  function setSort(k){ if(sortKey===k)sortDir*=-1; else{sortKey=k;sortDir=-1;} render(); }
-399  function toggle(id){ openId=openId===id?null:id; render(); }
+240  /* ── ui state ── */
+241  let sortKey='ts', sortDir=-1, filterDoor='all', search='', openId=null;
+242  
+243  const fmtD=ts=>new Date(ts).toLocaleDateString(undefined,{day:'numeric',month:'short',year:'2-digit'});
+244  const avg=(arr,f)=>arr.length? arr.reduce((s,x)=>s+f(x),0)/arr.length : 0;
+245  
+246  function kpis(recs){
+247    const withCouncil=recs.filter(r=>r.council);
+248    const withC=withCouncil.length;
+249    const dissents=withCouncil.filter(r=>r.council.dissent||r.council.vetoed).length;
+250    const doors={love:0,arranged:0,bridge:0};
+251    recs.forEach(r=>doors[r.rank[0]]++);
+252    const splitN=recs.filter(r=>r.conf==='Split').length;
+253    const unready=recs.filter(r=>r.T.RDY<45).length;
+254    return `
+255    <div class="grid kpis">
+256      <div class="kpi gold"><div class="l">Total readings</div><div class="v">${recs.length}</div>
+257        <div class="s">${splitN} split verdicts</div></div>
+258      <div class="kpi rose"><div class="l">The Chosen</div><div class="v">${doors.love}</div><div class="s">love marriage</div></div>
+259      <div class="kpi ind"><div class="l">The Given</div><div class="v">${doors.arranged}</div><div class="s">arranged marriage</div></div>
+260      <div class="kpi gold"><div class="l">The Bridge</div><div class="v">${doors.bridge}</div><div class="s">assisted / hybrid</div></div>
+261      <div class="kpi teal"><div class="l">Avg readiness</div><div class="v">${Math.round(avg(recs,r=>r.T.RDY))}</div>
+262        <div class="s">${unready} below the gate (45)</div></div>
+263      <div class="kpi rose"><div class="l">Avg inherited pressure</div><div class="v">${Math.round(avg(recs,r=>r.T.PRS))}</div>
+264        <div class="s">mirror gap, scaled</div></div>
+265      <div class="kpi ind"><div class="l">Council dissent</div><div class="v">${withC?Math.round(dissents/withC*100)+'%':'\u2014'}</div>
+266        <div class="s">${withC?dissents+' of '+withC+' readings':'no council data yet'}</div></div>
+267    </div>`;
+268  }
+269  
+270  function hbar(label,val,max,color,extra=''){
+271    return `<div class="hbar"><div class="t"><span>${label}</span><b>${extra||Math.round(val)}</b></div>
+272      <div class="bar"><i style="width:${max?val/max*100:0}%;background:${color}"></i></div></div>`;
+273  }
+274  
+275  function donut(recs){
+276    const doors={love:0,arranged:0,bridge:0};
+277    recs.forEach(r=>doors[r.rank[0]]++);
+278    const total=recs.length||1;
+279    let acc=0, segs='';
+280    ['love','arranged','bridge'].forEach(d=>{
+281      const frac=doors[d]/total, C=2*Math.PI*54;
+282      segs+=`<circle r="54" cx="70" cy="70" fill="none" stroke="${DOORC[d]}" stroke-width="14"
+283        stroke-dasharray="${frac*C} ${C}" stroke-dashoffset="${-acc*C}"
+284        transform="rotate(-90 70 70)" opacity=".9"/>`;
+285      acc+=frac;
+286    });
+287    return `<div class="donutwrap">
+288      <svg width="140" height="140" viewBox="0 0 140 140">
+289        <circle r="54" cx="70" cy="70" fill="none" stroke="rgba(255,255,255,.06)" stroke-width="14"/>
+290        ${segs}
+291        <text x="70" y="66" text-anchor="middle" fill="#f4ece6" font-family="Cormorant Garamond" font-size="26">${recs.length}</text>
+292        <text x="70" y="84" text-anchor="middle" fill="#6d5b68" font-size="8" letter-spacing="2">READINGS</text>
+293      </svg>
+294      <div style="flex:1;min-width:180px">
+295        ${['love','arranged','bridge'].map(d=>hbar(DOORN[d]+' · '+DOORS[d],doors[d],total,DOORC[d],doors[d]+' ('+Math.round(doors[d]/total*100)+'%)')).join('')}
+296      </div>
+297    </div>`;
+298  }
+299  
+300  function threadChart(recs){
+301    const men=recs.filter(r=>r.gender==='A man'), women=recs.filter(r=>r.gender==='A woman');
+302    return THREADS.map(t=>{
+303      const all=avg(recs,r=>r.T[t.k]), m=avg(men,r=>r.T[t.k]), w=avg(women,r=>r.T[t.k]);
+304      return `<div class="hbar">
+305        <div class="t"><span style="color:${t.c}">${t.name}</span>
+306          <b>${Math.round(all)}${(men.length&&women.length)?` <span style="color:var(--dim);font-weight:300">· M ${Math.round(m)} / W ${Math.round(w)}</span>`:''}</b></div>
+307        <div class="bar"><i style="width:${all}%;background:${t.c}"></i></div>
+308      </div>`;
+309    }).join('');
+310  }
+311  
+312  function genderLens(recs){
+313    // v3.0: how each gender answered — which door, how much pressure, and, for
+314    // each Mirror item, what they want against what they say is expected of them.
+315    const G=[['A man','Men'],['A woman','Women'],['Neither / other','Other']]
+316      .map(([k,l])=>({l,r:recs.filter(x=>x.gender===k)})).filter(g=>g.r.length);
+317    if(!G.length) return '<div class="hint">no gender recorded yet</div>';
+318    const pc=(g,d)=>Math.round(g.r.filter(x=>x.rank&&x.rank[0]===d).length/g.r.length*100);
+319    const head=`<table style="width:100%;border-collapse:collapse;font-size:12px"><tr style="color:var(--dim)"><td></td>${G.map(g=>`<td style="text-align:right">${g.l} (${g.r.length})</td>`).join('')}</tr>`;
+320    const row=(label,f)=>`<tr><td style="padding:3px 0">${label}</td>${G.map(g=>`<td style="text-align:right">${f(g)}</td>`).join('')}</tr>`;
+321    let h=head
+322      +['love','arranged','bridge'].map(d=>row(`<span style="color:${DOORC[d]}">${DOORN[d]}</span>`,g=>pc(g,d)+'%')).join('')
+323      +row('Avg inherited pressure',g=>Math.round(avg(g.r,x=>x.T.PRS)));
+324    const items=(recs.find(x=>Array.isArray(x.mirrors)&&x.mirrors.length)||{mirrors:[]}).mirrors.map(m=>m&&m.t);
+325    items.forEach((t,i)=>{
+326      const at=(g,k)=>{const v=g.r.filter(x=>Array.isArray(x.mirrors)&&x.mirrors[i]&&num(x.mirrors[i].a)&&num(x.mirrors[i].b));return v.length?Math.round(avg(v,x=>{const m=x.mirrors[i];return k==='d'?Math.abs(m.a-m.b):m[k];})):'\u2014'};
+327      h+=`<tr><td colspan="${G.length+1}" style="padding:10px 0 2px;color:var(--dim)">${esc(t)}</td></tr>`
+328        +row('&nbsp; wants',g=>at(g,'a'))+row('&nbsp; says is expected',g=>at(g,'b'))+row('&nbsp; gap',g=>at(g,'d'));
+329    });
+330    h+='</table>';
+331    const small=G.some(g=>g.r.length<30);
+332    return h+(small?'<div class="hint" style="margin-top:8px">Fewer than 30 readings in a group: treat differences as a hint, not a finding.</div>':'');
+333  }
+334  
+335  function readinessHist(recs){
+336    const bins=[0,0,0,0,0];
+337    recs.forEach(r=>bins[Math.min(4,Math.floor(r.T.RDY/20))]++);
+338    const mx=Math.max(...bins,1);
+339    const labels=['0–19','20–39','40–59','60–79','80–100'];
+340    return bins.map((b,i)=>hbar('Readiness '+labels[i],b,mx,i<3?'#e0577a':'#4f9c96',b+'')).join('')
+341     + `<div class="legend"><span><i style="background:#e0577a"></i>below / near the gate</span><span><i style="background:#4f9c96"></i>ready band</span></div>`;
+342  }
+343  
+344  function miniThreads(T){
+345    return `<span class="mini">${THREADS.map(t=>
+346      `<i style="height:${Math.max(2,T[t.k]/100*20)}px;background:${t.c}" title="${t.name}: ${Math.round(T[t.k])}"></i>`).join('')}</span>`;
+347  }
+348  
+349  function explainTable(rec){
+350    const ex=explain(rec.T,rec.v);
+351    return `<table class="explain">
+352      <tr><th>Component of the score</th><th style="text-align:right">Points</th></tr>
+353      ${['love','arranged','bridge'].map(d=>`
+354        <tr><td colspan="2" style="padding-top:12px;color:${DOORC[d]};font-size:.66rem;letter-spacing:.2em;text-transform:uppercase">${DOORN[d]}</td></tr>
+355        ${ex.rows[d].map(r=>`<tr><td style="color:var(--mut)">${r[0]}</td>
+356          <td style="text-align:right" class="${r[1]<0?'neg':''}">${r[1]>=0?'+':''}${r[1].toFixed(1)}</td></tr>`).join('')}
+357        <tr class="tot"><td>Raw total → normalised share</td>
+358          <td style="text-align:right">${ex.raw[d].toFixed(1)} → ${ex.pct[d].toFixed(1)}%</td></tr>`).join('')}
+359    </table>
+360    <p style="font-size:.7rem;color:var(--dim);margin-top:12px;line-height:1.7">
+361    The three raw totals are normalised to shares summing to 100%. The verdict is the highest share; confidence
+362    comes from the gap to the runner-up (&gt;14 Clear, 6–14 Leaning, &lt;6 Split). Security terms:
+363    SEC ${ex.SEC.toFixed(0)} (general), SEC<sub>L</sub> ${ex.SECL.toFixed(0)} (avoidance-weighted, used by The Chosen).
+364    Recorded shares from the live session: ${rec.pct.love}% / ${rec.pct.arranged}% / ${rec.pct.bridge}%.</p>`;
+365  }
+366  
+367  
+368  const AGC={attachment:'#5f7fb8',kinship:'#e0577a',mirror:'#b8556e',regret:'#9d86e8',readiness:'#cbb27a'};
+369  function councilBlock(rec){
+370    const C=rec.council;
+371    if(!C) return `<div class="dsec"><div class="tg">Council</div>
+372      <div style="font-size:.74rem;color:var(--dim);line-height:1.7">
+373      This reading was recorded before the council was added, so no agent breakdown exists for it.
+374      Readings taken from now on include one.</div></div>`;
+375    const chip=a=>a.veto?'<span class="lean lean-veto">VETO</span>'
+376      :DOORN[a.lean]?`<span class="lean lean-${a.lean}">${DOORN[a.lean]}</span>`
+377      :'<span class="lean lean-none">abstained</span>';
+378    return `<div class="dsec">
+379      <div class="tg">Council \u2014 how the verdict was argued</div>
+380      ${(Array.isArray(C.agents)?C.agents:[]).filter(a=>a&&typeof a==='object').map(a=>`
+381        <div class="ag ${a.seated?'':'off'}">
+382          <div class="agh">
+383            <span class="agn">${esc(a.name)}${a.seated?'':' <span style="color:var(--dim);font-size:.66rem">\u00b7 not seated</span>'}</span>
+384            ${chip(a)}
+385          </div>
+386          <div class="agbar"><i style="width:${N(a.rel)}%;background:${a.seated?(AGC[a.id]||'#d9a860'):'rgba(255,255,255,.15)'}"></i></div>
+387          <div class="agf">relevance ${N(a.rel)} \u00b7 confidence ${N(a.conf)}</div>
+388        </div>`).join('')}
+389      ${(Array.isArray(C.splits)&&C.splits.length)?`<div class="cnote"><b style="color:var(--rose)">Disagreements:</b> ${
+390        C.splits.map(sp=>`${esc(sp.a)} wanted ${DOORN[sp.aLean]||'\u2014'} vs ${esc(sp.b)} wanted ${DOORN[sp.bLean]||'\u2014'}`).join(' \u00b7 ')}</div>`:''}
+391      <div class="cnote">
+392        <b>Council vote:</b> ${DOORN[C.councilTop]?DOORN[C.councilTop]+' '+N(C.councilShare)+'%':'abstained'}
+393        &nbsp;\u00b7&nbsp; <b>Arithmetic:</b> ${DOORN[rec.rank[0]]}
+394        &nbsp;\u00b7&nbsp; ${C.vetoed?'<span class="dissent">readiness veto applied</span>'
+395          :C.dissent?'<span class="dissent">council dissented</span>':'agreed'}
+396      </div>
+397      <div class="cnote" style="color:var(--dim)"><b>Router:</b> ${esc(C.routerNote)}</div>
+398    </div>`;
+399  }
 400  
-401  function render(){
-402    const recs=allRecords();
-403    document.getElementById('subline').textContent =
-404      (recs.length? `${recs.length} archived readings · last ${fmtD(recs[recs.length-1].ts)}` : 'no readings archived yet') + (cloudStatus?` · cloud: ${cloudStatus}`:'');
-405    const app=document.getElementById('app');
-406    if(!recs.length){
-407      app.innerHTML=`<div class="card empty">
-408        <h3>The archive is empty</h3>
-409        <p>Play <em>index.html</em> (the main site) in this same browser and every completed reading appears here automatically.<br>
-410        Or press <b>Seed demo data</b> above to explore the dashboard with 14 generated profiles.</p></div>`;
-411      return;
-412    }
-413    app.innerHTML = kpis(recs) + `
-414      <div class="grid row3">
-415        <div class="card"><h3>Verdicts</h3><div class="hint">which door the engine predicted, across all users</div>${donut(recs)}</div>
-416        <div class="card"><h3>Thread averages</h3><div class="hint">population mean per thread — split by gender when both present</div>${threadChart(recs)}</div>
-417        <div class="card"><h3>Readiness distribution</h3><div class="hint">the gate sits at 45 — below it, path advice is overridden</div>${readinessHist(recs)}</div>
-418      </div>` + tableCard(recs);
-419  }
-420  /* ── login ────────────────────────────────────────────────────
-421     The password is verified by Google's Identity Toolkit, not by this
-422     page. Nothing here can be bypassed by editing the JavaScript: the
-423     Firestore rules only release data to a request carrying a valid ID
-424     token for the admin account. The friendly "Impulse" user id is
-425     mapped to the account's email address. */
-426  const ADMIN_EMAIL='ghousuddin.d@gmail.com';
-427  const ADMIN_USER='impulse';                 // typed user id, compared lowercase
-428  const TOKEN_KEY='bridge_admin_token';
-429  
-430  function openDashboard(){
-431    document.getElementById('gate').style.display='none';
-432    document.querySelector('.wrap').classList.add('on');
-433    render();
-434    fetchCloud().then(render);
-435  }
-436  async function signIn(email,password){
-437    const r=await fetch('https://identitytoolkit.googleapis.com/v1/accounts:signInWithPassword?key='+CLOUD.apiKey,{
-438      method:'POST',headers:{'Content-Type':'application/json'},
-439      body:JSON.stringify({email,password,returnSecureToken:true})
-440    });
-441    const j=await r.json();
-442    if(j.error) throw j.error;
-443    return j.idToken;
-444  }
-445  async function tryLogin(ev){
-446    ev.preventDefault();
-447    const u=document.getElementById('uid').value.trim().toLowerCase();
-448    const p=document.getElementById('pwd').value;
-449    const err=document.getElementById('gerr');
-450    const btn=document.getElementById('gbtn');
-451    err.textContent=''; btn.disabled=true; btn.textContent='Checking\u2026';
-452    try{
-453      if(u!==ADMIN_USER) throw {message:'INVALID_LOGIN_CREDENTIALS'};
-454      idToken=await signIn(ADMIN_EMAIL,p);
-455      try{ sessionStorage.setItem(TOKEN_KEY,idToken); }catch(e){}
-456      openDashboard();
-457    }catch(e){
-458      const m=(e&&e.message)||'';
-459      err.textContent = /INVALID_LOGIN_CREDENTIALS|INVALID_PASSWORD|EMAIL_NOT_FOUND/.test(m)
-460        ? 'That user ID and password do not match.'
-461        : /TOO_MANY_ATTEMPTS/.test(m)
-462        ? 'Too many attempts. Wait a few minutes and try again.'
-463        : 'Could not reach the sign-in service. Check your connection.';
-464      document.getElementById('pwd').value='';
-465      document.getElementById('pwd').focus();
-466    }finally{ btn.disabled=false; btn.textContent='Enter'; }
-467    return false;
-468  }
-469  function logout(){
-470    idToken=null;
-471    try{ sessionStorage.removeItem(TOKEN_KEY); }catch(e){}
-472    location.reload();
-473  }
-474  /* resume a session in this tab — the token is re-validated by the
-475     database on the first read, so a forged one gets nothing */
-476  (function(){
-477    let t=null;
-478    try{ t=sessionStorage.getItem(TOKEN_KEY); }catch(e){}
-479    if(t){ idToken=t; openDashboard(); }
-480    else { const u=document.getElementById('uid'); if(u) u.focus(); }
-481  })();
-482  
+401  function drawer(rec){
+402    const win=rec.rank[0];
+403    const worst=(Array.isArray(rec.mirrors)?rec.mirrors:[]).filter(m=>m&&num(m.d)).slice().sort((a,b)=>b.d-a.d)[0];
+404    return `<tr><td colspan="9" style="padding:0"><div class="drawer">
+405      <h4>${esc(rec.name)} — <span style="color:${DOORC[win]}">${DOORN[win]}</span> (${rec.pct[win].toFixed(1)}%, ${rec.conf})</h4>
+406      <div class="meta">${esc(rec.gender)} · ${esc(rec.age)} · played ${fmtD(rec.ts)} · ${viewOf(rec)} · instrument v${esc(rec.v||'1')}${N(rec.switched)?' · switched views '+N(rec.switched)+'×':''} · family volume ${esc(rec.familyVolume)}/100 ·
+407        coherence ${esc(rec.coh)}${rec.external?' · <span style="color:var(--rose)">flagged: choice changes if unobserved</span>':''}</div>
+408      <div class="dgrid">
+409        <div>
+410          <div class="dsec" style="margin-bottom:16px">
+411            <div class="tg">The eight threads</div>
+412            ${THREADS.map(t=>hbar(t.name,rec.T[t.k],100,t.c)).join('')}
+413          </div>
+414          <div class="dsec" style="margin-bottom:16px">
+415            <div class="tg">Doors</div>
+416            ${rec.rank.map(d=>hbar(DOORN[d],rec.pct[d],100,DOORC[d],rec.pct[d].toFixed(1)+'%')).join('')}
+417            <div style="font-size:.74rem;color:var(--mut);margin-top:10px">Failure mode: <span style="color:var(--rose)">${esc(rec.fail)}</span> · gap to runner-up ${esc(rec.gap)} pts</div>
+418          </div>
+419          <div style="margin-bottom:16px">${councilBlock(rec)}</div>
+420          <div class="dsec">
+421            <div class="tg">Mirror gaps (want vs expected)</div>
+422            ${(Array.isArray(rec.mirrors)?rec.mirrors:[]).map(m=>`<div class="mrow"><span>${esc(m&&m.t)}</span><b>Δ ${esc(m&&m.d)}</b></div>`).join('')}
+423            ${worst?`<div style="font-size:.7rem;color:var(--dim);margin-top:10px">Widest gap: "${esc(worst.t)}" — the loudest inherited script this user carries.</div>`:''}
+424          </div>
+425        </div>
+426        <div>
+427          <div class="dsec" style="margin-bottom:16px">
+428            <div class="tg">How the engine scored it — full arithmetic</div>
+429            ${explainTable(rec)}
+430          </div>
+431          <div class="dsec">
+432            <div class="tg">Answers given (${Array.isArray(rec.answers)?rec.answers.length:0})</div>
+433            <div style="max-height:260px;overflow:auto">
+434            ${(Array.isArray(rec.answers)?rec.answers:[]).map(a=>`<div class="ansrow"><div class="q">${esc(a&&a.q)}</div><div class="a">→ ${esc(a&&a.a)}</div></div>`).join('')}
+435            </div>
+436          </div>
+437        </div>
+438      </div>
+439    </div></td></tr>`;
+440  }
+441  
+442  function tableCard(recs){
+443    let rows=recs.filter(r=>{
+444      if(filterDoor!=='all'&&r.rank[0]!==filterDoor)return false;
+445      if(search&&!(r.name||'').toLowerCase().includes(search.toLowerCase()))return false;
+446      return true;
+447    });
+448    const val=r=>{
+449      switch(sortKey){
+450        case 'name':return (r.name||'').toLowerCase();
+451        case 'door':return r.rank[0];
+452        case 'score':return r.pct[r.rank[0]];
+453        case 'rdy':return r.T.RDY;
+454        case 'prs':return r.T.PRS;
+455        default:return r.ts;
+456      }};
+457    rows.sort((a,b)=>val(a)>val(b)?sortDir:-sortDir);
+458  
+459    const th=(k,l)=>`<th onclick="setSort('${k}')">${l}${sortKey===k?(sortDir>0?' ↑':' ↓'):''}</th>`;
+460    return `<div class="card tablecard">
+461      <div class="tablehead">
+462        <h3>Users · ${rows.length} shown</h3>
+463        <div style="display:flex;gap:10px;flex-wrap:wrap">
+464          <input class="search" placeholder="search name…" value="${esc(search)}" oninput="search=this.value;render()">
+465          <select onchange="filterDoor=this.value;render()">
+466            <option value="all" ${filterDoor==='all'?'selected':''}>All doors</option>
+467            <option value="love" ${filterDoor==='love'?'selected':''}>The Chosen</option>
+468            <option value="arranged" ${filterDoor==='arranged'?'selected':''}>The Given</option>
+469            <option value="bridge" ${filterDoor==='bridge'?'selected':''}>The Bridge</option>
+470          </select>
+471        </div>
+472      </div>
+473      <div style="overflow:auto">
+474      <table>
+475        <tr>${th('name','User')}${th('ts','Date')}<th style="cursor:default">Profile</th><th style="cursor:default">View</th>${th('door','Predicted door')}${th('score','Score')}<th style="cursor:default">Confidence</th>${th('rdy','RDY')}${th('prs','PRS')}</tr>
+476        ${rows.map(r=>{
+477          const win=r.rank[0];
+478          return `<tr class="datarow" onclick="toggle('${r.id}')">
+479            <td><b style="font-weight:500">${esc(r.name)||'—'}</b>${isDemo(r)?' <span class="pill p-warn" style="font-size:.55rem">demo</span>':''}<div style="font-size:.68rem;color:var(--dim)">${esc(r.gender)} · ${esc(r.age)}</div></td>
+480            <td style="color:var(--mut)">${fmtD(r.ts)}</td>
+481            <td>${miniThreads(r.T)}</td>
+482            <td style="color:var(--mut);font-size:.72rem">${viewOf(r)}</td>
+483            <td><span class="pill p-${win}">${DOORN[win]}</span></td>
+484            <td class="num">${r.pct[win].toFixed(1)}%</td>
+485            <td><span class="pill ${r.conf==='Split'?'p-warn':'p-conf'}">${r.conf}</span></td>
+486            <td class="num" style="color:${r.T.RDY<45?'var(--rose)':'var(--teal)'}">${Math.round(r.T.RDY)}</td>
+487            <td class="num" style="color:${r.T.PRS>45?'var(--rose)':'var(--mut)'}">${Math.round(r.T.PRS)}</td>
+488          </tr>${openId===r.id?drawer(r):''}`;
+489        }).join('')}
+490      </table></div>
+491    </div>`;
+492  }
+493  
+494  function setSort(k){ if(sortKey===k)sortDir*=-1; else{sortKey=k;sortDir=-1;} render(); }
+495  function toggle(id){ openId=openId===id?null:id; render(); }
+496  
+497  function render(){
+498    const every=allRecords(true), demoN=every.filter(isDemo).length;
+499    const recs=showDemo?every:every.filter(r=>!isDemo(r));
+500    document.getElementById('subline').textContent =
+501      (recs.length? `${recs.length} reading${recs.length===1?'':'s'} shown · newest ${fmtD(recs[recs.length-1].ts)}` : 'no readings to show')
+502      + (!showDemo&&demoN?` · ${demoN} demo hidden`:'')
+503      + (skipped?` · ${skipped} malformed document${skipped===1?'':'s'} skipped`:'')
+504      + (cloudStatus?` · cloud: ${cloudStatus}`:'');
+505    const db=document.getElementById('demoBtn');
+506    if(db){ db.textContent=showDemo?'Hide demo data':`Show demo data (${demoN})`; db.style.display=demoN?'':'none'; }
+507    const app=document.getElementById('app');
+508    if(!recs.length){
+509      app.innerHTML=`<div class="card empty">
+510        <h3>${demoN&&!showDemo?'No real readings yet':'The archive is empty'}</h3>
+511        <p>Play <em>index.html</em> (the main site) in this same browser and every completed reading appears here automatically.<br>
+512        Or press <b>Seed demo data</b> above to explore the dashboard with 14 generated profiles.</p></div>`;
+513      return;
+514    }
+515    app.innerHTML = kpis(recs) + `
+516      <div class="grid row3">
+517        <div class="card"><h3>Verdicts</h3><div class="hint">which door the engine predicted, across all users</div>${donut(recs)}</div>
+518        <div class="card"><h3>Thread averages</h3><div class="hint">population mean per thread — split by gender when both present</div>${threadChart(recs)}</div>
+519        <div class="card"><h3>Gender lens</h3><div class="hint">which door each gender reached, and on every Mirror item what they want against what they say is expected of them</div>${genderLens(recs)}</div>
+520        <div class="card"><h3>Readiness distribution</h3><div class="hint">the gate sits at 45 — below it, path advice is overridden</div>${readinessHist(recs)}</div>
+521      </div>` + tableCard(recs);
+522  }
+523  /* ── login ────────────────────────────────────────────────────
+524     The password is verified by Google's Identity Toolkit, not by this
+525     page. Nothing here can be bypassed by editing the JavaScript: the
+526     Firestore rules only release data to a request carrying a valid ID
+527     token for the admin account. The friendly "Impulse" user id is
+528     mapped to the account's email address. */
+529  const ADMIN_EMAIL='ghousuddin.d@gmail.com';
+530  const ADMIN_USER='impulse';                 // typed user id, compared lowercase
+531  const TOKEN_KEY='bridge_admin_token';
+532  
+533  function openDashboard(){
+534    document.getElementById('gate').style.display='none';
+535    document.querySelector('.wrap').classList.add('on');
+536    render();
+537    fetchCloud().then(render);
+538  }
+539  async function signIn(email,password){
+540    const r=await fetch('https://identitytoolkit.googleapis.com/v1/accounts:signInWithPassword?key='+CLOUD.apiKey,{
+541      method:'POST',headers:{'Content-Type':'application/json'},
+542      body:JSON.stringify({email,password,returnSecureToken:true})
+543    });
+544    const j=await r.json();
+545    if(j.error) throw j.error;
+546    return j;
+547  }
+548  function showGate(msg){
+549    session=null;
+550    try{ sessionStorage.removeItem(SESSION_KEY); sessionStorage.removeItem(TOKEN_KEY); }catch(e){}
+551    document.querySelector('.wrap').classList.remove('on');
+552    document.getElementById('gate').style.display='';
+553    const err=document.getElementById('gerr'); if(err) err.textContent=msg||'';
+554    const u=document.getElementById('uid'); if(u) u.focus();
+555  }
+556  async function tryLogin(ev){
+557    ev.preventDefault();
+558    const u=document.getElementById('uid').value.trim().toLowerCase();
+559    const p=document.getElementById('pwd').value;
+560    const err=document.getElementById('gerr');
+561    const btn=document.getElementById('gbtn');
+562    err.textContent=''; btn.disabled=true; btn.textContent='Checking\u2026';
+563    try{
+564      if(u!==ADMIN_USER) throw {message:'INVALID_LOGIN_CREDENTIALS'};
+565      const j=await signIn(ADMIN_EMAIL,p);
+566      keepSession({idToken:j.idToken,refreshToken:j.refreshToken,exp:Date.now()+N(j.expiresIn,3600)*1000});
+567      openDashboard();
+568    }catch(e){
+569      const m=(e&&e.message)||'';
+570      err.textContent = /INVALID_LOGIN_CREDENTIALS|INVALID_PASSWORD|EMAIL_NOT_FOUND/.test(m)
+571        ? 'That user ID and password do not match.'
+572        : /TOO_MANY_ATTEMPTS/.test(m)
+573        ? 'Too many attempts. Wait a few minutes and try again.'
+574        : 'Could not reach the sign-in service. Check your connection.';
+575      document.getElementById('pwd').value='';
+576      document.getElementById('pwd').focus();
+577    }finally{ btn.disabled=false; btn.textContent='Enter'; }
+578    return false;
+579  }
+580  function logout(){
+581    session=null;
+582    try{ sessionStorage.removeItem(SESSION_KEY); sessionStorage.removeItem(TOKEN_KEY); }catch(e){}
+583    location.reload();
+584  }
+585  /* resume a session in this tab — the token is re-validated by the
+586     database on the first read, so a forged one gets nothing */
+587  (function(){
+588    let x=null;
+589    try{ x=JSON.parse(sessionStorage.getItem(SESSION_KEY)||'null'); }catch(e){}
+590    if(!x){ let t=null; try{ t=sessionStorage.getItem(TOKEN_KEY); }catch(e){} if(t) x={idToken:t,refreshToken:null,exp:Date.now()+60000}; }
+591    if(x&&x.idToken){ session=x; openDashboard(); }
+592    else { const u=document.getElementById('uid'); if(u) u.focus(); }
+593  })();
+594  
 ```
 
 ---
 
-### 8.8 · `test/engine.test.mjs` — automated tests
+### 8.9 · `test/engine.test.mjs` — automated tests
 
 ```js
   1  // Tests for the scoring engine at the heart of Impulse — score(), convene(),
@@ -4309,7 +4487,7 @@ The rooms, hearts, answer cards, the Mirror hall, the doors, movement, touch con
 152    const T = { AUT: 62, KIN: 41, ANX: 35, AVO: 48, AMB: 57, REG: 44, PRS: 22, RDY: 68 };
 153    Object.assign(game.S.T, T);
 154    const r = game.score();
-155    const ex = admin.explain(T);
+155    const ex = admin.explain(T, game.INSTRUMENT_VERSION);
 156    for (const door of ['love', 'arranged', 'bridge']) {
 157      assert.ok(
 158        Math.abs(r.pct[door] - ex.pct[door]) < 1e-9,
@@ -4375,7 +4553,7 @@ The rooms, hearts, answer cards, the Mirror hall, the doors, movement, touch con
 218  
 219  test('calibration: the Mirror measures the gap only, and acceptance items carry no weights', () => {
 220    const { Q, MIRROR, INSTRUMENT_VERSION } = loadGameEngine();
-221    assert.equal(INSTRUMENT_VERSION, '2.0');
+221    assert.equal(INSTRUMENT_VERSION, '3.0');
 222    assert.equal(MIRROR.length, 6);
 223    for (const m of MIRROR) assert.equal(m.w, undefined, 'a Mirror item should not move any trait directly');
 224    const acc = Q.filter(q => q.acc);
@@ -4434,6 +4612,87 @@ The rooms, hearts, answer cards, the Mirror hall, the doors, movement, touch con
 277    assert.ok(h.includes("if(m==='3d' && !W3D.ensure()){ m='classic'; NO3D=true; }"), 'no WebGL must fall back to the classic view');
 278    assert.ok(h.includes('<script src="vendor/three.min.js"></script>'));
 279  });
+280  
+281  // ── Calibration v3.0 (6 December 2026) ────────────────────────────────────
+282  
+283  test('v3 fairness: a neutral respondent gets all three doors within 1.5 points of a third', () => {
+284    const { score, S } = loadGameEngine();
+285    Object.assign(S.T, { AUT: 50, KIN: 50, ANX: 40, AVO: 40, AMB: 50, REG: 50, PRS: 0, RDY: 50 });
+286    const r = score();
+287    for (const d of ['love', 'arranged', 'bridge'])
+288      assert.ok(Math.abs(r.pct[d] - 100 / 3) < 1.5, `${d} at neutral is ${r.pct[d].toFixed(1)}%`);
+289    assert.equal(r.conf, 'Split', 'a neutral respondent carries no profile, so the honest result is Split');
+290  });
+291  
+292  test('v3 decoupling: no scenario ties Self-Authorship and Kinship in one direction', () => {
+293    const { Q } = loadGameEngine();
+294    // For each scenario, sum AUT×KIN over its options. A large negative sum means
+295    // the item can only move the two threads apart, which builds a correlation
+296    // into the instrument that no respondent put there.
+297    let total = 0;
+298    for (const q of Q) {
+299      if (!q.o) continue;
+300      const s = q.o.reduce((a, o) => a + (o.w && o.w.AUT || 0) * (o.w && o.w.KIN || 0), 0);
+301      assert.ok(Math.abs(s) <= 40, `scenario "${q.t.slice(0, 40)}…" has AUT×KIN sum ${s}`);
+302      total += s;
+303    }
+304    assert.ok(Math.abs(total) <= 40, `AUT×KIN summed over all scenarios is ${total}`);
+305  });
+306  
+307  test('legacy parity: admin.html explains a v2.0 reading with the v2.0 formula', () => {
+308    const admin = loadAdminEngine();
+309    const T = { AUT: 50, KIN: 50, ANX: 40, AVO: 40, AMB: 50, REG: 50, PRS: 0, RDY: 50 };
+310    const old = admin.explain(T, '2.0');
+311    assert.ok(Math.abs(old.pct.bridge - 38.6) < 0.1, `v2 neutral bridge should stay 38.6, got ${old.pct.bridge}`);
+312    const none = admin.explain(T);
+313    assert.ok(Math.abs(none.pct.bridge - 38.6) < 0.1, 'a reading with no version is v1/v2 and keeps the old formula');
+314  });
+315  
+316  // ── Delivery of readings and the admin dashboard (8 Dec 2026) ───────────
+317  // Readings were reaching the database but not always the dashboard. These
+318  // tests pin the fixes: send before local storage, an outbox with retry, the
+319  // 3D reading saved on the last answer, and a dashboard that renews its
+320  // session, pages correctly, escapes text and skips malformed documents.
+321  
+322  test('delivery: a reading is sent before local storage is touched, and a failed send waits in an outbox', () => {
+323    const h = readFileSync(path.join(root, 'index.html'), 'utf8');
+324    const save = slice(h, 'function saveRecord(', '\nfunction councilPanel');
+325    assert.ok(save.indexOf('sendToCloud(rec)') > -1 && save.indexOf('sendToCloud(rec)') < save.indexOf('localStorage.setItem'),
+326      'sendToCloud must run before the local save, so a browser that blocks storage still delivers');
+327    for (const s of ["const OUTBOX_KEY='bridge_outbox_v1'", 'function flushOutbox(', "window.addEventListener('online',flushOutbox)",
+328                     'keepalive:true', 'r.status===409', 'setTimeout(flushOutbox,1500)'])
+329      assert.ok(h.includes(s), 'missing: ' + s);
+330    assert.ok(!/archived to the central database/.test(h), 'the reader must not be told a reading was archived before it was');
+331  });
+332  
+333  test('delivery: the 3D reading is saved as soon as the last item is answered', () => {
+334    const h = readFileSync(path.join(root, 'index.html'), 'utf8');
+335    assert.ok(h.includes('if(ci===5&&!RES) finalizeReading();'), 'nextStation must save the reading after the last answer');
+336    const doors = slice(h, 'function enterDoors(){', 'function openDoor(){');
+337    assert.ok(doors.includes('if(!RES) finalizeReading();') && !doors.includes('saveRecord('), 'entering the doors must not save a second time');
+338  });
+339  
+340  test('dashboard: renews its session, pages safely, escapes text and skips malformed documents', () => {
+341    const a = readFileSync(path.join(root, 'admin.html'), 'utf8');
+342    for (const s of ['securetoken.googleapis.com/v1/token', "'&pageToken='+encodeURIComponent(token)", 'if(out.length) cloudRecs=out;',
+343                     "showGate('Your session has expired. Please sign in again.')", 'const esc=v=>', 'const isDemo='])
+344      assert.ok(a.includes(s), 'admin.html is missing: ' + s);
+345    // the validator, run for real
+346    const chunk = slice(a, 'const esc=v=>', 'const viewOf=');
+347    const sb = {}; vm.createContext(sb);
+348    vm.runInContext(chunk + '\nvar __v={validRec,esc};', sb);
+349    const { validRec, esc } = sb.__v;
+350    const T = { AUT: 1, KIN: 2, ANX: 3, AVO: 4, AMB: 5, REG: 6, PRS: 7, RDY: 8 };
+351    const good = { id: 'rabc123', T, pct: { love: 30, arranged: 30, bridge: 40 }, rank: ['bridge', 'love', 'arranged'], ts: '2026-12-08T10:00:00Z' };
+352    assert.equal(validRec(good), true);
+353    assert.equal(validRec({ ...good, pct: { love: 'x', arranged: 30, bridge: 40 } }), false, 'non-numeric shares must be skipped');
+354    assert.equal(validRec({ ...good, id: "r'1" }), false, 'unsafe ids must be skipped');
+355    assert.equal(validRec({ ...good, rank: ['love', 'love', 'nope'] }), false);
+356    assert.equal(validRec(null), false);
+357    assert.equal(esc('Zama <3 & "co"'), 'Zama &lt;3 &amp; &quot;co&quot;');
+358    for (const raw of ['${rec.name} —', '${r.name||', '${a.q}', '${m.t}</span>'])
+359      assert.ok(!a.includes(raw), 'unescaped text still rendered: ' + raw);
+360  });
 ```
 
 ---
@@ -4453,4 +4712,4 @@ ID and API key into both pages, publish the rules with your own admin UID).
 
 ---
 
-*Impulse · The Bridge · instrument calibration v2.0 · listing generated 5 December 2026 · MIT Licence*
+*Impulse · The Bridge · instrument calibration v2.0 · listing generated 8 December 2026 · MIT Licence*

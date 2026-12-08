@@ -328,6 +328,23 @@ No server, no accounts, nothing leaves the device. `the-bridge-admin.html`, open
 
 Archives move between devices via Export / Import JSON in the dashboard header; import de-duplicates by record id. Seed-demo generates 14 plausible profiles through the real engine for exploring the dashboard before real data exists.
 
+### Delivery and the dashboard (8 December 2026)
+
+Readings were reaching the database but not always the dashboard. The faults found and fixed:
+
+| Where | Fault | Fix |
+|---|---|---|
+| Dashboard | Sign-in tokens last one hour; after that the cloud load failed silently and showed nothing | Session renews itself with the refresh token; if it cannot, the sign-in screen returns with a message |
+| Dashboard | One malformed document (any visitor can write) crashed the whole table | Strict check of every record; malformed ones are skipped and counted |
+| Dashboard | Past 300 documents the page token was sent unencoded and the whole load failed | Token encoded; pages that arrived are kept even if a later one fails |
+| Dashboard | Submitted text was inserted as HTML | All submitted text is escaped |
+| Dashboard | Demo profiles mixed with real readings (476 demo against 2 real in one export) | Demo hidden by default; show and remove buttons |
+| Survey | In the 3D world a reading was saved only after walking into the last light | Saved the moment the last question is answered |
+| Survey | If browser storage was blocked, the reading was never sent | Sent first, stored second |
+| Survey | A failed send was never retried, and the page still said "archived" | Outbox with automatic retry; honest status message |
+| Survey | A very long name could push a reading over the database's size limit | Name capped at 60 characters |
+| Database | Published rules were the July ones and accepted any document | The shape-checked rules in `firestore.rules` published on 8 December |
+
 ## 10. Files
 
 | File | What |
@@ -336,7 +353,7 @@ Archives move between devices via Export / Import JSON in the dashboard header; 
 | `world.html` | Redirect to `index.html?mode=3d`, for old links |
 | `admin.html` | Admin dashboard: sign-in, archive, charts, per-user drill-down, term-by-term scoring |
 | `vendor/three.min.js` | three.js r128 (MIT), the only library, used by the 3D world |
-| `test/engine.test.mjs` | 18 automated tests |
+| `test/engine.test.mjs` | 21 automated tests |
 | `firestore.rules` | Database security rules |
 | `design.md` | This document |
 
@@ -383,10 +400,51 @@ The same instrument can be answered in two ways. **The 3D world** (5 December 20
 
 ### Not yet done
 
-- `admin.html` was not changed, so the dashboard does not yet show `src` or `switched`; both are in every export.
+- The dashboard shows the view each reading was finished in, and the version and number of switches in each reading's details.
 - Not yet tried on real phones; performance on low-end devices is unknown.
 - Whether people answer differently in 3D than in the Questions view has not been studied. Until it is, analyse readings by `src`, and treat readings with `switched` above 0 as their own group.
 
 ---
 
 *Impulse · The Bridge · built from scratch, v1.0*
+
+## 12. Calibration v3.0 (6 December 2026): fairness and the gender lens
+
+Every saved reading now carries `v:"3.0"`. Readings marked 2.0 or with no version keep their old formula in the admin drill-down, so their recorded shares still match. Do not pool v2 and v3 door shares in one analysis; the thread values are comparable except for Self-Authorship and Kinship (see the weight changes below).
+
+### Two scoring terms re-centred
+
+| Term | v2.0 | v3.0 | Why |
+|---|---|---|---|
+| Security used by the Chosen (SEC_L) | `100 − (0.65·AVO + 0.45·ANX)` | same `+ 12` | At the starting values SEC_L was 56 and SEC was 68, so the Chosen paid an insecurity cost that the respondent had not shown. The avoidance-heavy weighting is kept. |
+| Balance term of the Bridge | `0.25·(100 − |AUT−KIN|)` | `0.25·(58 − |AUT−KIN|)` | The old term paid 25 points to anyone whose AUT equalled KIN at any level, including both low. |
+
+A respondent at every starting value now reads Chosen 32.9%, Given 32.9%, Bridge 34.2% (v2: 30.2 / 31.2 / 38.6), and is reported as Split.
+
+### Self-Authorship and Kinship decoupled
+
+Four scenarios only offered options that pushed AUT and KIN in opposite directions. Their weights were changed so that each one also offers a "both" or a "one only" option. No wording was changed.
+
+### Checked by simulation (20,000 random respondents, same seed)
+
+| | v2.0 | v3.0 |
+|---|---|---|
+| AUT–KIN correlation built in by the items | −0.46 | −0.10 |
+| Strongest built-in correlation between any two threads | 0.46 (AUT–KIN) | 0.34 (ANX–AVO) |
+| Neutral respondent, largest distance from a third | 5.3 points | 0.9 points |
+| Random answers returned as Split | 61.5% | 60.2% |
+| Random winners, random Mirror sliders (Chosen / Given / Bridge) | 12.0 / 38.7 / 49.3 | 24.0 / 60.9 / 15.2 |
+| Random winners, no Mirror gap | 19.1 / 30.2 / 50.7 | 43.7 / 44.2 / 12.1 |
+
+The last two rows need reading with care. Random Mirror sliders produce an inherited-pressure score near 52, far higher than a real person would carry, and pressure taxes the Chosen by design, so the Given wins most random readings. With no pressure, the Chosen and the Given are now level. The Bridge wins less often because it now needs both needs genuinely high, not just equal, which is what §2 always said it should mean.
+
+### The gender lens
+
+- **In the game:** the Mirror card is now shown to every reader, with all six items drawn as two bars (what you want, what you believe is expected of your gender) and the gap. Before, it only appeared when the gap was wide.
+- **In the admin dashboard:** a Gender lens card shows, for men, women and other, which door each group reached, average inherited pressure, and for every Mirror item the average want, the average expectation and the gap. Groups under 30 readings are flagged as too small to compare.
+
+The engine still assigns nothing by gender. The lens only lays out what each group said about itself.
+
+### Tests
+
+21 tests (3 new): neutral fairness, AUT×KIN balance per scenario, and admin parity for v2.0 readings.

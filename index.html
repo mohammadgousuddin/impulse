@@ -708,7 +708,7 @@ const S = {
 };
 // Stamped on every saved reading so that data collected under different
 // calibrations is never mixed by accident. Readings with no "v" are v1.
-const INSTRUMENT_VERSION='2.0';
+const INSTRUMENT_VERSION='3.0';
 
 /* ── 2. THE SCENARIOS ────────────────────────────────────────── */
 const CHAPTERS = [
@@ -740,10 +740,10 @@ const Q = [
 {ch:0, s:"Dinner. The good plates, which means something is being discussed. Your chair is the one you have sat in since you were seven.",
  t:"You are nineteen. You've made a decision your parents disagree with — nothing dramatic. A course. A city. Nobody shouts. Your mother just goes quiet.",
  o:[
-  {t:"The silence works. I fold before dessert.",                  w:{KIN:8,AUT:-8}},
-  {t:"I hold. But I carry that silence around for weeks.",         w:{KIN:3,AUT:3}},
-  {t:"I hold, and I let her carry it.",                            w:{KIN:-8,AUT:9}},
-  {t:"I never made the decision. I checked first.",                w:{KIN:6,AUT:-10}}]},
+  {t:"The silence works. I fold before dessert.",                  w:{KIN:6,AUT:-6}},
+  {t:"I hold. But I carry that silence around for weeks.",         w:{KIN:6,AUT:5}},
+  {t:"I hold, and I let her carry it.",                            w:{KIN:-4,AUT:8}},
+  {t:"I never made the decision. I checked first.",                w:{AUT:-9}}]},
 
 {ch:0, s:"Every house has a weather. Some houses you could cry in. Some houses you learned to close the door first.",
  t:"Be honest about that house. When something went wrong for you, what did it become?",
@@ -772,9 +772,9 @@ const Q = [
 {ch:0, s:"You have the receipts, the dates, the screenshot. You are, for once, unambiguously right. The proof is warm in your pocket all through dinner.",
  t:"Your parents are wrong about something that matters, and you can prove it. What do you do with the proof?",
  o:[
-  {t:"Keep it. Being right isn't worth the room.",                 w:{KIN:8,AUT:-8}},
-  {t:"Show it gently, and let them keep their face.",              w:{KIN:2,AUT:4}},
-  {t:"Put it on the table.",                                       w:{AUT:9,KIN:-6}},
+  {t:"Keep it. Being right isn't worth the room.",                 w:{KIN:7,AUT:-4}},
+  {t:"Show it gently, and let them keep their face.",              w:{KIN:4,AUT:5}},
+  {t:"Put it on the table.",                                       w:{AUT:9}},
   {t:"Show it to everyone except them.",                           w:{KIN:-4,c:-8}}]},
 
 /* ── CHAPTER II · ATTACHMENT (anxious, avoidant) ───────────── */
@@ -840,17 +840,17 @@ const Q = [
 {ch:2, s:"An aunt did the work. Photographs, professions, families known for two generations. It arrives folded, like a menu, like a blessing, like a trap — you can't decide which.",
  t:"Someone hands you a shortlist. Three people. All genuinely good, all vetted, all willing.",
  o:[
-  {t:"Thank god. Let's start.",                                    w:{AUT:-10,KIN:4}},
-  {t:"I'll meet them. My terms, my pace, my no.",                  w:{AUT:6,KIN:4}},
-  {t:"A list of people is not a list of people.",                  w:{AUT:9,KIN:-4}},
+  {t:"Thank god. Let's start.",                                    w:{AUT:-9,KIN:2}},
+  {t:"I'll meet them. My terms, my pace, my no.",                  w:{AUT:6,KIN:5}},
+  {t:"A list of people is not a list of people.",                  w:{AUT:9,KIN:-3}},
   {t:"I'd meet all three, choose none, and do it again next year.",w:{c:-6}}]},
 
 {ch:2, s:"Years from now, someone young will ask you — half joking, entirely serious — how you knew. You will give them one sentence. This one.",
  t:"What actually makes a marriage <em>yours</em>?",
  o:[
-  {t:"That I picked it.",                                          w:{AUT:9,KIN:-4}},
-  {t:"That I stayed in it.",                                       w:{AUT:-4,KIN:3}},
-  {t:"That both families are in the photograph.",                  w:{KIN:6,AUT:-3}},
+  {t:"That I picked it.",                                          w:{AUT:9}},
+  {t:"That I stayed in it.",                                       w:{AUT:-4,KIN:-2}},
+  {t:"That both families are in the photograph.",                  w:{KIN:7}},
   {t:"That I could have left, and didn't.",                        w:{AUT:5,KIN:3}}]},
 
 {ch:2, s:"A sealed envelope on the left. An open horizon on the right. Whichever you touch, the other one turns to smoke — and you will remember the smoke.",
@@ -1042,10 +1042,10 @@ function score(){
   const T=S.T, SEC = clamp(100 - Math.max(T.ANX,T.AVO) + 8);
   // insecurity costs every door, just in different currencies — avoidance weighs
   // heavier on the chosen path, anxiety heavier on the given one
-  const SECL = clamp(100 - (0.65*T.AVO + 0.45*T.ANX));
+  const SECL = clamp(100 - (0.65*T.AVO + 0.45*T.ANX) + 12);
   let love = .30*T.AUT + .20*T.AMB + .20*T.REG + .15*(100-T.KIN) + .15*SECL;
   let arr  = .30*T.KIN + .20*(100-T.AMB) + .20*(100-T.REG) + .15*(100-T.AUT) + .15*SEC;
-  let bri  = .45*Math.min(T.AUT,T.KIN) + .25*(100-Math.abs(T.AUT-T.KIN)) + .15*T.AMB + .15*SEC;
+  let bri  = .45*Math.min(T.AUT,T.KIN) + .25*(58-Math.abs(T.AUT-T.KIN)) + .15*T.AMB + .15*SEC;
 
   // inherited pressure taxes the doors that require standing against the room
   love -= T.PRS*0.14;
@@ -1316,7 +1316,7 @@ function scrThreshold(){
     <div class="rule"></div>
     <div class="field">
       <label for="nm">What should this reading call you</label>
-      <input type="text" id="nm" placeholder="a name, or anything" autocomplete="off">
+      <input type="text" id="nm" placeholder="a name, or anything" autocomplete="off" maxlength="60">
     </div>
     <div class="field">
       <label id="lbl-gd">You are</label>
@@ -1477,6 +1477,24 @@ function mirrorScreen(){
   el('sa').oninput=upd; el('sb').oninput=upd; upd();
 }
 const word=v=> v<15?'strongly left':v<38?'leaning left':v<62?'in the middle':v<85?'leaning right':'strongly right';
+// The Mirror, item by item (v3.0). Shown to every reader, not only to readers
+// with a wide gap: an aligned reading is a finding too, and the reader should
+// see where their own want and the expectation they carry sit, side by side.
+function mirrorCard(){
+  if(!S.mirrors||!S.mirrors.length) return '';
+  const who=expectedOf(), gap=Math.round(S.T.PRS/1.55);
+  const bar=(v,c)=>`<span style="display:block;height:6px;border-radius:3px;background:rgba(128,128,128,.18);margin:3px 0"><i style="display:block;height:100%;width:${Math.round(v)}%;border-radius:3px;background:${c}"></i></span>`;
+  const rows=S.mirrors.map(m=>`<div style="margin:12px 0 4px">
+      <div style="font-size:.92em;line-height:1.35">${m.t} <b style="float:right;margin-left:8px">${Math.round(m.d)}</b></div>
+      ${bar(m.a,'#e0577a')}${bar(m.b,'#9d86e8')}</div>`).join('');
+  const lead = S.T.PRS>40
+    ? `<p>Across six mirrors, the average distance between <em>what you want</em> and <em>what you believe is expected of ${who}</em> was <em>${gap} points</em>. That gap is not an opinion about gender. It is a measurement of how much of your marriage decision is being made by someone who will not be at the wedding.</p>
+       <p>The widest gap you carried: <em>"${S.mirrors.slice().sort((a,b)=>b.d-a.d)[0].t}"</em></p>`
+    : `<p>Across six mirrors, what you want and what you believe is expected of ${who} sat an average of <em>${gap} points</em> apart. That is close. Whatever the content of the expectation, you are not carrying much distance from it, and that is a real source of calm.</p>`;
+  return `<div class="card"><div class="tag">The mirror — what it caught</div>${lead}
+    <p style="font-size:.85em;opacity:.8;margin-top:10px"><span style="color:#e0577a">■</span> what you want &nbsp; <span style="color:#9d86e8">■</span> what is expected of ${who} &nbsp; · number = the gap</p>
+    ${rows}</div>`;
+}
 function expectedOf(){
   return S.gender==='A man'?'a man':S.gender==='A woman'?'a woman':'someone like you';
 }
@@ -1538,21 +1556,58 @@ const STORE_KEY='bridge_records_v1';
    central storage. Leave empty and the game still works, local-only. */
 const CLOUD={projectId:'impulse-e6a58',apiKey:'AIzaSyDAc0qT3UBcOvzQbSNbyg79wpRiTTTfldU'};
 const cloudOn=()=>!!(CLOUD.projectId&&CLOUD.apiKey);
-function sendToCloud(rec){
-  if(!cloudOn())return;
-  fetch('https://firestore.googleapis.com/v1/projects/'+CLOUD.projectId+
+/* ── reliable delivery ──
+   A finished reading is posted to the archive at once (keepalive, so it still
+   goes if the tab is closing). If the post fails, the reading waits in an
+   outbox in this browser and is sent again on the next visit or as soon as the
+   connection returns. The reader is told plainly which of these happened. */
+const OUTBOX_KEY='bridge_outbox_v1';
+let SEND_STATE='';
+const ARCH_TEXT={
+  sending:'Sending this reading to the central archive\u2026',
+  sent:'This reading was saved to the central archive.',
+  queued:'This reading is saved on this device and will be sent to the archive automatically the next time this page is opened with a connection.',
+  failed:'This reading could not be sent to the archive. Please check your connection and keep this page open for a moment.',
+  local:'This reading was saved on this device.'
+};
+function archNote(){ return ARCH_TEXT[SEND_STATE]||''; }
+function noteSend(st){ SEND_STATE=st; document.querySelectorAll('.archnote').forEach(n=>{ n.textContent=archNote(); }); }
+function outboxGet(){ try{ const a=JSON.parse(localStorage.getItem(OUTBOX_KEY)||'[]'); return Array.isArray(a)?a:[]; }catch(e){ return []; } }
+function outboxSet(a){ try{ if(a.length) localStorage.setItem(OUTBOX_KEY,JSON.stringify(a)); else localStorage.removeItem(OUTBOX_KEY); return true; }catch(e){ return false; } }
+function postRecord(rec){
+  return fetch('https://firestore.googleapis.com/v1/projects/'+CLOUD.projectId+
         '/databases/(default)/documents/readings?documentId='+rec.id+'&key='+CLOUD.apiKey,{
-    method:'POST',headers:{'Content-Type':'application/json'},
+    method:'POST',headers:{'Content-Type':'application/json'},keepalive:true,
     body:JSON.stringify({fields:{json:{stringValue:JSON.stringify(rec)},ts:{stringValue:rec.ts}}})
-  }).catch(function(){});
+  }).then(r=>{ if(r.ok||r.status===409) return true; throw new Error('HTTP '+r.status); });   // 409 = already in the archive
 }
+function sendToCloud(rec){
+  if(!cloudOn()){ noteSend('local'); return Promise.resolve(false); }
+  noteSend('sending');
+  return postRecord(rec)
+    .then(()=>{ outboxSet(outboxGet().filter(x=>x&&x.id!==rec.id)); noteSend('sent'); return true; })
+    .catch(()=>{ const ob=outboxGet().filter(x=>x&&x.id!==rec.id); ob.push(rec);
+                 noteSend(outboxSet(ob.slice(-50))?'queued':'failed'); return false; });
+}
+let flushing=false;
+function flushOutbox(){
+  if(flushing||!cloudOn()) return;
+  const ob=outboxGet(); if(!ob.length) return;
+  flushing=true;
+  Promise.all(ob.map(rec=>postRecord(rec).then(()=>rec&&rec.id,()=>null))).then(ids=>{
+    const done=new Set(ids.filter(Boolean));
+    outboxSet(outboxGet().filter(x=>x&&!done.has(x.id)));
+    flushing=false;
+  });
+}
+window.addEventListener('online',flushOutbox);
 function saveRecord(r,f,C){
   try{
     const rec={
       id:'r'+Date.now().toString(36)+Math.random().toString(36).slice(2,6),
       v:INSTRUMENT_VERSION, src:PLAY_MODE, switched:SWITCHES,
       ts:new Date().toISOString(),
-      name:S.name, gender:S.gender, age:S.age, familyVolume:S.familyVolume,
+      name:String(S.name||'').slice(0,60), gender:S.gender, age:S.age, familyVolume:S.familyVolume,   // capped: the database accepts readings under 20,000 characters
       T:{...S.T}, coh:Math.round(S.coh), external:S.external,
       pct:{love:+r.pct.love.toFixed(2),arranged:+r.pct.arranged.toFixed(2),bridge:+r.pct.bridge.toFixed(2)},
       rank:r.rank, gap:+r.gap.toFixed(2), conf:r.conf, fail:f.n,
@@ -1569,10 +1624,9 @@ function saveRecord(r,f,C){
         splits:C.splits.map(sp=>({a:sp.a.name,aLean:sp.a.lean,b:sp.b.name,bLean:sp.b.lean}))
       }:null
     };
-    const all=JSON.parse(localStorage.getItem(STORE_KEY)||'[]');
-    all.push(rec);
-    localStorage.setItem(STORE_KEY,JSON.stringify(all));
+    // send first: a browser that blocks or fills its storage must still reach the archive
     sendToCloud(rec);
+    try{ const all=JSON.parse(localStorage.getItem(STORE_KEY)||'[]'); all.push(rec); localStorage.setItem(STORE_KEY,JSON.stringify(all)); }catch(e){}
     return true;
   }catch(e){ return false; }
 }
@@ -1732,12 +1786,7 @@ function finish(){
       :`<p>Path tells you which door. Readiness tells you whether to walk through it this year. Yours says you can.</p>`}
     </div>
 
-    ${T.PRS>40?`<div class="card">
-      <div class="tag">The mirror — what it caught</div>
-      <p>Across six scenarios, the average distance between <em>what you want</em> and <em>what you believe is expected of ${expectedOf()}</em> was <em>${Math.round(T.PRS/1.55)} points</em>.</p>
-      <p>That gap is not an opinion about gender. It is a measurement of how much of your marriage decision is being made by someone who will not be at the wedding.</p>
-      <p>The widest gap you carried: <em>"${S.mirrors.slice().sort((a,b)=>b.d-a.d)[0].t}"</em></p>
-    </div>`:''}
+    ${mirrorCard()}
 
     ${S.external?`<div class="card warn"><div class="tag">One more thing</div>
       <p>You said the choice would change if nobody were watching. Everything in this reading still holds — but read it knowing that the person who answered these questions was not entirely alone in the room.</p></div>`:''}
@@ -1746,7 +1795,7 @@ function finish(){
       The two threads behind this page met tonight because you finished.<br>
       This is not a prediction. It is a structured mirror — it told you what you already told it,<br>
       arranged so you could finally see the shape.<br><br>
-      ${archived?'<span style="opacity:.55">This reading was archived '+(cloudOn()?'to the central database':'on this device')+'. It appears in the admin dashboard.</span><br>':''}
+      <span class="archnote" style="opacity:.75">${archNote()}</span><br>
       <span style="opacity:.6">Impulse · The Bridge · ${new Date().getFullYear()}</span>
     </div>
 
@@ -2709,9 +2758,10 @@ function nextStation(){
     const s=room.stations[si]; placeBeacon(s.x,s.z);
     showGo('Go to the heart ➜',goTarget);
   }else{
+    if(ci===5&&!RES) finalizeReading();          // the last item is answered: the reading is complete and saved now
     placePortal(room.exit.x,room.exit.z,room.exit.yaw); sfxDoor();
     showGo(ci<5?'Next room ➜':'To the doors ➜',goTarget);
-    setHint(ci<5?'The way on is open. Walk into the light.':'Every room is done. Walk into the light.',5000);
+    setHint(ci<5?'The way on is open. Walk into the light.':'Your reading is saved. Walk into the light to open your door.',6000);
   }
 }
 function goTarget(){
@@ -2842,11 +2892,15 @@ function enterPortal(){
 }
 
 /* ── the doors ───────────────────────────────────────────────── */
-function enterDoors(){
+function finalizeReading(){
   const r=score(), top=r.rank[0], f=failure(top), C=convene(r);
   FINISHED=true;
   const archived=saveRecord(r,f,C);
   RES={r,top,f,C,archived,ask:theAsk(top)};
+}
+function enterDoors(){
+  if(!RES) finalizeReading();
+  const {r,top,C}=RES;
   el('prog').firstElementChild.style.width='100%'; braid=1;
   ci=6; atDoors=true; queue=[]; si=0;
   loadRoom(()=>roomVerdict(r,C.vetoed));
@@ -2920,13 +2974,11 @@ function showReading(){
       ${T.RDY<45?`<p>Readiness and path are different questions. You can be a textbook ${DOOR[top].n} temperament and still not be ready to marry anyone yet. It is not a flaw. It is a date on a calendar you have not reached.</p>`
       :`<p>Path tells you which door. Readiness tells you whether to walk through it this year. Yours says you can.</p>`}</div>
 
-    ${T.PRS>40?`<div class="card"><div class="tag">The mirror — what it caught</div>
-      <p>Across six mirrors, the average distance between <em>what you want</em> and <em>what you believe is expected of ${expectedOf()}</em> was <em>${Math.round(T.PRS/1.55)} points</em>.</p>
-      <p>The widest gap you carried: <em>"${S.mirrors.slice().sort((a,b)=>b.d-a.d)[0].t}"</em></p></div>`:''}
+    ${mirrorCard()}
     ${S.external?`<div class="card warn"><div class="tag">One more thing</div><p>You said the choice would change if nobody were watching. Everything in this reading still holds — but read it knowing that the person who answered was not entirely alone in the room.</p></div>`:''}
 
     <div class="foot">This is not a prediction. It is a structured mirror: it told you what you already told it, arranged so you could see the shape.<br>
-      ${archived?'This reading was archived '+(cloudOn()?'to the central database':'on this device')+'. It appears in the admin dashboard.<br>':''}
+      <span class="archnote">${archNote()}</span><br>
       Impulse · The Bridge in 3D · ${new Date().getFullYear()}</div>
     <div class="acts">
       <button class="btn" id="againB" type="button">Walk among the doors</button>
@@ -3222,6 +3274,7 @@ function startApp(){
   if(m==='3d') W3D.enter(null); else go(scrIntro);
 }
 startApp();
+setTimeout(flushOutbox,1500);      // send any reading that could not be sent on an earlier visit
 </script>
 </body>
 </html>

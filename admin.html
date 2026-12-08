@@ -194,7 +194,9 @@ tr.datarow:hover{background:rgba(217,168,96,.05)}
     <button class="btn" onclick="exportJSON()">Export JSON</button>
     <button class="btn" onclick="document.getElementById('imp').click()">Import JSON</button>
     <input type="file" id="imp" accept=".json" style="display:none" onchange="importJSON(event)">
+    <button class="btn ghost" id="demoBtn" onclick="toggleDemo()" style="display:none">Show demo data</button>
     <button class="btn ghost" onclick="seedDemo()">Seed demo data</button>
+    <button class="btn ghost" onclick="removeDemo()">Remove demo data</button>
     <button class="btn danger" onclick="clearAll()">Clear all</button>
     <button class="btn ghost" onclick="logout()">Log out</button>
   </div>
@@ -203,9 +205,9 @@ tr.datarow:hover{background:rgba(217,168,96,.05)}
 <div id="app"></div>
 
 <div class="footer">
-  Storage: this browser's local archive (<code>bridge_records_v1</code>). Every completed reading in
-  <em>index.html</em> on this device is written here automatically.<br>
-  Use Export / Import to move the archive between devices. Open both files from the same folder in the same browser.
+  Readings come from the cloud archive (every visitor, every device) and from this browser's local archive
+  (<code>bridge_records_v1</code>). Demo profiles are hidden unless you choose to show them.<br>
+  Press <b>Refresh</b> to load readings that arrived after you opened this page. Export saves the readings shown.
 </div>
 </div>
 
@@ -222,33 +224,100 @@ const STORE_KEY='bridge_records_v1';
    accept the admin UID, so the archive cannot be read by anyone else. */
 const CLOUD={projectId:'impulse-e6a58',apiKey:'AIzaSyDAc0qT3UBcOvzQbSNbyg79wpRiTTTfldU'};
 const cloudOn=()=>!!(CLOUD.projectId&&CLOUD.apiKey);
-let cloudRecs=[], cloudStatus=null, idToken=null;
+let cloudRecs=[], cloudStatus=null;
+
+/* ── safety helpers ──
+   Anyone on the internet can submit a reading, so nothing in a record is
+   trusted: text is escaped before it touches the page, and a record is only
+   drawn if every number the dashboard uses really is a number. One malformed
+   document can then never blank the dashboard for every other reading. */
+const esc=v=>String(v==null?'':v).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const num=v=>typeof v==='number'&&isFinite(v);
+const N=(v,d=0)=>num(+v)?+v:d;
+const DOORK=['love','arranged','bridge'], TK=['AUT','KIN','ANX','AVO','AMB','REG','PRS','RDY'];
+const isDemo=r=>/^demo/.test(String(r&&r.id));
+const validRec=r=>!!r&&typeof r==='object'&&typeof r.id==='string'&&/^[A-Za-z0-9_-]{1,60}$/.test(r.id)
+  &&!!r.T&&TK.every(k=>num(r.T[k]))&&!!r.pct&&DOORK.every(k=>num(r.pct[k]))
+  &&Array.isArray(r.rank)&&r.rank.length===3&&r.rank.every(k=>DOORK.includes(k))
+  &&typeof r.ts==='string'&&!isNaN(Date.parse(r.ts));
+const viewOf=r=>r.src==='3d'?'3D world':r.src==='classic'?'Questions':'—';
+let skipped=0, showDemo=false;
+
+/* ── sign-in session ──
+   Firebase ID tokens last one hour. The refresh token renews them, so the
+   dashboard keeps working in a long-open tab instead of silently showing
+   nothing. If renewal fails, the sign-in screen comes back with a message. */
+const SESSION_KEY='bridge_admin_session';
+let session=null;                                   // {idToken, refreshToken, exp}
+function keepSession(x){ session=x; try{ sessionStorage.setItem(SESSION_KEY,JSON.stringify(x)); sessionStorage.removeItem('bridge_admin_token'); }catch(e){} }
+async function renew(force){
+  if(!session) return false;
+  if(!force && session.exp-Date.now()>120000) return true;
+  if(!session.refreshToken) return false;
+  try{
+    const r=await fetch('https://securetoken.googleapis.com/v1/token?key='+CLOUD.apiKey,{method:'POST',
+      headers:{'Content-Type':'application/x-www-form-urlencoded'},
+      body:'grant_type=refresh_token&refresh_token='+encodeURIComponent(session.refreshToken)});
+    const j=await r.json();
+    if(!r.ok||!j.id_token) return false;
+    keepSession({idToken:j.id_token,refreshToken:j.refresh_token||session.refreshToken,exp:Date.now()+(N(j.expires_in,3600))*1000});
+    return true;
+  }catch(e){ return false; }
+}
+async function authedGet(url){
+  for(let attempt=0;attempt<2;attempt++){
+    await renew(false);
+    if(!session) throw {expired:true};
+    let r;
+    try{ r=await fetch(url,{headers:{'Authorization':'Bearer '+session.idToken}}); }catch(e){ throw {offline:true}; }
+    let j={}; try{ j=await r.json(); }catch(e){}
+    if(r.status===401||(j.error&&j.error.status==='UNAUTHENTICATED')){
+      if(attempt===0&&await renew(true)) continue;
+      throw {expired:true};
+    }
+    if(j.error) throw j.error;
+    if(!r.ok) throw {status:'HTTP '+r.status};
+    return j;
+  }
+  throw {expired:true};
+}
 
 async function fetchCloud(){
   if(!cloudOn()){cloudStatus='not configured';return;}
-  if(!idToken){cloudStatus='not signed in';return;}
-  cloudStatus='connecting\u2026';
+  if(!session){cloudStatus='not signed in';return;}
+  cloudStatus='connecting…';
+  const out=[]; let token='', pages=0;
   try{
-    let out=[],token='';
     do{
       const u='https://firestore.googleapis.com/v1/projects/'+CLOUD.projectId+
-        '/databases/(default)/documents/readings?pageSize=300'+(token?'&pageToken='+token:'');
-      const r=await fetch(u,{headers:{'Authorization':'Bearer '+idToken}});
-      const j=await r.json();
-      if(j.error) throw j.error;
-      (j.documents||[]).forEach(d=>{try{out.push(JSON.parse(d.fields.json.stringValue))}catch(e){}});
-      token=j.nextPageToken||'';
-    }while(token);
-    cloudRecs=out; cloudStatus='connected \u00b7 '+out.length+' cloud record'+(out.length===1?'':'s');
+        '/databases/(default)/documents/readings?pageSize=300'+(token?'&pageToken='+encodeURIComponent(token):'');
+      const j=await authedGet(u);
+      (j.documents||[]).forEach(d=>{ try{ out.push(JSON.parse(d.fields.json.stringValue)); }catch(e){ out.push(null); } });
+      token=j.nextPageToken||''; pages++;
+    }while(token&&pages<500);
+    cloudRecs=out;
+    cloudStatus='connected · '+out.length+' document'+(out.length===1?'':'s')+' in the cloud';
   }catch(e){
-    cloudStatus=(e&&e.status==='PERMISSION_DENIED')?'access denied by database rules':'error \u2014 could not reach the database';
+    if(out.length) cloudRecs=out;                    // keep every page that did arrive
+    cloudStatus = e&&e.expired ? 'session expired — please sign in again'
+      : (e&&e.status==='PERMISSION_DENIED') ? 'access denied by database rules'
+      : (e&&e.offline) ? 'offline — check the internet connection, then press Refresh'
+      : 'error — '+esc((e&&(e.status||e.message))||'could not reach the database')+' (press Refresh to try again)';
+    if(e&&e.expired) showGate('Your session has expired. Please sign in again.');
   }
 }
-const validRec=r=>r&&r.id&&r.T&&r.pct&&Array.isArray(r.rank)&&r.rank.length===3;
-function allRecords(){
-  const m=new Map();
-  cloudRecs.concat(load()).forEach(r=>{if(validRec(r)&&!m.has(r.id))m.set(r.id,r);});
-  return [...m.values()].sort((a,b)=>a.ts<b.ts?-1:1);
+function allRecords(includeDemo){
+  const m=new Map(); skipped=0;
+  cloudRecs.concat(load()).forEach(r=>{ if(!validRec(r)){ skipped++; return; } if(!m.has(r.id)) m.set(r.id,r); });
+  let out=[...m.values()];
+  if(!(includeDemo||showDemo)) out=out.filter(r=>!isDemo(r));
+  return out.sort((a,b)=>a.ts<b.ts?-1:1);
+}
+function toggleDemo(){ showDemo=!showDemo; render(); }
+function removeDemo(){
+  const cur=load(), keep=cur.filter(r=>!isDemo(r)), n=cur.length-keep.length;
+  if(!n){ alert('There is no demo data in this browser.'); return; }
+  if(confirm('Remove '+n+' demo readings from this browser? Real readings, local or in the cloud, are not touched.')){ save(keep); render(); }
 }
 function refreshCloud(){fetchCloud().then(render);}
 const clamp=(v,a=0,b=100)=>Math.max(a,Math.min(b,v));
@@ -268,9 +337,14 @@ const DOORN={love:'The Chosen',arranged:'The Given',bridge:'The Bridge'};
 const DOORS={love:'Love marriage',arranged:'Arranged marriage',bridge:'Assisted / hybrid'};
 
 /* ── the exact engine, mirrored, decomposed for explanation ── */
-function explain(T){
+// v3.0 (6 Dec 2026) re-centred two terms so a neutral respondent scores the
+// three doors almost equally. Readings saved under v1/v2 are explained with the
+// formula they were scored with, so their recorded shares still match.
+function explain(T,v){
+  const v3 = parseFloat(v)>=3;
   const SEC  = clamp(100 - Math.max(T.ANX,T.AVO) + 8);
-  const SECL = clamp(100 - (0.65*T.AVO + 0.45*T.ANX));
+  const SECL = clamp(100 - (0.65*T.AVO + 0.45*T.ANX) + (v3?12:0));
+  const BAL  = v3?58:100;
   const rows={
     love:[
       ['Self-Authorship ×.30',        .30*T.AUT],
@@ -289,7 +363,7 @@ function explain(T){
     ],
     bridge:[
       ['Both needs held (min AUT,KIN) ×.45', .45*Math.min(T.AUT,T.KIN)],
-      ['Balance of the two ×.25',     .25*(100-Math.abs(T.AUT-T.KIN))],
+      ['Balance of the two ×.25',     .25*(BAL-Math.abs(T.AUT-T.KIN))],
       ['Ambiguity Tolerance ×.15',    .15*T.AMB],
       ['Security ×.15',               .15*SEC],
       ['Inherited-pressure tax −.05', -(0.05*T.PRS)]
@@ -307,7 +381,7 @@ const load=()=>{try{return JSON.parse(localStorage.getItem(STORE_KEY)||'[]')}cat
 const save=d=>localStorage.setItem(STORE_KEY,JSON.stringify(d));
 
 function exportJSON(){
-  const blob=new Blob([JSON.stringify(allRecords(),null,2)],{type:'application/json'});
+  const blob=new Blob([JSON.stringify(allRecords(showDemo),null,2)],{type:'application/json'});
   const a=document.createElement('a');
   a.href=URL.createObjectURL(blob);
   a.download='bridge-archive-'+new Date().toISOString().slice(0,10)+'.json';
@@ -347,7 +421,7 @@ function seedDemo(){
     else if(archetype===1) T={AUT:R(20,45),KIN:R(65,95),ANX:R(15,45),AVO:R(15,45),AMB:R(15,45),REG:R(15,45),PRS:R(5,30),RDY:R(55,90)};
     else if(archetype===2) T={AUT:R(55,75),KIN:R(55,80),ANX:R(30,60),AVO:R(25,55),AMB:R(45,70),REG:R(40,65),PRS:R(20,55),RDY:R(45,80)};
     else                   T={AUT:R(40,70),KIN:R(40,75),ANX:R(40,80),AVO:R(55,90),AMB:R(25,55),REG:R(35,65),PRS:R(45,85),RDY:R(15,44)};
-    const ex=explain(T);
+    const ex=explain(T,'3.0');
     const rank=Object.keys(ex.pct).sort((a,b)=>ex.pct[b]-ex.pct[a]);
     const gap=ex.pct[rank[0]]-ex.pct[rank[1]];
     const conf=gap>14?'Clear':gap>6?'Leaning':'Split';
@@ -361,7 +435,7 @@ function seedDemo(){
     else if(rank[0]==='arranged'&&T.AVO>60)fail='Two polite strangers';
     else if(rank[0]==='bridge'&&T.AMB<40)fail='Paralysis at the bridge';
     cur.push({
-      id:'demo'+Date.now().toString(36)+i, ts:new Date(Date.now()-R(0,45)*864e5).toISOString(),
+      id:'demo'+Date.now().toString(36)+i, v:'3.0', ts:new Date(Date.now()-R(0,45)*864e5).toISOString(),
       name:n[0],gender:n[1],age:n[2],familyVolume:R(20,90),
       T,coh,external:Math.random()<.2,
       pct:{love:+ex.pct.love.toFixed(2),arranged:+ex.pct.arranged.toFixed(2),bridge:+ex.pct.bridge.toFixed(2)},
@@ -373,7 +447,7 @@ function seedDemo(){
       answers:[{q:'(demo record — answers not captured)',a:'—'}]
     });
   });
-  save(cur); render();
+  save(cur); showDemo=true; render();
 }
 
 /* ── ui state ── */
@@ -448,6 +522,29 @@ function threadChart(recs){
   }).join('');
 }
 
+function genderLens(recs){
+  // v3.0: how each gender answered — which door, how much pressure, and, for
+  // each Mirror item, what they want against what they say is expected of them.
+  const G=[['A man','Men'],['A woman','Women'],['Neither / other','Other']]
+    .map(([k,l])=>({l,r:recs.filter(x=>x.gender===k)})).filter(g=>g.r.length);
+  if(!G.length) return '<div class="hint">no gender recorded yet</div>';
+  const pc=(g,d)=>Math.round(g.r.filter(x=>x.rank&&x.rank[0]===d).length/g.r.length*100);
+  const head=`<table style="width:100%;border-collapse:collapse;font-size:12px"><tr style="color:var(--dim)"><td></td>${G.map(g=>`<td style="text-align:right">${g.l} (${g.r.length})</td>`).join('')}</tr>`;
+  const row=(label,f)=>`<tr><td style="padding:3px 0">${label}</td>${G.map(g=>`<td style="text-align:right">${f(g)}</td>`).join('')}</tr>`;
+  let h=head
+    +['love','arranged','bridge'].map(d=>row(`<span style="color:${DOORC[d]}">${DOORN[d]}</span>`,g=>pc(g,d)+'%')).join('')
+    +row('Avg inherited pressure',g=>Math.round(avg(g.r,x=>x.T.PRS)));
+  const items=(recs.find(x=>Array.isArray(x.mirrors)&&x.mirrors.length)||{mirrors:[]}).mirrors.map(m=>m&&m.t);
+  items.forEach((t,i)=>{
+    const at=(g,k)=>{const v=g.r.filter(x=>Array.isArray(x.mirrors)&&x.mirrors[i]&&num(x.mirrors[i].a)&&num(x.mirrors[i].b));return v.length?Math.round(avg(v,x=>{const m=x.mirrors[i];return k==='d'?Math.abs(m.a-m.b):m[k];})):'\u2014'};
+    h+=`<tr><td colspan="${G.length+1}" style="padding:10px 0 2px;color:var(--dim)">${esc(t)}</td></tr>`
+      +row('&nbsp; wants',g=>at(g,'a'))+row('&nbsp; says is expected',g=>at(g,'b'))+row('&nbsp; gap',g=>at(g,'d'));
+  });
+  h+='</table>';
+  const small=G.some(g=>g.r.length<30);
+  return h+(small?'<div class="hint" style="margin-top:8px">Fewer than 30 readings in a group: treat differences as a hint, not a finding.</div>':'');
+}
+
 function readinessHist(recs){
   const bins=[0,0,0,0,0];
   recs.forEach(r=>bins[Math.min(4,Math.floor(r.T.RDY/20))]++);
@@ -463,7 +560,7 @@ function miniThreads(T){
 }
 
 function explainTable(rec){
-  const ex=explain(rec.T);
+  const ex=explain(rec.T,rec.v);
   return `<table class="explain">
     <tr><th>Component of the score</th><th style="text-align:right">Points</th></tr>
     ${['love','arranged','bridge'].map(d=>`
@@ -489,38 +586,38 @@ function councilBlock(rec){
     This reading was recorded before the council was added, so no agent breakdown exists for it.
     Readings taken from now on include one.</div></div>`;
   const chip=a=>a.veto?'<span class="lean lean-veto">VETO</span>'
-    :a.lean?`<span class="lean lean-${a.lean}">${DOORN[a.lean]}</span>`
+    :DOORN[a.lean]?`<span class="lean lean-${a.lean}">${DOORN[a.lean]}</span>`
     :'<span class="lean lean-none">abstained</span>';
   return `<div class="dsec">
     <div class="tg">Council \u2014 how the verdict was argued</div>
-    ${(C.agents||[]).map(a=>`
+    ${(Array.isArray(C.agents)?C.agents:[]).filter(a=>a&&typeof a==='object').map(a=>`
       <div class="ag ${a.seated?'':'off'}">
         <div class="agh">
-          <span class="agn">${a.name}${a.seated?'':' <span style="color:var(--dim);font-size:.66rem">\u00b7 not seated</span>'}</span>
+          <span class="agn">${esc(a.name)}${a.seated?'':' <span style="color:var(--dim);font-size:.66rem">\u00b7 not seated</span>'}</span>
           ${chip(a)}
         </div>
-        <div class="agbar"><i style="width:${a.rel}%;background:${a.seated?(AGC[a.id]||'#d9a860'):'rgba(255,255,255,.15)'}"></i></div>
-        <div class="agf">relevance ${a.rel} \u00b7 confidence ${a.conf}</div>
+        <div class="agbar"><i style="width:${N(a.rel)}%;background:${a.seated?(AGC[a.id]||'#d9a860'):'rgba(255,255,255,.15)'}"></i></div>
+        <div class="agf">relevance ${N(a.rel)} \u00b7 confidence ${N(a.conf)}</div>
       </div>`).join('')}
-    ${(C.splits&&C.splits.length)?`<div class="cnote"><b style="color:var(--rose)">Disagreements:</b> ${
-      C.splits.map(sp=>`${sp.a} wanted ${sp.aLean?DOORN[sp.aLean]:'\u2014'} vs ${sp.b} wanted ${sp.bLean?DOORN[sp.bLean]:'\u2014'}`).join(' \u00b7 ')}</div>`:''}
+    ${(Array.isArray(C.splits)&&C.splits.length)?`<div class="cnote"><b style="color:var(--rose)">Disagreements:</b> ${
+      C.splits.map(sp=>`${esc(sp.a)} wanted ${DOORN[sp.aLean]||'\u2014'} vs ${esc(sp.b)} wanted ${DOORN[sp.bLean]||'\u2014'}`).join(' \u00b7 ')}</div>`:''}
     <div class="cnote">
-      <b>Council vote:</b> ${C.councilTop?DOORN[C.councilTop]+' '+C.councilShare+'%':'abstained'}
+      <b>Council vote:</b> ${DOORN[C.councilTop]?DOORN[C.councilTop]+' '+N(C.councilShare)+'%':'abstained'}
       &nbsp;\u00b7&nbsp; <b>Arithmetic:</b> ${DOORN[rec.rank[0]]}
       &nbsp;\u00b7&nbsp; ${C.vetoed?'<span class="dissent">readiness veto applied</span>'
         :C.dissent?'<span class="dissent">council dissented</span>':'agreed'}
     </div>
-    <div class="cnote" style="color:var(--dim)"><b>Router:</b> ${C.routerNote||''}</div>
+    <div class="cnote" style="color:var(--dim)"><b>Router:</b> ${esc(C.routerNote)}</div>
   </div>`;
 }
 
 function drawer(rec){
   const win=rec.rank[0];
-  const worst=(rec.mirrors||[]).slice().sort((a,b)=>b.d-a.d)[0];
-  return `<tr><td colspan="8" style="padding:0"><div class="drawer">
-    <h4>${rec.name} — <span style="color:${DOORC[win]}">${DOORN[win]}</span> (${rec.pct[win].toFixed(1)}%, ${rec.conf})</h4>
-    <div class="meta">${rec.gender} · ${rec.age} · played ${fmtD(rec.ts)} · family volume ${rec.familyVolume}/100 ·
-      coherence ${rec.coh}${rec.external?' · <span style="color:var(--rose)">flagged: choice changes if unobserved</span>':''}</div>
+  const worst=(Array.isArray(rec.mirrors)?rec.mirrors:[]).filter(m=>m&&num(m.d)).slice().sort((a,b)=>b.d-a.d)[0];
+  return `<tr><td colspan="9" style="padding:0"><div class="drawer">
+    <h4>${esc(rec.name)} — <span style="color:${DOORC[win]}">${DOORN[win]}</span> (${rec.pct[win].toFixed(1)}%, ${rec.conf})</h4>
+    <div class="meta">${esc(rec.gender)} · ${esc(rec.age)} · played ${fmtD(rec.ts)} · ${viewOf(rec)} · instrument v${esc(rec.v||'1')}${N(rec.switched)?' · switched views '+N(rec.switched)+'×':''} · family volume ${esc(rec.familyVolume)}/100 ·
+      coherence ${esc(rec.coh)}${rec.external?' · <span style="color:var(--rose)">flagged: choice changes if unobserved</span>':''}</div>
     <div class="dgrid">
       <div>
         <div class="dsec" style="margin-bottom:16px">
@@ -530,13 +627,13 @@ function drawer(rec){
         <div class="dsec" style="margin-bottom:16px">
           <div class="tg">Doors</div>
           ${rec.rank.map(d=>hbar(DOORN[d],rec.pct[d],100,DOORC[d],rec.pct[d].toFixed(1)+'%')).join('')}
-          <div style="font-size:.74rem;color:var(--mut);margin-top:10px">Failure mode: <span style="color:var(--rose)">${rec.fail}</span> · gap to runner-up ${rec.gap} pts</div>
+          <div style="font-size:.74rem;color:var(--mut);margin-top:10px">Failure mode: <span style="color:var(--rose)">${esc(rec.fail)}</span> · gap to runner-up ${esc(rec.gap)} pts</div>
         </div>
         <div style="margin-bottom:16px">${councilBlock(rec)}</div>
         <div class="dsec">
           <div class="tg">Mirror gaps (want vs expected)</div>
-          ${(rec.mirrors||[]).map(m=>`<div class="mrow"><span>${m.t}</span><b>Δ ${m.d}</b></div>`).join('')}
-          ${worst?`<div style="font-size:.7rem;color:var(--dim);margin-top:10px">Widest gap: "${worst.t}" — the loudest inherited script this user carries.</div>`:''}
+          ${(Array.isArray(rec.mirrors)?rec.mirrors:[]).map(m=>`<div class="mrow"><span>${esc(m&&m.t)}</span><b>Δ ${esc(m&&m.d)}</b></div>`).join('')}
+          ${worst?`<div style="font-size:.7rem;color:var(--dim);margin-top:10px">Widest gap: "${esc(worst.t)}" — the loudest inherited script this user carries.</div>`:''}
         </div>
       </div>
       <div>
@@ -545,9 +642,9 @@ function drawer(rec){
           ${explainTable(rec)}
         </div>
         <div class="dsec">
-          <div class="tg">Answers given (${(rec.answers||[]).length})</div>
+          <div class="tg">Answers given (${Array.isArray(rec.answers)?rec.answers.length:0})</div>
           <div style="max-height:260px;overflow:auto">
-          ${(rec.answers||[]).map(a=>`<div class="ansrow"><div class="q">${a.q}</div><div class="a">→ ${a.a}</div></div>`).join('')}
+          ${(Array.isArray(rec.answers)?rec.answers:[]).map(a=>`<div class="ansrow"><div class="q">${esc(a&&a.q)}</div><div class="a">→ ${esc(a&&a.a)}</div></div>`).join('')}
           </div>
         </div>
       </div>
@@ -577,7 +674,7 @@ function tableCard(recs){
     <div class="tablehead">
       <h3>Users · ${rows.length} shown</h3>
       <div style="display:flex;gap:10px;flex-wrap:wrap">
-        <input class="search" placeholder="search name…" value="${search}" oninput="search=this.value;render()">
+        <input class="search" placeholder="search name…" value="${esc(search)}" oninput="search=this.value;render()">
         <select onchange="filterDoor=this.value;render()">
           <option value="all" ${filterDoor==='all'?'selected':''}>All doors</option>
           <option value="love" ${filterDoor==='love'?'selected':''}>The Chosen</option>
@@ -588,13 +685,14 @@ function tableCard(recs){
     </div>
     <div style="overflow:auto">
     <table>
-      <tr>${th('name','User')}${th('ts','Date')}<th style="cursor:default">Profile</th>${th('door','Predicted door')}${th('score','Score')}<th style="cursor:default">Confidence</th>${th('rdy','RDY')}${th('prs','PRS')}</tr>
+      <tr>${th('name','User')}${th('ts','Date')}<th style="cursor:default">Profile</th><th style="cursor:default">View</th>${th('door','Predicted door')}${th('score','Score')}<th style="cursor:default">Confidence</th>${th('rdy','RDY')}${th('prs','PRS')}</tr>
       ${rows.map(r=>{
         const win=r.rank[0];
         return `<tr class="datarow" onclick="toggle('${r.id}')">
-          <td><b style="font-weight:500">${r.name||'—'}</b><div style="font-size:.68rem;color:var(--dim)">${r.gender||''} · ${r.age||''}</div></td>
+          <td><b style="font-weight:500">${esc(r.name)||'—'}</b>${isDemo(r)?' <span class="pill p-warn" style="font-size:.55rem">demo</span>':''}<div style="font-size:.68rem;color:var(--dim)">${esc(r.gender)} · ${esc(r.age)}</div></td>
           <td style="color:var(--mut)">${fmtD(r.ts)}</td>
           <td>${miniThreads(r.T)}</td>
+          <td style="color:var(--mut);font-size:.72rem">${viewOf(r)}</td>
           <td><span class="pill p-${win}">${DOORN[win]}</span></td>
           <td class="num">${r.pct[win].toFixed(1)}%</td>
           <td><span class="pill ${r.conf==='Split'?'p-warn':'p-conf'}">${r.conf}</span></td>
@@ -610,13 +708,19 @@ function setSort(k){ if(sortKey===k)sortDir*=-1; else{sortKey=k;sortDir=-1;} ren
 function toggle(id){ openId=openId===id?null:id; render(); }
 
 function render(){
-  const recs=allRecords();
+  const every=allRecords(true), demoN=every.filter(isDemo).length;
+  const recs=showDemo?every:every.filter(r=>!isDemo(r));
   document.getElementById('subline').textContent =
-    (recs.length? `${recs.length} archived readings · last ${fmtD(recs[recs.length-1].ts)}` : 'no readings archived yet') + (cloudStatus?` · cloud: ${cloudStatus}`:'');
+    (recs.length? `${recs.length} reading${recs.length===1?'':'s'} shown · newest ${fmtD(recs[recs.length-1].ts)}` : 'no readings to show')
+    + (!showDemo&&demoN?` · ${demoN} demo hidden`:'')
+    + (skipped?` · ${skipped} malformed document${skipped===1?'':'s'} skipped`:'')
+    + (cloudStatus?` · cloud: ${cloudStatus}`:'');
+  const db=document.getElementById('demoBtn');
+  if(db){ db.textContent=showDemo?'Hide demo data':`Show demo data (${demoN})`; db.style.display=demoN?'':'none'; }
   const app=document.getElementById('app');
   if(!recs.length){
     app.innerHTML=`<div class="card empty">
-      <h3>The archive is empty</h3>
+      <h3>${demoN&&!showDemo?'No real readings yet':'The archive is empty'}</h3>
       <p>Play <em>index.html</em> (the main site) in this same browser and every completed reading appears here automatically.<br>
       Or press <b>Seed demo data</b> above to explore the dashboard with 14 generated profiles.</p></div>`;
     return;
@@ -625,6 +729,7 @@ function render(){
     <div class="grid row3">
       <div class="card"><h3>Verdicts</h3><div class="hint">which door the engine predicted, across all users</div>${donut(recs)}</div>
       <div class="card"><h3>Thread averages</h3><div class="hint">population mean per thread — split by gender when both present</div>${threadChart(recs)}</div>
+      <div class="card"><h3>Gender lens</h3><div class="hint">which door each gender reached, and on every Mirror item what they want against what they say is expected of them</div>${genderLens(recs)}</div>
       <div class="card"><h3>Readiness distribution</h3><div class="hint">the gate sits at 45 — below it, path advice is overridden</div>${readinessHist(recs)}</div>
     </div>` + tableCard(recs);
 }
@@ -651,7 +756,15 @@ async function signIn(email,password){
   });
   const j=await r.json();
   if(j.error) throw j.error;
-  return j.idToken;
+  return j;
+}
+function showGate(msg){
+  session=null;
+  try{ sessionStorage.removeItem(SESSION_KEY); sessionStorage.removeItem(TOKEN_KEY); }catch(e){}
+  document.querySelector('.wrap').classList.remove('on');
+  document.getElementById('gate').style.display='';
+  const err=document.getElementById('gerr'); if(err) err.textContent=msg||'';
+  const u=document.getElementById('uid'); if(u) u.focus();
 }
 async function tryLogin(ev){
   ev.preventDefault();
@@ -662,8 +775,8 @@ async function tryLogin(ev){
   err.textContent=''; btn.disabled=true; btn.textContent='Checking\u2026';
   try{
     if(u!==ADMIN_USER) throw {message:'INVALID_LOGIN_CREDENTIALS'};
-    idToken=await signIn(ADMIN_EMAIL,p);
-    try{ sessionStorage.setItem(TOKEN_KEY,idToken); }catch(e){}
+    const j=await signIn(ADMIN_EMAIL,p);
+    keepSession({idToken:j.idToken,refreshToken:j.refreshToken,exp:Date.now()+N(j.expiresIn,3600)*1000});
     openDashboard();
   }catch(e){
     const m=(e&&e.message)||'';
@@ -678,16 +791,17 @@ async function tryLogin(ev){
   return false;
 }
 function logout(){
-  idToken=null;
-  try{ sessionStorage.removeItem(TOKEN_KEY); }catch(e){}
+  session=null;
+  try{ sessionStorage.removeItem(SESSION_KEY); sessionStorage.removeItem(TOKEN_KEY); }catch(e){}
   location.reload();
 }
 /* resume a session in this tab — the token is re-validated by the
    database on the first read, so a forged one gets nothing */
 (function(){
-  let t=null;
-  try{ t=sessionStorage.getItem(TOKEN_KEY); }catch(e){}
-  if(t){ idToken=t; openDashboard(); }
+  let x=null;
+  try{ x=JSON.parse(sessionStorage.getItem(SESSION_KEY)||'null'); }catch(e){}
+  if(!x){ let t=null; try{ t=sessionStorage.getItem(TOKEN_KEY); }catch(e){} if(t) x={idToken:t,refreshToken:null,exp:Date.now()+60000}; }
+  if(x&&x.idToken){ session=x; openDashboard(); }
   else { const u=document.getElementById('uid'); if(u) u.focus(); }
 })();
 </script>
