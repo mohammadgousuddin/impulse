@@ -22,7 +22,7 @@ Once GitHub Pages is enabled (see below):
 | `world.html` | Redirects old links to `index.html?mode=3d`. |
 | `vendor/three.min.js` | three.js r128 (MIT licence), the only library in the project, used by the 3D world. |
 | `admin.html` | Admin dashboard. Reads the same archive: KPIs, charts, per-user drill-down, and a term-by-term breakdown of how the engine scored every user. Export / Import JSON, demo seed. |
-| `test/engine.test.mjs` | 21 automated tests: 10 on the scoring engine, 5 on calibration v2, 3 on calibration v3 (fairness, decoupling, old-reading parity), 3 on the two views (same answering and saving, resuming after a switch, 3D as the default). Run with `npm test`. |
+| `test/engine.test.mjs` | 26 automated tests: 10 on the scoring engine, 5 on calibration v2, 3 on calibration v3 (fairness, decoupling, old-reading parity), 3 on the two views, 2 on delivery of readings, 1 on the dashboard, 2 on the PDF copy. Run with `npm test`. |
 | `design.md` | The full design document — the eight threads, the three-door scoring model, the Mirror gender-pressure mechanic, failure modes, and storage schema. |
 
 ## What this is, and is not
@@ -36,6 +36,7 @@ Two layers:
 1. **Cloud** — a finished reading is sent at once to a **Cloud Firestore** database (project `impulse-e6a58`), so the admin dashboard sees readings from every visitor, on any device. It is sent before anything else happens, so it still arrives from browsers that block local storage, and it is sent with `keepalive`, so it still goes if the tab is closing. In the 3D world it is sent the moment the last question is answered.
 2. **Outbox** — if sending fails, the reading waits in the visitor's browser and is sent automatically on their next visit, or as soon as the connection returns. The reader is told plainly whether the reading was sent or is waiting.
 3. **Local** — a copy is also kept in the visitor's own browser.
+4. **PDF copy for the reader** — as soon as the reading is complete, a PDF of the full reading is made in the reader's own browser and downloaded automatically (no button to press; it is not sent anywhere). Each page is drawn on a canvas, so names in any script print correctly. A "Download the PDF again" button is there in case the browser blocked the first download.
 
 `admin.html` reads every page of the cloud archive and merges it with its own browser's copy, de-duplicating by record id. It renews its sign-in automatically (Firebase tokens last an hour), escapes all submitted text, and skips any malformed document instead of failing; the header says how many were skipped. Demo profiles made with **Seed demo data** are hidden unless **Show demo data** is pressed, and **Remove demo data** clears them. A **View** column shows whether each reading was finished in the 3D world or the Questions view. **Refresh** re-pulls from the cloud; **Export / Import JSON** moves an archive between machines.
 

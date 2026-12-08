@@ -56,11 +56,11 @@ against documented Google REST endpoints. Node is needed only to run the tests a
 
 ```
 impulse/
-├── index.html             the survey: 3D world (default) + Questions view   (3,280 lines)
+├── index.html             the survey: 3D world (default) + Questions view   (3,460 lines)
 ├── admin.html             the dashboard                                     (809 lines)
 ├── world.html             redirect to index.html?mode=3d, for old links
 ├── vendor/three.min.js    three.js r128, MIT (third-party, not listed here)
-├── test/engine.test.mjs   24 automated tests                                (360 lines)
+├── test/engine.test.mjs   26 automated tests                                (393 lines)
 ├── firestore.rules        database security rules
 ├── design.md              the design document (§8 calibration, §11 the two views)
 ├── how-it-works.html      the illustrated walkthrough
@@ -75,14 +75,14 @@ impulse/
 
 | File | CSS | JavaScript | Total |
 |---|---|---|---|
-| `index.html` | 476 | 2,741 (classic + engine 1,409 · 3D world 1,265 · switch 68) | 3,280 |
+| `index.html` | 476 | 2,921 (classic + engine 1,587 · 3D world 1,267 · switch 68) | 3,460 |
 | `admin.html` | 154 | 592 | 809 |
-| `test/engine.test.mjs` | — | 360 | 360 |
+| `test/engine.test.mjs` | — | 393 | 393 |
 
 ---|---|---|---|
 | `index.html` | 476 | 2,688 (classic 1,360 · 3D world 1,262 · switch 67) | 3,225 |
 | `admin.html` | 154 | 480 | 695 |
-| `test/engine.test.mjs` | — | 279 | 279 |
+| `test/engine.test.mjs` | — | 393 | 393 |
 
 ---
 
@@ -262,7 +262,7 @@ The security rules are what protect the data.
 
 ## 7. Testing
 
-`npm test` runs `node --test test/engine.test.mjs`. The file extracts the engine straight out of `index.html` (and the explanation routine out of `admin.html`) and runs it in a `node:vm` sandbox, so the tests exercise the shipped code. **24 tests, all passing on 8 December 2026:** 10 on the scoring engine, 5 on calibration, 3 on the two views, 3 on calibration v3.0 and its parity with older readings, 2 on delivery of readings and 1 on the dashboard.
+`npm test` runs `node --test test/engine.test.mjs`. The file extracts the engine straight out of `index.html` (and the explanation routine out of `admin.html`) and runs it in a `node:vm` sandbox, so the tests exercise the shipped code. **26 tests, all passing on 8 December 2026:** 10 on the scoring engine, 5 on calibration, 3 on the two views, 3 on calibration v3.0 and its parity with older readings, 2 on delivery of readings, 1 on the dashboard and 2 on the PDF copy.
 
 Scripted play-throughs in a simulated browser ran whole readings in each view, mixed readings that switched views, a reading with the network down (queued, then delivered), and a reading in a browser that blocks storage (still delivered). Every run saved exactly one complete record that matched a replay through the engine. A dashboard harness checked 17 and 652 cloud documents, an expired session, malformed documents and demo data. None of this is psychometric validation.
 
@@ -800,7 +800,7 @@ Line numbers are for reference in discussion and are not part of the files. `ven
 
 ---
 
-### 8.4 · `index.html` — the Questions view, the shared engine, and delivery
+### 8.4 · `index.html` — the Questions view, the shared engine, delivery and the PDF copy
 
 ```js
    1  
@@ -2066,153 +2066,331 @@ Line numbers are for reference in discussion and are not part of the files. `ven
 1261        This is not a prediction. It is a structured mirror — it told you what you already told it,<br>
 1262        arranged so you could finally see the shape.<br><br>
 1263        <span class="archnote" style="opacity:.75">${archNote()}</span><br>
-1264        <span style="opacity:.6">Impulse · The Bridge · ${new Date().getFullYear()}</span>
-1265      </div>
-1266  
-1267      <div class="acts">
-1268        <button class="btn" onclick="shareCard()" id="shareBtn">Share your result</button>
-1269        <button class="btn" onclick="window.print()">Save this reading</button>
-1270        <button class="btn ghost" onclick="location.reload()">Begin again</button>
-1271      </div>
-1272      <div style="height:60px"></div>
-1273    </div>`;
-1274  
-1275    setTimeout(()=>{
-1276      document.querySelectorAll('.dbar i, .tbar i, .wbar i').forEach(n=>{
-1277        n.style.width=Math.min(100,+n.dataset.w)+'%';
-1278      });
-1279    },260);
-1280  }
-1281  
-1282  /* ── 7. SHARE CARD ───────────────────────────────────────────── */
-1283  const DOOR_SOLID={love:'#e0577a',arranged:'#9d86e8',bridge:'#d9a860'};
-1284  
-1285  function roundRect(ctx,x,y,w,h,r){
-1286    ctx.beginPath();
-1287    ctx.moveTo(x+r,y);
-1288    ctx.arcTo(x+w,y,x+w,y+h,r);
-1289    ctx.arcTo(x+w,y+h,x,y+h,r);
-1290    ctx.arcTo(x,y+h,x,y,r);
-1291    ctx.arcTo(x,y,x+w,y,r);
-1292    ctx.closePath();
-1293  }
-1294  function drawSpaced(ctx,text,cx,y,font,color,spacing){
-1295    ctx.font=font; ctx.fillStyle=color; ctx.textAlign='left';
-1296    const chars=[...text];
-1297    const widths=chars.map(ch=>ctx.measureText(ch).width);
-1298    const total=widths.reduce((a,b)=>a+b,0)+spacing*(chars.length-1);
-1299    let x=cx-total/2;
-1300    chars.forEach((ch,i)=>{ ctx.fillText(ch,x,y); x+=widths[i]+spacing; });
-1301  }
-1302  
-1303  async function buildShareCanvas(){
-1304    const r=score(), top=r.rank[0], T=S.T;
-1305    const W=1080,H=1350;
-1306    const cv=document.createElement('canvas');
-1307    cv.width=W; cv.height=H;
-1308    const c=cv.getContext('2d');
-1309  
-1310    const bgGrad=c.createLinearGradient(0,0,0,H);
-1311    bgGrad.addColorStop(0,'#0d0716'); bgGrad.addColorStop(1,'#08040e');
-1312    c.fillStyle=bgGrad; c.fillRect(0,0,W,H);
-1313    const glow=(x,y,rad,col,a)=>{
-1314      const g=c.createRadialGradient(x,y,0,x,y,rad);
-1315      g.addColorStop(0,`rgba(${col},${a})`); g.addColorStop(1,'rgba(0,0,0,0)');
-1316      c.fillStyle=g; c.fillRect(0,0,W,H);
-1317    };
-1318    glow(W*0.12,H*0.04,700,'122,35,56',.35);
-1319    glow(W*0.92,H*0.97,650,'106,86,168',.3);
-1320  
-1321    try{ await document.fonts.ready; }catch(e){}
-1322  
-1323    const gold='#d9a860', ink='#f4ece6', mut='#cbb8c6', dim='#ad99aa';
-1324  
-1325    drawSpaced(c,'IMPULSE · THE BRIDGE',W/2,120,'500 22px Inter, sans-serif',gold,6);
-1326  
-1327    c.textAlign='center';
-1328    c.fillStyle=mut; c.font='italic 300 32px "Cormorant Garamond", serif';
-1329    c.fillText('Your door is',W/2,220);
-1330  
-1331    c.fillStyle=gold; c.font='300 118px "Cormorant Garamond", serif';
-1332    c.fillText(DOOR[top].n,W/2,340);
-1333  
-1334    c.fillStyle=mut; c.font='300 30px Inter, sans-serif';
-1335    c.fillText(DOOR[top].s+'  ·  confidence: '+r.conf,W/2,392);
-1336  
-1337    let y=490;
-1338    r.rank.forEach(k=>{
-1339      c.textAlign='left';
-1340      c.fillStyle= k===top? gold: mut;
-1341      c.font='300 36px "Cormorant Garamond", serif';
-1342      c.fillText(DOOR[k].n,90,y);
-1343      c.textAlign='right';
-1344      c.fillStyle=gold; c.font='300 36px "Cormorant Garamond", serif';
-1345      c.fillText(Math.round(r.pct[k])+'%',W-90,y);
-1346  
-1347      const barY=y+22, barW=W-180;
-1348      c.fillStyle='rgba(255,255,255,.08)';
-1349      roundRect(c,90,barY,barW,10,5); c.fill();
-1350      const frac=Math.min(1,(r.pct[k]*1.9)/100);
-1351      c.fillStyle=DOOR_SOLID[k];
-1352      roundRect(c,90,barY,barW*frac,10,5); c.fill();
-1353      y+=115;
-1354    });
+1264        <span class="pdfnote" style="opacity:.75">${PDF_NOTE||'Making a PDF copy of your reading\u2026'}</span><br>
+1265        <span style="opacity:.6">Impulse · The Bridge · ${new Date().getFullYear()}</span>
+1266      </div>
+1267  
+1268      <div class="acts">
+1269        <button class="btn" onclick="shareCard()" id="shareBtn">Share your result</button>
+1270        <button class="btn" onclick="downloadReadingPDF()">Download the PDF again</button>
+1271        <button class="btn ghost" onclick="location.reload()">Begin again</button>
+1272      </div>
+1273      <div style="height:60px"></div>
+1274    </div>`;
+1275  
+1276    autoPDF({r,top,f,C,ask});        // the PDF copy downloads by itself
+1277    setTimeout(()=>{
+1278      document.querySelectorAll('.dbar i, .tbar i, .wbar i').forEach(n=>{
+1279        n.style.width=Math.min(100,+n.dataset.w)+'%';
+1280      });
+1281    },260);
+1282  }
+1283  
+1284  /* ── 6b. THE PDF COPY─────────────────────────────────────────────
+1285     When a reading is complete, a PDF copy is made in the reader's own
+1286     browser and downloaded straight away: no button to press, nothing sent
+1287     anywhere. Each page is drawn on a canvas, so a name in any script prints
+1288     correctly, and the pages are wrapped in a small PDF written by hand. */
+1289  let PDF_URL=null, PDF_NAME='', PDF_DONE=false, PDF_NOTE='';
+1290  const PDF_W=1240, PDF_H=1754, PDF_M=110;
+1291  const PDF_COL={ink:'#2b1f2c',mut:'#574455',dim:'#6a5668',rose:'#a32d52',gold:'#8c5612',line:'#e6d6cf',track:'#efe4de',
+1292    love:'#d9496f',arranged:'#6a56a8',bridge:'#c08a3e'};
+1293  const PDF_SERIF="'Cormorant Garamond', Georgia, 'Times New Roman', serif", PDF_SANS="Inter, 'Segoe UI', Arial, sans-serif";
+1294  const plainText=s=>String(s==null?'':s).replace(/<br\s*\/?>/gi,' ').replace(/<[^>]+>/g,'')
+1295    .replace(/&nbsp;/g,' ').replace(/&lt;/g,'<').replace(/&gt;/g,'>').replace(/&quot;/g,'"').replace(/&#39;/g,"'").replace(/&amp;/g,'&')
+1296    .replace(/\s+/g,' ').trim();
+1297  
+1298  /* the reading, laid out on A4 pages (150 dpi) */
+1299  function readingPages(res,mk){
+1300    mk=mk||((w,h)=>{ const c=document.createElement('canvas'); c.width=w; c.height=h; return c; });
+1301    const r=res.r, top=res.top, f=res.f, C=res.C, ask=res.ask||[], T=S.T, pages=[], CW=PDF_W-2*PDF_M, maxY=PDF_H-PDF_M-40;
+1302    let g=null, y=0;
+1303    function page(){
+1304      const c=mk(PDF_W,PDF_H); g=c.getContext('2d');
+1305      g.fillStyle='#fffaf6'; g.fillRect(0,0,PDF_W,PDF_H);
+1306      g.fillStyle=PDF_COL.rose; g.fillRect(0,0,PDF_W,14);
+1307      g.textAlign='left'; g.textBaseline='alphabetic'; y=PDF_M; pages.push(c);
+1308    }
+1309    const need=h=>{ if(!g||y+h>maxY) page(); };
+1310    function wrap(t,font,w){
+1311      g.font=font; const out=[];
+1312      let cur='';
+1313      for(const word of t.split(' ')){
+1314        const test=cur?cur+' '+word:word;
+1315        if(g.measureText(test).width>w&&cur){ out.push(cur); cur=word; } else cur=test;
+1316      }
+1317      if(cur) out.push(cur);
+1318      return out;
+1319    }
+1320    function text(t,o){
+1321      o=o||{}; t=plainText(t); if(!t) return;
+1322      const size=o.size||26, lh=size*(o.lh||1.45), indent=o.indent||0, color=o.color||PDF_COL.ink;
+1323      const font=((o.style||'')+' '+(o.weight||'400')+' '+size+'px '+(o.font||PDF_SERIF)).trim();
+1324      if(!g) page();
+1325      for(const ln of wrap(t,font,CW-indent)){ need(lh); g.font=font; g.fillStyle=color; g.fillText(ln,PDF_M+indent,y+size); y+=lh; }
+1326      y+=(o.after===undefined?14:o.after);
+1327    }
+1328    function kicker(t){
+1329      need(120); y+=20;
+1330      g.font='600 18px '+PDF_SANS; g.fillStyle=PDF_COL.gold; g.fillText(t.toUpperCase(),PDF_M,y+18); y+=32;
+1331      g.fillStyle=PDF_COL.line; g.fillRect(PDF_M,y,CW,2); y+=22;
+1332    }
+1333    function bar(label,val,color,right,note){
+1334      need(60);
+1335      g.font='500 21px '+PDF_SANS; g.fillStyle=PDF_COL.ink; g.fillText(label,PDF_M,y+21);
+1336      g.textAlign='right'; g.fillText(right,PDF_M+CW,y+21); g.textAlign='left';
+1337      y+=32; g.fillStyle=PDF_COL.track; g.fillRect(PDF_M,y,CW,12);
+1338      g.fillStyle=color; g.fillRect(PDF_M,y,Math.max(0,Math.min(1,(+val||0)/100))*CW,12); y+=24;
+1339      if(note) text(note,{size:19,font:PDF_SANS,color:PDF_COL.mut,after:10});
+1340    }
+1341  
+1342    page();
+1343    g.font='600 18px '+PDF_SANS; g.fillStyle=PDF_COL.gold; g.fillText('IMPULSE · THE BRIDGE — YOUR READING',PDF_M,y+18); y+=44;
+1344    text(S.name||'Your reading',{size:46,weight:'600',lh:1.2,after:2});
+1345    text(new Date().toLocaleDateString(undefined,{day:'numeric',month:'long',year:'numeric'})+' · '+
+1346         (PLAY_MODE==='3d'?'3D world':'Questions view')+' · instrument v'+INSTRUMENT_VERSION,{size:20,font:PDF_SANS,color:PDF_COL.dim,after:30});
+1347    text('Your door is',{size:30,color:PDF_COL.mut,after:0});
+1348    text(DOOR[top].n,{size:66,weight:'600',color:PDF_COL.rose,lh:1.15,after:6});
+1349    text(DOOR[top].s+' · confidence: '+r.conf,{size:21,font:PDF_SANS,color:PDF_COL.mut,after:18});
+1350    text(DOOR[top].line,{size:27,style:'italic',after:8});
+1351  
+1352    kicker('The three doors');
+1353    r.rank.forEach(k=>bar(DOOR[k].n+' — '+DOOR[k].s,r.pct[k],PDF_COL[k],Math.round(r.pct[k])+'%'));
+1354    if(r.conf==='Split') text('Your top two doors are within '+r.gap.toFixed(1)+' points. That is not a measurement failure — it is the finding: whichever door you take, the other one stays in the house with you.',{size:22,color:PDF_COL.mut});
 1355  
-1356    const drivers=THREADS.filter(t=>['AUT','KIN','AMB','REG','PRS'].includes(t.k))
-1357      .map(t=>({...t,v:T[t.k],dev:Math.abs(T[t.k]-50)}))
-1358      .sort((a,b)=>b.dev-a.dev).slice(0,3);
-1359  
-1360    y+=30;
-1361    c.textAlign='left';
-1362    c.fillStyle=gold; c.font='500 22px Inter, sans-serif';
-1363    c.fillText('WHY',90,y);
-1364    y+=54;
-1365    drivers.forEach(d=>{
-1366      c.fillStyle=ink; c.font='300 32px "Cormorant Garamond", serif';
-1367      c.fillText(d.name,90,y);
-1368      c.textAlign='right';
-1369      c.fillStyle=dim; c.font='300 32px "Cormorant Garamond", serif';
-1370      c.fillText(Math.round(d.v),W-90,y);
-1371      c.textAlign='left';
-1372      y+=58;
-1373    });
-1374  
-1375    c.textAlign='center';
-1376    c.fillStyle=dim; c.font='300 22px Inter, sans-serif';
-1377    c.fillText('A structured mirror for the love / arranged marriage question.',W/2,H-88);
-1378    c.fillStyle=gold; c.font='300 24px Inter, sans-serif';
-1379    c.fillText(location.hostname||'Impulse · The Bridge',W/2,H-50);
-1380  
-1381    return cv;
-1382  }
-1383  
-1384  async function shareCard(){
-1385    const btn=el('shareBtn');
-1386    const prevText=btn.textContent;
-1387    btn.disabled=true; btn.textContent='Preparing…';
-1388    try{
-1389      const cv=await buildShareCanvas();
-1390      await new Promise(resolve=>{
-1391        cv.toBlob(async blob=>{
-1392          const file=new File([blob],'impulse-the-bridge-result.png',{type:'image/png'});
-1393          if(navigator.canShare && navigator.canShare({files:[file]})){
-1394            try{ await navigator.share({files:[file],title:'Impulse — The Bridge',text:'My door: '+DOOR[score().rank[0]].n}); return resolve(); }
-1395            catch(e){ /* share cancelled or unsupported — fall through to download */ }
-1396          }
-1397          const url=URL.createObjectURL(blob);
-1398          const a=document.createElement('a');
-1399          a.href=url; a.download='impulse-the-bridge-result.png';
-1400          document.body.appendChild(a); a.click(); a.remove();
-1401          setTimeout(()=>URL.revokeObjectURL(url),4000);
-1402          resolve();
-1403        },'image/png');
-1404      });
-1405    } finally {
-1406      btn.disabled=false; btn.textContent=prevText;
-1407    }
-1408  }
-1409  
-1410  
+1356    kicker('The eight threads');
+1357    THREADS.forEach(t=>bar(t.name,T[t.k],t.cl||t.c,String(Math.round(T[t.k])),NOTE[t.k](T[t.k])));
+1358  
+1359    kicker('Why');
+1360    THREADS.filter(t=>['AUT','KIN','AMB','REG','PRS'].includes(t.k)).map(t=>({...t,v:T[t.k],dev:Math.abs(T[t.k]-50)}))
+1361      .sort((a,b)=>b.dev-a.dev).slice(0,3).forEach(d=>text(d.name+' — '+Math.round(d.v)+'. '+NOTE[d.k](d.v)));
+1362    text('Your runner-up is '+DOOR[r.rank[1]].n+'. Under stress, people do not stay at their strongest door. They drift to their second.');
+1363  
+1364    kicker('Your failure mode');
+1365    text(f.n,{size:32,weight:'600',color:PDF_COL.rose,after:6});
+1366    (f.p||[]).forEach(p=>text(p));
+1367  
+1368    kicker('Your ask — what to actually look for');
+1369    ask.forEach(a=>text('•  '+plainText(a)));
+1370  
+1371    kicker('The invoice');
+1372    text(INVOICE[top],{style:'italic'});
+1373  
+1374    if(S.acc&&S.acc.expected!=null&&S.acc.importance!=null){
+1375      kicker('Family acceptance — recorded, not scored');
+1376      text('You expect that your family '+ACC_EXPECT[S.acc.expected]+' a partner you chose yourself, and you said their acceptance '+ACC_MATTER[S.acc.importance]+'.');
+1377    }
+1378  
+1379    kicker('Readiness — asked separately, on purpose');
+1380    text(Math.round(T.RDY)+' / 100. '+NOTE.RDY(T.RDY));
+1381  
+1382    if(S.mirrors&&S.mirrors.length){
+1383      kicker('The mirror — what you want, and what is expected of '+expectedOf());
+1384      S.mirrors.forEach(m=>{
+1385        need(150);
+1386        text(m.t,{size:22,font:PDF_SERIF,weight:'600',after:4});
+1387        bar('What you want',m.a,PDF_COL.love,String(m.a));
+1388        bar('What is expected',m.b,PDF_COL.arranged,m.b+'  ·  gap '+m.d);
+1389        y+=8;
+1390      });
+1391    }
+1392  
+1393    if(C&&C.note){ kicker('The council'); text(C.note,{size:23}); }
+1394  
+1395    need(120); y+=24;
+1396    text('This is a tool for reflection. It shows a pattern in your own answers; it cannot predict how any marriage will turn out.',{size:20,font:PDF_SANS,color:PDF_COL.dim});
+1397  
+1398    pages.forEach((c,i)=>{
+1399      const x=c.getContext('2d');
+1400      x.font='400 17px '+PDF_SANS; x.fillStyle=PDF_COL.dim; x.textAlign='center';
+1401      x.fillText('Impulse · The Bridge · mohammadgousuddin.github.io/impulse · page '+(i+1)+' of '+pages.length,PDF_W/2,PDF_H-62);
+1402      x.textAlign='left';
+1403    });
+1404    return pages;
+1405  }
+1406  
+1407  /* a minimal PDF: one full-page JPEG per page */
+1408  function pdfFromCanvases(pages){
+1409    const enc=new TextEncoder(), parts=[], offs=[]; let len=0;
+1410    const push=x=>{ const b=typeof x==='string'?enc.encode(x):x; parts.push(b); len+=b.length; };
+1411    const obj=(n,body)=>{ offs[n]=len; push(n+' 0 obj\n'); body(); push('\nendobj\n'); };
+1412    push('%PDF-1.4\n%âãÏÓ\n');
+1413    const n=pages.length, kids=[];
+1414    for(let i=0;i<n;i++) kids.push((3+i*3)+' 0 R');
+1415    obj(1,()=>push('<< /Type /Catalog /Pages 2 0 R >>'));
+1416    obj(2,()=>push('<< /Type /Pages /Kids ['+kids.join(' ')+'] /Count '+n+' >>'));
+1417    pages.forEach((c,i)=>{
+1418      const pn=3+i*3, im=pn+1, cs=pn+2;
+1419      const bin=atob(c.toDataURL('image/jpeg',0.86).split(',')[1]), jpg=new Uint8Array(bin.length);
+1420      for(let k=0;k<bin.length;k++) jpg[k]=bin.charCodeAt(k);
+1421      const content='q 595.28 0 0 841.89 0 0 cm /Im'+i+' Do Q';
+1422      obj(pn,()=>push('<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595.28 841.89] /Resources << /XObject << /Im'+i+' '+im+' 0 R >> >> /Contents '+cs+' 0 R >>'));
+1423      obj(im,()=>{ push('<< /Type /XObject /Subtype /Image /Width '+c.width+' /Height '+c.height+' /ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /DCTDecode /Length '+jpg.length+' >>\nstream\n'); push(jpg); push('\nendstream'); });
+1424      obj(cs,()=>push('<< /Length '+content.length+' >>\nstream\n'+content+'\nendstream'));
+1425    });
+1426    const total=3+n*3, xref=len;
+1427    let x='xref\n0 '+total+'\n0000000000 65535 f \n';
+1428    for(let k=1;k<total;k++) x+=String(offs[k]).padStart(10,'0')+' 00000 n \n';
+1429    push(x+'trailer\n<< /Size '+total+' /Root 1 0 R /Info << /Title (Impulse - Your Reading) /Producer (Impulse) >> >>\nstartxref\n'+xref+'\n%%EOF\n');
+1430    return new Blob(parts,{type:'application/pdf'});
+1431  }
+1432  
+1433  function notePDF(t){ PDF_NOTE=t; document.querySelectorAll('.pdfnote').forEach(n=>{ n.textContent=t; }); }
+1434  function downloadReadingPDF(){
+1435    if(!PDF_URL) return;
+1436    const a=document.createElement('a'); a.href=PDF_URL; a.download=PDF_NAME; a.rel='noopener';
+1437    document.body.appendChild(a); a.click(); a.remove();
+1438  }
+1439  /* called once, when the reading is complete */
+1440  function autoPDF(res){
+1441    if(PDF_DONE) return; PDF_DONE=true;
+1442    const make=()=>{
+1443      try{
+1444        const blob=pdfFromCanvases(readingPages(res));
+1445        if(PDF_URL) URL.revokeObjectURL(PDF_URL);
+1446        PDF_URL=URL.createObjectURL(blob);
+1447        const safe=String(S.name||'').replace(/[^\p{L}\p{N}]+/gu,'-').replace(/^-+|-+$/g,'').slice(0,40)||'reading';
+1448        PDF_NAME='Impulse-reading-'+safe+'-'+new Date().toISOString().slice(0,10)+'.pdf';
+1449        downloadReadingPDF();
+1450        notePDF('A PDF copy of your reading has been saved to your downloads.');
+1451      }catch(e){
+1452        notePDF('A PDF copy could not be made on this device. You can still print this page to save it.');
+1453      }
+1454    };
+1455    const ready=document.fonts&&document.fonts.ready?document.fonts.ready:Promise.resolve();
+1456    ready.then(make,make);
+1457  }
+1458  /* ── end PDF COPY ── */
+1459  
+1460  /* ── 7. SHARE CARD ───────────────────────────────────────────── */
+1461  const DOOR_SOLID={love:'#e0577a',arranged:'#9d86e8',bridge:'#d9a860'};
+1462  
+1463  function roundRect(ctx,x,y,w,h,r){
+1464    ctx.beginPath();
+1465    ctx.moveTo(x+r,y);
+1466    ctx.arcTo(x+w,y,x+w,y+h,r);
+1467    ctx.arcTo(x+w,y+h,x,y+h,r);
+1468    ctx.arcTo(x,y+h,x,y,r);
+1469    ctx.arcTo(x,y,x+w,y,r);
+1470    ctx.closePath();
+1471  }
+1472  function drawSpaced(ctx,text,cx,y,font,color,spacing){
+1473    ctx.font=font; ctx.fillStyle=color; ctx.textAlign='left';
+1474    const chars=[...text];
+1475    const widths=chars.map(ch=>ctx.measureText(ch).width);
+1476    const total=widths.reduce((a,b)=>a+b,0)+spacing*(chars.length-1);
+1477    let x=cx-total/2;
+1478    chars.forEach((ch,i)=>{ ctx.fillText(ch,x,y); x+=widths[i]+spacing; });
+1479  }
+1480  
+1481  async function buildShareCanvas(){
+1482    const r=score(), top=r.rank[0], T=S.T;
+1483    const W=1080,H=1350;
+1484    const cv=document.createElement('canvas');
+1485    cv.width=W; cv.height=H;
+1486    const c=cv.getContext('2d');
+1487  
+1488    const bgGrad=c.createLinearGradient(0,0,0,H);
+1489    bgGrad.addColorStop(0,'#0d0716'); bgGrad.addColorStop(1,'#08040e');
+1490    c.fillStyle=bgGrad; c.fillRect(0,0,W,H);
+1491    const glow=(x,y,rad,col,a)=>{
+1492      const g=c.createRadialGradient(x,y,0,x,y,rad);
+1493      g.addColorStop(0,`rgba(${col},${a})`); g.addColorStop(1,'rgba(0,0,0,0)');
+1494      c.fillStyle=g; c.fillRect(0,0,W,H);
+1495    };
+1496    glow(W*0.12,H*0.04,700,'122,35,56',.35);
+1497    glow(W*0.92,H*0.97,650,'106,86,168',.3);
+1498  
+1499    try{ await document.fonts.ready; }catch(e){}
+1500  
+1501    const gold='#d9a860', ink='#f4ece6', mut='#cbb8c6', dim='#ad99aa';
+1502  
+1503    drawSpaced(c,'IMPULSE · THE BRIDGE',W/2,120,'500 22px Inter, sans-serif',gold,6);
+1504  
+1505    c.textAlign='center';
+1506    c.fillStyle=mut; c.font='italic 300 32px "Cormorant Garamond", serif';
+1507    c.fillText('Your door is',W/2,220);
+1508  
+1509    c.fillStyle=gold; c.font='300 118px "Cormorant Garamond", serif';
+1510    c.fillText(DOOR[top].n,W/2,340);
+1511  
+1512    c.fillStyle=mut; c.font='300 30px Inter, sans-serif';
+1513    c.fillText(DOOR[top].s+'  ·  confidence: '+r.conf,W/2,392);
+1514  
+1515    let y=490;
+1516    r.rank.forEach(k=>{
+1517      c.textAlign='left';
+1518      c.fillStyle= k===top? gold: mut;
+1519      c.font='300 36px "Cormorant Garamond", serif';
+1520      c.fillText(DOOR[k].n,90,y);
+1521      c.textAlign='right';
+1522      c.fillStyle=gold; c.font='300 36px "Cormorant Garamond", serif';
+1523      c.fillText(Math.round(r.pct[k])+'%',W-90,y);
+1524  
+1525      const barY=y+22, barW=W-180;
+1526      c.fillStyle='rgba(255,255,255,.08)';
+1527      roundRect(c,90,barY,barW,10,5); c.fill();
+1528      const frac=Math.min(1,(r.pct[k]*1.9)/100);
+1529      c.fillStyle=DOOR_SOLID[k];
+1530      roundRect(c,90,barY,barW*frac,10,5); c.fill();
+1531      y+=115;
+1532    });
+1533  
+1534    const drivers=THREADS.filter(t=>['AUT','KIN','AMB','REG','PRS'].includes(t.k))
+1535      .map(t=>({...t,v:T[t.k],dev:Math.abs(T[t.k]-50)}))
+1536      .sort((a,b)=>b.dev-a.dev).slice(0,3);
+1537  
+1538    y+=30;
+1539    c.textAlign='left';
+1540    c.fillStyle=gold; c.font='500 22px Inter, sans-serif';
+1541    c.fillText('WHY',90,y);
+1542    y+=54;
+1543    drivers.forEach(d=>{
+1544      c.fillStyle=ink; c.font='300 32px "Cormorant Garamond", serif';
+1545      c.fillText(d.name,90,y);
+1546      c.textAlign='right';
+1547      c.fillStyle=dim; c.font='300 32px "Cormorant Garamond", serif';
+1548      c.fillText(Math.round(d.v),W-90,y);
+1549      c.textAlign='left';
+1550      y+=58;
+1551    });
+1552  
+1553    c.textAlign='center';
+1554    c.fillStyle=dim; c.font='300 22px Inter, sans-serif';
+1555    c.fillText('A structured mirror for the love / arranged marriage question.',W/2,H-88);
+1556    c.fillStyle=gold; c.font='300 24px Inter, sans-serif';
+1557    c.fillText(location.hostname||'Impulse · The Bridge',W/2,H-50);
+1558  
+1559    return cv;
+1560  }
+1561  
+1562  async function shareCard(){
+1563    const btn=el('shareBtn');
+1564    const prevText=btn.textContent;
+1565    btn.disabled=true; btn.textContent='Preparing…';
+1566    try{
+1567      const cv=await buildShareCanvas();
+1568      await new Promise(resolve=>{
+1569        cv.toBlob(async blob=>{
+1570          const file=new File([blob],'impulse-the-bridge-result.png',{type:'image/png'});
+1571          if(navigator.canShare && navigator.canShare({files:[file]})){
+1572            try{ await navigator.share({files:[file],title:'Impulse — The Bridge',text:'My door: '+DOOR[score().rank[0]].n}); return resolve(); }
+1573            catch(e){ /* share cancelled or unsupported — fall through to download */ }
+1574          }
+1575          const url=URL.createObjectURL(blob);
+1576          const a=document.createElement('a');
+1577          a.href=url; a.download='impulse-the-bridge-result.png';
+1578          document.body.appendChild(a); a.click(); a.remove();
+1579          setTimeout(()=>URL.revokeObjectURL(url),4000);
+1580          resolve();
+1581        },'image/png');
+1582      });
+1583    } finally {
+1584      btn.disabled=false; btn.textContent=prevText;
+1585    }
+1586  }
+1587  
+1588  
 ```
 
 ---
@@ -3039,7 +3217,7 @@ Line numbers are for reference in discussion and are not part of the files. `ven
  817      if(ci===5&&!RES) finalizeReading();          // the last item is answered: the reading is complete and saved now
  818      placePortal(room.exit.x,room.exit.z,room.exit.yaw); sfxDoor();
  819      showGo(ci<5?'Next room ➜':'To the doors ➜',goTarget);
- 820      setHint(ci<5?'The way on is open. Walk into the light.':'Your reading is saved. Walk into the light to open your door.',6000);
+ 820      setHint(ci<5?'The way on is open. Walk into the light.':'Your reading is saved, and a PDF copy is in your downloads. Walk into the light to open your door.',6000);
  821    }
  822  }
  823  function goTarget(){
@@ -3175,317 +3353,319 @@ Line numbers are for reference in discussion and are not part of the files. `ven
  953    FINISHED=true;
  954    const archived=saveRecord(r,f,C);
  955    RES={r,top,f,C,archived,ask:theAsk(top)};
- 956  }
- 957  function enterDoors(){
- 958    if(!RES) finalizeReading();
- 959    const {r,top,C}=RES;
- 960    el('prog').firstElementChild.style.width='100%'; braid=1;
- 961    ci=6; atDoors=true; queue=[]; si=0;
- 962    loadRoom(()=>roomVerdict(r,C.vetoed));
- 963    hideStage(); hud.classList.add('on');
- 964    el('chapmark').textContent='The Doors';
- 965    const w=room.win; room.stations=[{x:w.x*.74,z:w.z*.74}];
- 966    mode='walk'; placeBeacon(room.stations[0].x,room.stations[0].z);
- 967    showGo('Open my door ➜',goTarget);
- 968    setHint('Your door is lit: <b>'+DOOR[top].n+'</b>. Walk to it to open your reading.',7000);
- 969  }
- 970  function openDoor(){
- 971    mode='busy';
- 972    const w=room.win;
- 973    turnTo(Math.atan2(-(w.x-P.x),-(w.z-P.z)),.12,.7);
- 974    const open=RES.C.vetoed?-.32:-1.35;
- 975    tween(1.5,k=>{ w.piv.rotation.y=open*k; });
- 976    sfxDoor(); burst(w.x,2.2,w.z,DOOR_HEX[RES.top],70);
- 977    if(RES.C.vetoed) setHint('Not yet. Readiness holds this door for now — it is still yours.',3600);
- 978    setTimeout(()=>fadeThrough(showReading),RES.C.vetoed?2700:1800);
- 979  }
- 980  
- 981  /* ── the reading ─────────────────────────────────────────────── */
- 982  function showReading(){
- 983    mode='reading'; hud.classList.remove('on'); hideGo(); setHint('');
- 984    const {r,top,f,C,archived,ask}=RES, T=S.T, second=r.rank[1];
- 985    const drivers=THREADS.filter(t=>['AUT','KIN','AMB','REG','PRS'].includes(t.k))
- 986      .map(t=>({...t,v:T[t.k],dev:Math.abs(T[t.k]-50)})).sort((a,b)=>b.dev-a.dev).slice(0,3);
- 987    const e=S.acc.expected, mt=S.acc.importance, tension=e!==null&&mt!==null&&e<=1&&mt>=2;
- 988    const agent=a=>`<div class="agent" style="border-left-color:${a.seated?a.c:'rgba(255,255,255,.22)'}">
- 989        <div class="ahead" style="color:${a.c}">${a.name}<span>${a.veto?'holds the door shut':a.lean?'leans '+DOOR[a.lean].n:'abstains'} · ${a.seated?'seated':'consulted, not seated'} · relevance ${a.rel}</span></div>
- 990        <p>${a.finding}</p><p class="tnote" style="margin-top:6px">Watching for: ${a.concern}</p></div>`;
- 991    showStage(`<div class="wrap">
- 992      <div class="kicker">The Reading · ${S.name.replace(/</g,'&lt;')}</div>
- 993      <h2 class="big">Your door is<br><span>${DOOR[top].n}</span></h2>
- 994      <p class="muted" style="margin-top:10px">${DOOR[top].s} · confidence: <em>${r.conf}</em></p>
- 995      <div class="rule"></div>
- 996      <p class="lead">${DOOR[top].line}</p>
- 997  
- 998      <div class="card"><div class="tag">The three doors</div>
- 999        ${r.rank.map(k=>`<div class="door ${k===top?'win':''}"><div class="dhead"><span class="dname">${DOOR[k].n}</span><span>${Math.round(r.pct[k])}%</span></div>
-1000          <div class="dbar"><i data-w="${r.pct[k]*1.9}" style="background:${DOOR_CSS[k]}"></i></div><div class="dsub">${DOOR[k].s}</div></div>`).join('')}</div>
-1001      ${r.conf==='Split'?`<div class="card warn"><div class="tag">Split result</div><p>Your top two doors are within ${r.gap.toFixed(1)} points. That is not a measurement failure — it is the finding. You are genuinely two people on this question, and whichever door you take, the other one stays in the house with you.</p></div>`:''}
-1002  
-1003      <div class="card"><div class="tag">The eight threads</div>
-1004        ${THREADS.map(t=>`<div class="trow"><span>${t.name}</span><span class="tbar"><i data-w="${T[t.k]}" style="background:${t.c}"></i></span><span class="tval">${Math.round(T[t.k])}</span></div>
-1005          <div class="tnote" style="margin:2px 0 6px">${NOTE[t.k](T[t.k])}</div>`).join('')}</div>
-1006  
-1007      <div class="card"><div class="tag">Why</div>
-1008        <p>Three threads decided this, in this order:</p>
-1009        ${drivers.map(d=>`<p><em>${d.name} — ${Math.round(d.v)}.</em> ${NOTE[d.k](d.v)}</p>`).join('')}
-1010        <p>Your runner-up is <em>${DOOR[second].n}</em>. Under stress, people do not stay at their strongest door. They drift to their second.</p></div>
-1011  
-1012      <div class="card"><div class="tag">The council · how the reading was decided</div>
-1013        <p class="tnote">${C.routerNote}</p>
-1014        ${C.reports.map(agent).join('')}
-1015        <div class="tag" style="margin-top:16px">The synthesiser</div>
-1016        ${C.councilTop?`<p class="tnote">Weighted vote of the seated agents: ${DOOR[C.councilTop].n} ${C.councilShare}% · arithmetic engine: ${DOOR[C.engineTop].n} · ${C.dissent?'they disagree':'they agree'}</p>`:''}
-1017        <p>${C.note}</p></div>
-1018  
-1019      <div class="card warn"><div class="tag">Your failure mode</div><h3>${f.n}</h3>${f.p.map(p=>`<p>${p}</p>`).join('')}</div>
-1020      <div class="card good"><div class="tag">Your ask — what to actually look for</div>${ask.map(a=>`<p>${a}</p>`).join('')}</div>
-1021      <div class="card"><div class="tag">The invoice</div><p>Every door has a price. Yours:</p><p><em>${INVOICE[top]}</em></p></div>
-1022  
-1023      ${e!==null&&mt!==null?`<div class="card ${tension?'warn':''}"><div class="tag">Family acceptance — recorded, not scored</div>
-1024        <p>You expect that your family <em>${ACC_EXPECT[e]}</em> a partner you chose yourself, and you said their acceptance <em>${ACC_MATTER[mt]}</em>.</p>
-1025        ${tension?'<p>That is the pairing to talk through before any door: you expect little acceptance, and you need a lot of it.</p>':''}
-1026        <p class="tnote">These two answers do not change your door. They are kept because some research suggests that whether a family accepts a chosen partner matters to how the marriage feels afterwards.</p></div>`:''}
-1027  
-1028      <div class="card ${T.RDY<45?'warn':'good'}"><div class="tag">Readiness — asked separately, on purpose</div>
-1029        <p><em>${Math.round(T.RDY)} / 100.</em> ${NOTE.RDY(T.RDY)}</p>
-1030        ${T.RDY<45?`<p>Readiness and path are different questions. You can be a textbook ${DOOR[top].n} temperament and still not be ready to marry anyone yet. It is not a flaw. It is a date on a calendar you have not reached.</p>`
-1031        :`<p>Path tells you which door. Readiness tells you whether to walk through it this year. Yours says you can.</p>`}</div>
-1032  
-1033      ${mirrorCard()}
-1034      ${S.external?`<div class="card warn"><div class="tag">One more thing</div><p>You said the choice would change if nobody were watching. Everything in this reading still holds — but read it knowing that the person who answered was not entirely alone in the room.</p></div>`:''}
-1035  
-1036      <div class="foot">This is not a prediction. It is a structured mirror: it told you what you already told it, arranged so you could see the shape.<br>
-1037        <span class="archnote">${archNote()}</span><br>
-1038        Impulse · The Bridge in 3D · ${new Date().getFullYear()}</div>
-1039      <div class="acts">
-1040        <button class="btn" id="againB" type="button">Walk among the doors</button>
-1041        <button class="btn ghost" type="button" onclick="window.print()">Save this reading</button>
-1042        <button class="btn ghost" type="button" onclick="location.reload()">Begin again</button>
-1043      </div>
-1044    </div>`, true);
-1045    setTimeout(()=>stage.querySelectorAll('.dbar i,.tbar i').forEach(n=>n.style.width=Math.min(100,+n.dataset.w)+'%'),260);
-1046    el('againB').onclick=()=>{ hideStage(); mode='walk'; hud.classList.add('on'); showGo('My reading ➜',showReading); setHint('Wander as long as you like. The reading is one tap away.',5000); };
-1047  }
-1048  
-1049  /* ── 8. MOVING AND TOUCHING ──────────────────────────────────── */
-1050  const keys={}, mouse={x:0,y:0,has:false}, ndc=new THREE.Vector2();
-1051  const look={id:null,x:0,y:0,moved:0};
-1052  const joy={on:false,x:0,y:0,id:null};
-1053  let glide=null;
-1054  function glideTo(x,z,stop){ glide={x,z,stop:stop===undefined?1.2:stop}; }
-1055  
-1056  function stepPlayer(dt){
-1057    if(mode!=='walk') return;
-1058    let f=0, s=0, turn=0;
-1059    if(keys.w||keys.arrowup) f+=1;   if(keys.s||keys.arrowdown) f-=1;
-1060    if(keys.a) s-=1;                  if(keys.d) s+=1;
-1061    if(keys.arrowleft||keys.q) turn+=1; if(keys.arrowright||keys.e) turn-=1;
-1062    if(joy.on){ f-=joy.y; turn-=joy.x*.9; }
-1063    if(f||s||turn) glide=null;
-1064    P.yaw+=turn*dt*1.9;
-1065    let dx=0, dz=0;
-1066    if(glide){
-1067      const gx=glide.x-P.x, gz=glide.z-P.z, d=Math.hypot(gx,gz);
-1068      if(d<=glide.stop+.02) glide=null;
-1069      else{
-1070        P.yaw+=angDiff(Math.atan2(-gx,-gz),P.yaw)*Math.min(1,dt*4);
-1071        P.pitch+=(0-P.pitch)*Math.min(1,dt*3);
-1072        const st=Math.min(d-glide.stop,3.8*dt); dx=gx/d*st; dz=gz/d*st;
-1073      }
-1074    }else if(f||s){
-1075      const n=Math.max(1,Math.hypot(f,s)), sp=(keys.shift?5.2:3.2)*dt;
-1076      f/=n; s/=n;
-1077      const fx=-Math.sin(P.yaw), fz=-Math.cos(P.yaw), rx=Math.cos(P.yaw), rz=-Math.sin(P.yaw);
-1078      dx=(fx*f+rx*s)*sp; dz=(fz*f+rz*s)*sp;
-1079    }
-1080    if(dx||dz){
-1081      const ox=P.x, oz=P.z;
-1082      P.x+=dx; P.z+=dz; collide();
-1083      const moved=Math.hypot(P.x-ox,P.z-oz);
-1084      P.bob+=moved*3.2;
-1085      if(glide && moved<dt*.2) glide=null;           // stuck against something: stop gliding
-1086    }
-1087  }
-1088  function collide(){
-1089    const b=room.bounds;
-1090    if(room.round){ const d=Math.hypot(P.x,P.z), m=room.round-.6; if(d>m){ P.x*=m/d; P.z*=m/d; } }
-1091    else{ P.x=clamp(P.x,b.x0+.4,b.x1-.4); P.z=clamp(P.z,b.z0+.4,b.z1-.4); }
-1092    for(const s of room.solids){ const dx=P.x-s.x, dz=P.z-s.z, d=Math.hypot(dx,dz), m=s.r+.3; if(d<m&&d>1e-4){ P.x=s.x+dx/d*m; P.z=s.z+dz/d*m; } }
-1093  }
-1094  function castFrom(cx,cy){ ndc.set(cx/innerWidth*2-1,-(cy/innerHeight)*2+1); raycaster.setFromCamera(ndc,camera); }
-1095  function pickCurio(){
-1096    if(!room||!room.curios.length) return null;
-1097    const h=raycaster.intersectObjects(room.curios.map(c=>c.o),false);
-1098    return h.length&&h[0].distance<12 ? room.curios.find(c=>c.o===h[0].object) : null;
-1099  }
-1100  function poke(c){
-1101    const o=c.o; if(o.userData.poking) return; o.userData.poking=true;
-1102    const s0=o.scale.clone();
-1103    tween(.55,k=>{ const f=1+Math.sin(k*Math.PI)*.25; o.scale.set(s0.x*f,s0.y*f,s0.z*f); },()=>{ o.scale.copy(s0); o.userData.poking=false; });
-1104    const wp=new THREE.Vector3(); o.getWorldPosition(wp); burst(wp.x,wp.y,wp.z,c.color,24); sfxTouch();
-1105    const w=WHISPER[Math.min(ci<0?0:ci,WHISPER.length-1)]; setHint('<i>'+w[Math.floor(Math.random()*w.length)]+'</i>',3200);
-1106  }
-1107  function ripple(x,z){
-1108    if(!room) return;
-1109    const m=new THREE.Mesh(new THREE.RingGeometry(.25,.32,32),addv(0xffd08a,.9)); m.rotation.x=-Math.PI/2; m.position.set(x,.05,z); room.g.add(m);
-1110    tween(.7,k=>{ m.scale.setScalar(1+k*2); m.material.opacity=.9*(1-k); },()=>{ if(room) room.g.remove(m); m.geometry.dispose(); m.material.dispose(); });
-1111  }
-1112  function clickAt(cx,cy){
-1113    castFrom(cx,cy);
-1114    if(mode==='ask'){
-1115      const h=raycaster.intersectObjects(cards.map(c=>c.m));
-1116      if(h.length) answer(cards.findIndex(c=>c.m===h[0].object));
-1117      return;
-1118    }
-1119    if(mode!=='walk') return;
-1120    const objs=[]; if(beacon.on) objs.push(beacon.hit); if(portal.on) objs.push(portal.hit);
-1121    if(objs.length && raycaster.intersectObjects(objs).length){ goTarget(); return; }
-1122    const cur=pickCurio(); if(cur){ poke(cur); return; }
-1123    const h=raycaster.intersectObject(room.g,true).filter(x=>x.object.isMesh);
-1124    if(h.length && h[0].point.y<.4 && h[0].distance<32){ glideTo(h[0].point.x,h[0].point.z,.1); ripple(h[0].point.x,h[0].point.z); }
-1125  }
-1126  function hoverCheck(){
-1127    if(!mouse.has||!room) return;
-1128    if(look.id!==null&&look.moved>8){ gl.classList.remove('point'); return; }
-1129    castFrom(mouse.x,mouse.y);
-1130    let pointer=false; hoverGlow.visible=false;
-1131    if(mode==='ask'){
-1132      const live=cards.filter(c=>c.live), h=raycaster.intersectObjects(live.map(c=>c.m));
-1133      hoverCard=h.length?cards.findIndex(c=>c.m===h[0].object):-1; pointer=hoverCard>=0;
-1134    }else if(mode==='walk'){
-1135      const objs=[]; if(beacon.on) objs.push(beacon.hit); if(portal.on) objs.push(portal.hit);
-1136      if(objs.length&&raycaster.intersectObjects(objs).length) pointer=true;
-1137      else{ const c=pickCurio(); if(c){ pointer=true; c.o.getWorldPosition(hoverGlow.position); hoverGlow.material.color.setHex(c.color); hoverGlow.visible=true; } }
-1138    }
-1139    gl.classList.toggle('point',pointer);
-1140  }
-1141  
-1142  function bindInput(){
-1143    gl.addEventListener('pointerdown',e=>{
-1144      if(look.id!==null) return;
-1145      look.id=e.pointerId; look.x=e.clientX; look.y=e.clientY; look.moved=0;
-1146      try{ gl.setPointerCapture(e.pointerId); }catch(_){}
-1147      if(AC&&AC.state==='suspended') AC.resume();
-1148    });
-1149    gl.addEventListener('pointermove',e=>{
-1150      if(e.pointerType==='mouse'){ mouse.x=e.clientX; mouse.y=e.clientY; mouse.has=true; }
-1151      if(e.pointerId!==look.id) return;
-1152      const dx=e.clientX-look.x, dy=e.clientY-look.y; look.x=e.clientX; look.y=e.clientY; look.moved+=Math.abs(dx)+Math.abs(dy);
-1153      if((mode==='walk'||mode==='menu') && look.moved>6){ P.yaw-=dx*.0042; P.pitch=clamp(P.pitch-dy*.0036,-1.1,1.1); glide=null; }
-1154    });
-1155    const up=e=>{ if(e.pointerId!==look.id) return; look.id=null; if(e.type==='pointerup'&&look.moved<8) clickAt(e.clientX,e.clientY); };
-1156    gl.addEventListener('pointerup',up); gl.addEventListener('pointercancel',up);
-1157    gl.addEventListener('pointerleave',()=>{ mouse.has=false; gl.classList.remove('point'); if(hoverGlow) hoverGlow.visible=false; });
-1158  
-1159    const joyK=joyEl.querySelector('i');
-1160    const moveJoy=e=>{ const r=joyEl.getBoundingClientRect(); let x=(e.clientX-(r.left+r.width/2))/(r.width/2), y=(e.clientY-(r.top+r.height/2))/(r.height/2); const n=Math.hypot(x,y); if(n>1){x/=n;y/=n;} joy.x=Math.abs(x)<.12?0:x; joy.y=Math.abs(y)<.12?0:y; joyK.style.transform=`translate(${x*34}px,${y*34}px)`; };
-1161    joyEl.addEventListener('pointerdown',e=>{ joy.id=e.pointerId; try{ joyEl.setPointerCapture(e.pointerId); }catch(_){} joy.on=true; moveJoy(e); e.preventDefault(); });
-1162    joyEl.addEventListener('pointermove',e=>{ if(e.pointerId===joy.id) moveJoy(e); });
-1163    const endJoy=e=>{ if(e.pointerId!==joy.id) return; joy.on=false; joy.x=joy.y=0; joy.id=null; joyK.style.transform=''; };
-1164    joyEl.addEventListener('pointerup',endJoy); joyEl.addEventListener('pointercancel',endJoy);
-1165  
-1166    addEventListener('keydown',e=>{
-1167      if(PLAY_MODE!=='3d') return;
-1168      const t=e.target, tag=(t.tagName||'').toLowerCase(), k=(e.key||'').toLowerCase();
-1169      if(tag==='input'&&t.type==='text') return;
-1170      if(el('help').classList.contains('on')){ if(k==='escape') closeHelp(); return; }
-1171      if(mode==='ask'&&/^[1-4]$/.test(k)){ e.preventDefault(); answer(+k-1); return; }
-1172      if(mode==='mirror'&&k==='enter'&&tag!=='button'){ e.preventDefault(); mirrorSet(); return; }
-1173      if(mode==='walk'&&(k===' '||k==='enter')&&tag!=='button'&&tag!=='a'){ e.preventDefault(); if(goAction) goAction(); return; }
-1174      if(tag==='input') return;                                    // sliders keep their arrow keys
-1175      if(['w','a','s','d','q','e','arrowup','arrowdown','arrowleft','arrowright','shift'].includes(k)){ keys[k]=true; if(k.startsWith('arrow')) e.preventDefault(); }
-1176    });
-1177    addEventListener('keyup',e=>{ keys[(e.key||'').toLowerCase()]=false; });
-1178    addEventListener('blur',()=>{ for(const k in keys) keys[k]=false; });
-1179  
-1180    goBtn.onclick=()=>{ if(goAction) goAction(); };
-1181    el('sndBtn').setAttribute('aria-pressed',soundOn?'true':'false');
-1182    el('sndBtn').onclick=()=>{ soundOn=!soundOn; el('sndBtn').setAttribute('aria-pressed',soundOn?'true':'false'); try{ localStorage.setItem('bridge3d_sound',soundOn?'on':'off'); }catch(_){} if(soundOn) sfxTouch(); };
-1183    el('listBtn').setAttribute('aria-pressed',listMode?'true':'false');
-1184    el('listBtn').onclick=()=>{ listMode=!listMode; el('listBtn').setAttribute('aria-pressed',listMode?'true':'false'); try{ localStorage.setItem('bridge3d_list',listMode?'on':'off'); }catch(_){}
-1185      if(mode==='ask'&&curQ&&!answering) presentQuestion(P.yaw,false); };
-1186    el('helpKeys').innerHTML=KEYS_HTML;
-1187    el('helpBtn').onclick=()=>{ el('help').classList.add('on'); el('helpClose').focus(); };
-1188    el('helpClose').onclick=closeHelp;
-1189  }
-1190  function closeHelp(){ el('help').classList.remove('on'); }
-1191  
-1192  /* ── 9. THE LOOP ─────────────────────────────────────────────── */
-1193  function onResize(){
-1194    const w=innerWidth, h=innerHeight;
-1195    renderer.setSize(w,h);
-1196    camera.aspect=w/h; camera.fov=w/h<1?76:64; camera.updateProjectionMatrix();
-1197    if(mode==='ask'&&curQ&&!answering&&!listMode) presentQuestion(P.yaw,false);
-1198  }
-1199  let lastT=performance.now(), frameN=0;
-1200  function loop(now){
-1201    if(PLAY_MODE!=='3d'){ running=false; return; }   // asleep while the classic view is showing
-1202    requestAnimationFrame(loop);
-1203    const dt=Math.min(.05,Math.max(0,(now-lastT)/1000)); lastT=now; tNow+=dt; frameN++;
-1204    if(mode==='menu'||mode==='card') P.yaw+=dt*(mode==='menu'?.05:.02);
-1205    stepPlayer(dt);
-1206    tickTweens(dt);
-1207    if(mode==='walk'&&room){
-1208      if(beacon.on&&dist(beacon)<room.trig) openStation();
-1209      else if(portal.on&&dist(portal)<1.9) enterPortal();
-1210    }
-1211    if(room) room.ticks.forEach(f=>f(tNow,dt));
-1212    tickBeacon(tNow); tickPetals(tNow,dt); tickWisps(tNow,dt); tickCards(tNow,dt); tickBursts(dt);
-1213    if(!IS_TOUCH&&frameN%3===0) hoverCheck();
-1214    joyEl.classList.toggle('on',IS_TOUCH&&mode==='walk');
-1215    camera.position.set(P.x,EYE+(CALM?0:Math.sin(P.bob)*.035),P.z);
-1216    camera.rotation.x=P.pitch; camera.rotation.y=P.yaw;
-1217    if(sky) sky.position.copy(camera.position);
-1218    renderer.render(scene,camera);
-1219  }
-1220  
-1221  /* ── 10. START AND STOP ──────────────────────────────────────── */
-1222  let running=false, inited=null;
-1223  function run(){ if(running) return; running=true; lastT=performance.now(); requestAnimationFrame(loop); }
-1224  function ensure(){ if(inited===null){ try{ inited=init()===true; }catch(e){ inited=false; } } return inited; }
-1225  function rail3d(){ const l=LIGHT; LIGHT=false; buildRail(); LIGHT=l; }   // bright thread colours on the dark HUD
-1226  function init(){
-1227    if(typeof THREE==='undefined') return false;
-1228    try{ renderer=new THREE.WebGLRenderer({canvas:gl,antialias:!(IS_TOUCH&&devicePixelRatio>2),powerPreference:'high-performance'}); }
-1229    catch(e){ return false; }
-1230    if(!renderer.getContext()) return false;
-1231    renderer.setPixelRatio(Math.min(devicePixelRatio,IS_TOUCH?1.5:1.75));
-1232    scene=new THREE.Scene();
-1233    camera=new THREE.PerspectiveCamera(64,innerWidth/innerHeight,.05,800); camera.rotation.order='YXZ';
-1234    raycaster=new THREE.Raycaster();
-1235    GLOW=cTex(128,128,(g,w,h)=>{ const gr=g.createRadialGradient(w/2,h/2,0,w/2,h/2,w/2); gr.addColorStop(0,'rgba(255,255,255,1)'); gr.addColorStop(.25,'rgba(255,255,255,.75)'); gr.addColorStop(.6,'rgba(255,255,255,.18)'); gr.addColorStop(1,'rgba(255,255,255,0)'); g.fillStyle=gr; g.fillRect(0,0,w,h); });
-1236    PETAL=cTex(64,64,(g,w,h)=>{ g.translate(w/2,h/2); g.rotate(.6); const gr=g.createRadialGradient(-4,-6,2,0,0,26); gr.addColorStop(0,'rgba(255,255,255,1)'); gr.addColorStop(1,'rgba(255,225,235,.85)'); g.fillStyle=gr; g.beginPath(); g.moveTo(0,-26); g.bezierCurveTo(20,-16,18,14,0,26); g.bezierCurveTo(-18,14,-20,-16,0,-26); g.fill(); });
-1237    GLOW._keep=PETAL._keep=true;
-1238    HEART_GEO=heartGeo();
-1239    scene.add(cardGroup);
-1240    makeBeacon(); makeWisps();
-1241    hoverGlow=glowSprite(0xffd9e4,1.8,.9,false); hoverGlow.visible=false; hoverGlow.renderOrder=50; scene.add(hoverGlow);
-1242    onResize(); addEventListener('resize',onResize);
-1243    bindInput();
-1244    return true;
-1245  }
-1246  
-1247  /* enter the 3D world at a point in the reading: null = the opening page,
-1248     {ch,idx} = the first unanswered item, ch 6 = every item answered */
-1249  function enter(pos){
-1250    run(); el('fade').classList.remove('on'); hideGo(); setHint('');
-1251    if(!pos){ hud.classList.remove('on'); loadRoom(roomIntro); P.pitch=.1; scrIntro(); return; }
-1252    rail3d(); hud.classList.add('on'); progress();
-1253    if(pos.ch>=6){ enterDoors(); return; }
-1254    goChapter(pos.ch,pos.idx);
-1255  }
-1256  function leave(){
-1257    mode='off'; glide=null; answering=false; curQ=null; for(const k in keys) keys[k]=false;
-1258    hideGo(); setHint(''); capEl.classList.remove('on'); mirEl.classList.remove('on'); mirEl.innerHTML='';
-1259    el('capList').innerHTML=''; clearCards(); hud.classList.remove('on'); el('help').classList.remove('on');
-1260    stage.classList.remove('on','solid'); stage.innerHTML=''; el('fade').classList.remove('on');
-1261  }
-1262  return { ensure, enter, leave };
-1263  
-1264  })();
+ 956    setTimeout(()=>autoPDF(RES),400);   // the PDF copy downloads by itself, as soon as the reading is complete
+ 957  }
+ 958  function enterDoors(){
+ 959    if(!RES) finalizeReading();
+ 960    const {r,top,C}=RES;
+ 961    el('prog').firstElementChild.style.width='100%'; braid=1;
+ 962    ci=6; atDoors=true; queue=[]; si=0;
+ 963    loadRoom(()=>roomVerdict(r,C.vetoed));
+ 964    hideStage(); hud.classList.add('on');
+ 965    el('chapmark').textContent='The Doors';
+ 966    const w=room.win; room.stations=[{x:w.x*.74,z:w.z*.74}];
+ 967    mode='walk'; placeBeacon(room.stations[0].x,room.stations[0].z);
+ 968    showGo('Open my door ➜',goTarget);
+ 969    setHint('Your door is lit: <b>'+DOOR[top].n+'</b>. Walk to it to open your reading.',7000);
+ 970  }
+ 971  function openDoor(){
+ 972    mode='busy';
+ 973    const w=room.win;
+ 974    turnTo(Math.atan2(-(w.x-P.x),-(w.z-P.z)),.12,.7);
+ 975    const open=RES.C.vetoed?-.32:-1.35;
+ 976    tween(1.5,k=>{ w.piv.rotation.y=open*k; });
+ 977    sfxDoor(); burst(w.x,2.2,w.z,DOOR_HEX[RES.top],70);
+ 978    if(RES.C.vetoed) setHint('Not yet. Readiness holds this door for now — it is still yours.',3600);
+ 979    setTimeout(()=>fadeThrough(showReading),RES.C.vetoed?2700:1800);
+ 980  }
+ 981  
+ 982  /* ── the reading ─────────────────────────────────────────────── */
+ 983  function showReading(){
+ 984    mode='reading'; hud.classList.remove('on'); hideGo(); setHint('');
+ 985    const {r,top,f,C,archived,ask}=RES, T=S.T, second=r.rank[1];
+ 986    const drivers=THREADS.filter(t=>['AUT','KIN','AMB','REG','PRS'].includes(t.k))
+ 987      .map(t=>({...t,v:T[t.k],dev:Math.abs(T[t.k]-50)})).sort((a,b)=>b.dev-a.dev).slice(0,3);
+ 988    const e=S.acc.expected, mt=S.acc.importance, tension=e!==null&&mt!==null&&e<=1&&mt>=2;
+ 989    const agent=a=>`<div class="agent" style="border-left-color:${a.seated?a.c:'rgba(255,255,255,.22)'}">
+ 990        <div class="ahead" style="color:${a.c}">${a.name}<span>${a.veto?'holds the door shut':a.lean?'leans '+DOOR[a.lean].n:'abstains'} · ${a.seated?'seated':'consulted, not seated'} · relevance ${a.rel}</span></div>
+ 991        <p>${a.finding}</p><p class="tnote" style="margin-top:6px">Watching for: ${a.concern}</p></div>`;
+ 992    showStage(`<div class="wrap">
+ 993      <div class="kicker">The Reading · ${S.name.replace(/</g,'&lt;')}</div>
+ 994      <h2 class="big">Your door is<br><span>${DOOR[top].n}</span></h2>
+ 995      <p class="muted" style="margin-top:10px">${DOOR[top].s} · confidence: <em>${r.conf}</em></p>
+ 996      <div class="rule"></div>
+ 997      <p class="lead">${DOOR[top].line}</p>
+ 998  
+ 999      <div class="card"><div class="tag">The three doors</div>
+1000        ${r.rank.map(k=>`<div class="door ${k===top?'win':''}"><div class="dhead"><span class="dname">${DOOR[k].n}</span><span>${Math.round(r.pct[k])}%</span></div>
+1001          <div class="dbar"><i data-w="${r.pct[k]*1.9}" style="background:${DOOR_CSS[k]}"></i></div><div class="dsub">${DOOR[k].s}</div></div>`).join('')}</div>
+1002      ${r.conf==='Split'?`<div class="card warn"><div class="tag">Split result</div><p>Your top two doors are within ${r.gap.toFixed(1)} points. That is not a measurement failure — it is the finding. You are genuinely two people on this question, and whichever door you take, the other one stays in the house with you.</p></div>`:''}
+1003  
+1004      <div class="card"><div class="tag">The eight threads</div>
+1005        ${THREADS.map(t=>`<div class="trow"><span>${t.name}</span><span class="tbar"><i data-w="${T[t.k]}" style="background:${t.c}"></i></span><span class="tval">${Math.round(T[t.k])}</span></div>
+1006          <div class="tnote" style="margin:2px 0 6px">${NOTE[t.k](T[t.k])}</div>`).join('')}</div>
+1007  
+1008      <div class="card"><div class="tag">Why</div>
+1009        <p>Three threads decided this, in this order:</p>
+1010        ${drivers.map(d=>`<p><em>${d.name} — ${Math.round(d.v)}.</em> ${NOTE[d.k](d.v)}</p>`).join('')}
+1011        <p>Your runner-up is <em>${DOOR[second].n}</em>. Under stress, people do not stay at their strongest door. They drift to their second.</p></div>
+1012  
+1013      <div class="card"><div class="tag">The council · how the reading was decided</div>
+1014        <p class="tnote">${C.routerNote}</p>
+1015        ${C.reports.map(agent).join('')}
+1016        <div class="tag" style="margin-top:16px">The synthesiser</div>
+1017        ${C.councilTop?`<p class="tnote">Weighted vote of the seated agents: ${DOOR[C.councilTop].n} ${C.councilShare}% · arithmetic engine: ${DOOR[C.engineTop].n} · ${C.dissent?'they disagree':'they agree'}</p>`:''}
+1018        <p>${C.note}</p></div>
+1019  
+1020      <div class="card warn"><div class="tag">Your failure mode</div><h3>${f.n}</h3>${f.p.map(p=>`<p>${p}</p>`).join('')}</div>
+1021      <div class="card good"><div class="tag">Your ask — what to actually look for</div>${ask.map(a=>`<p>${a}</p>`).join('')}</div>
+1022      <div class="card"><div class="tag">The invoice</div><p>Every door has a price. Yours:</p><p><em>${INVOICE[top]}</em></p></div>
+1023  
+1024      ${e!==null&&mt!==null?`<div class="card ${tension?'warn':''}"><div class="tag">Family acceptance — recorded, not scored</div>
+1025        <p>You expect that your family <em>${ACC_EXPECT[e]}</em> a partner you chose yourself, and you said their acceptance <em>${ACC_MATTER[mt]}</em>.</p>
+1026        ${tension?'<p>That is the pairing to talk through before any door: you expect little acceptance, and you need a lot of it.</p>':''}
+1027        <p class="tnote">These two answers do not change your door. They are kept because some research suggests that whether a family accepts a chosen partner matters to how the marriage feels afterwards.</p></div>`:''}
+1028  
+1029      <div class="card ${T.RDY<45?'warn':'good'}"><div class="tag">Readiness — asked separately, on purpose</div>
+1030        <p><em>${Math.round(T.RDY)} / 100.</em> ${NOTE.RDY(T.RDY)}</p>
+1031        ${T.RDY<45?`<p>Readiness and path are different questions. You can be a textbook ${DOOR[top].n} temperament and still not be ready to marry anyone yet. It is not a flaw. It is a date on a calendar you have not reached.</p>`
+1032        :`<p>Path tells you which door. Readiness tells you whether to walk through it this year. Yours says you can.</p>`}</div>
+1033  
+1034      ${mirrorCard()}
+1035      ${S.external?`<div class="card warn"><div class="tag">One more thing</div><p>You said the choice would change if nobody were watching. Everything in this reading still holds — but read it knowing that the person who answered was not entirely alone in the room.</p></div>`:''}
+1036  
+1037      <div class="foot">This is not a prediction. It is a structured mirror: it told you what you already told it, arranged so you could see the shape.<br>
+1038        <span class="archnote">${archNote()}</span><br>
+1039        <span class="pdfnote">${PDF_NOTE||'Making a PDF copy of your reading\u2026'}</span><br>
+1040        Impulse · The Bridge in 3D · ${new Date().getFullYear()}</div>
+1041      <div class="acts">
+1042        <button class="btn" id="againB" type="button">Walk among the doors</button>
+1043        <button class="btn ghost" type="button" onclick="downloadReadingPDF()">Download the PDF again</button>
+1044        <button class="btn ghost" type="button" onclick="location.reload()">Begin again</button>
+1045      </div>
+1046    </div>`, true);
+1047    setTimeout(()=>stage.querySelectorAll('.dbar i,.tbar i').forEach(n=>n.style.width=Math.min(100,+n.dataset.w)+'%'),260);
+1048    el('againB').onclick=()=>{ hideStage(); mode='walk'; hud.classList.add('on'); showGo('My reading ➜',showReading); setHint('Wander as long as you like. The reading is one tap away.',5000); };
+1049  }
+1050  
+1051  /* ── 8. MOVING AND TOUCHING ──────────────────────────────────── */
+1052  const keys={}, mouse={x:0,y:0,has:false}, ndc=new THREE.Vector2();
+1053  const look={id:null,x:0,y:0,moved:0};
+1054  const joy={on:false,x:0,y:0,id:null};
+1055  let glide=null;
+1056  function glideTo(x,z,stop){ glide={x,z,stop:stop===undefined?1.2:stop}; }
+1057  
+1058  function stepPlayer(dt){
+1059    if(mode!=='walk') return;
+1060    let f=0, s=0, turn=0;
+1061    if(keys.w||keys.arrowup) f+=1;   if(keys.s||keys.arrowdown) f-=1;
+1062    if(keys.a) s-=1;                  if(keys.d) s+=1;
+1063    if(keys.arrowleft||keys.q) turn+=1; if(keys.arrowright||keys.e) turn-=1;
+1064    if(joy.on){ f-=joy.y; turn-=joy.x*.9; }
+1065    if(f||s||turn) glide=null;
+1066    P.yaw+=turn*dt*1.9;
+1067    let dx=0, dz=0;
+1068    if(glide){
+1069      const gx=glide.x-P.x, gz=glide.z-P.z, d=Math.hypot(gx,gz);
+1070      if(d<=glide.stop+.02) glide=null;
+1071      else{
+1072        P.yaw+=angDiff(Math.atan2(-gx,-gz),P.yaw)*Math.min(1,dt*4);
+1073        P.pitch+=(0-P.pitch)*Math.min(1,dt*3);
+1074        const st=Math.min(d-glide.stop,3.8*dt); dx=gx/d*st; dz=gz/d*st;
+1075      }
+1076    }else if(f||s){
+1077      const n=Math.max(1,Math.hypot(f,s)), sp=(keys.shift?5.2:3.2)*dt;
+1078      f/=n; s/=n;
+1079      const fx=-Math.sin(P.yaw), fz=-Math.cos(P.yaw), rx=Math.cos(P.yaw), rz=-Math.sin(P.yaw);
+1080      dx=(fx*f+rx*s)*sp; dz=(fz*f+rz*s)*sp;
+1081    }
+1082    if(dx||dz){
+1083      const ox=P.x, oz=P.z;
+1084      P.x+=dx; P.z+=dz; collide();
+1085      const moved=Math.hypot(P.x-ox,P.z-oz);
+1086      P.bob+=moved*3.2;
+1087      if(glide && moved<dt*.2) glide=null;           // stuck against something: stop gliding
+1088    }
+1089  }
+1090  function collide(){
+1091    const b=room.bounds;
+1092    if(room.round){ const d=Math.hypot(P.x,P.z), m=room.round-.6; if(d>m){ P.x*=m/d; P.z*=m/d; } }
+1093    else{ P.x=clamp(P.x,b.x0+.4,b.x1-.4); P.z=clamp(P.z,b.z0+.4,b.z1-.4); }
+1094    for(const s of room.solids){ const dx=P.x-s.x, dz=P.z-s.z, d=Math.hypot(dx,dz), m=s.r+.3; if(d<m&&d>1e-4){ P.x=s.x+dx/d*m; P.z=s.z+dz/d*m; } }
+1095  }
+1096  function castFrom(cx,cy){ ndc.set(cx/innerWidth*2-1,-(cy/innerHeight)*2+1); raycaster.setFromCamera(ndc,camera); }
+1097  function pickCurio(){
+1098    if(!room||!room.curios.length) return null;
+1099    const h=raycaster.intersectObjects(room.curios.map(c=>c.o),false);
+1100    return h.length&&h[0].distance<12 ? room.curios.find(c=>c.o===h[0].object) : null;
+1101  }
+1102  function poke(c){
+1103    const o=c.o; if(o.userData.poking) return; o.userData.poking=true;
+1104    const s0=o.scale.clone();
+1105    tween(.55,k=>{ const f=1+Math.sin(k*Math.PI)*.25; o.scale.set(s0.x*f,s0.y*f,s0.z*f); },()=>{ o.scale.copy(s0); o.userData.poking=false; });
+1106    const wp=new THREE.Vector3(); o.getWorldPosition(wp); burst(wp.x,wp.y,wp.z,c.color,24); sfxTouch();
+1107    const w=WHISPER[Math.min(ci<0?0:ci,WHISPER.length-1)]; setHint('<i>'+w[Math.floor(Math.random()*w.length)]+'</i>',3200);
+1108  }
+1109  function ripple(x,z){
+1110    if(!room) return;
+1111    const m=new THREE.Mesh(new THREE.RingGeometry(.25,.32,32),addv(0xffd08a,.9)); m.rotation.x=-Math.PI/2; m.position.set(x,.05,z); room.g.add(m);
+1112    tween(.7,k=>{ m.scale.setScalar(1+k*2); m.material.opacity=.9*(1-k); },()=>{ if(room) room.g.remove(m); m.geometry.dispose(); m.material.dispose(); });
+1113  }
+1114  function clickAt(cx,cy){
+1115    castFrom(cx,cy);
+1116    if(mode==='ask'){
+1117      const h=raycaster.intersectObjects(cards.map(c=>c.m));
+1118      if(h.length) answer(cards.findIndex(c=>c.m===h[0].object));
+1119      return;
+1120    }
+1121    if(mode!=='walk') return;
+1122    const objs=[]; if(beacon.on) objs.push(beacon.hit); if(portal.on) objs.push(portal.hit);
+1123    if(objs.length && raycaster.intersectObjects(objs).length){ goTarget(); return; }
+1124    const cur=pickCurio(); if(cur){ poke(cur); return; }
+1125    const h=raycaster.intersectObject(room.g,true).filter(x=>x.object.isMesh);
+1126    if(h.length && h[0].point.y<.4 && h[0].distance<32){ glideTo(h[0].point.x,h[0].point.z,.1); ripple(h[0].point.x,h[0].point.z); }
+1127  }
+1128  function hoverCheck(){
+1129    if(!mouse.has||!room) return;
+1130    if(look.id!==null&&look.moved>8){ gl.classList.remove('point'); return; }
+1131    castFrom(mouse.x,mouse.y);
+1132    let pointer=false; hoverGlow.visible=false;
+1133    if(mode==='ask'){
+1134      const live=cards.filter(c=>c.live), h=raycaster.intersectObjects(live.map(c=>c.m));
+1135      hoverCard=h.length?cards.findIndex(c=>c.m===h[0].object):-1; pointer=hoverCard>=0;
+1136    }else if(mode==='walk'){
+1137      const objs=[]; if(beacon.on) objs.push(beacon.hit); if(portal.on) objs.push(portal.hit);
+1138      if(objs.length&&raycaster.intersectObjects(objs).length) pointer=true;
+1139      else{ const c=pickCurio(); if(c){ pointer=true; c.o.getWorldPosition(hoverGlow.position); hoverGlow.material.color.setHex(c.color); hoverGlow.visible=true; } }
+1140    }
+1141    gl.classList.toggle('point',pointer);
+1142  }
+1143  
+1144  function bindInput(){
+1145    gl.addEventListener('pointerdown',e=>{
+1146      if(look.id!==null) return;
+1147      look.id=e.pointerId; look.x=e.clientX; look.y=e.clientY; look.moved=0;
+1148      try{ gl.setPointerCapture(e.pointerId); }catch(_){}
+1149      if(AC&&AC.state==='suspended') AC.resume();
+1150    });
+1151    gl.addEventListener('pointermove',e=>{
+1152      if(e.pointerType==='mouse'){ mouse.x=e.clientX; mouse.y=e.clientY; mouse.has=true; }
+1153      if(e.pointerId!==look.id) return;
+1154      const dx=e.clientX-look.x, dy=e.clientY-look.y; look.x=e.clientX; look.y=e.clientY; look.moved+=Math.abs(dx)+Math.abs(dy);
+1155      if((mode==='walk'||mode==='menu') && look.moved>6){ P.yaw-=dx*.0042; P.pitch=clamp(P.pitch-dy*.0036,-1.1,1.1); glide=null; }
+1156    });
+1157    const up=e=>{ if(e.pointerId!==look.id) return; look.id=null; if(e.type==='pointerup'&&look.moved<8) clickAt(e.clientX,e.clientY); };
+1158    gl.addEventListener('pointerup',up); gl.addEventListener('pointercancel',up);
+1159    gl.addEventListener('pointerleave',()=>{ mouse.has=false; gl.classList.remove('point'); if(hoverGlow) hoverGlow.visible=false; });
+1160  
+1161    const joyK=joyEl.querySelector('i');
+1162    const moveJoy=e=>{ const r=joyEl.getBoundingClientRect(); let x=(e.clientX-(r.left+r.width/2))/(r.width/2), y=(e.clientY-(r.top+r.height/2))/(r.height/2); const n=Math.hypot(x,y); if(n>1){x/=n;y/=n;} joy.x=Math.abs(x)<.12?0:x; joy.y=Math.abs(y)<.12?0:y; joyK.style.transform=`translate(${x*34}px,${y*34}px)`; };
+1163    joyEl.addEventListener('pointerdown',e=>{ joy.id=e.pointerId; try{ joyEl.setPointerCapture(e.pointerId); }catch(_){} joy.on=true; moveJoy(e); e.preventDefault(); });
+1164    joyEl.addEventListener('pointermove',e=>{ if(e.pointerId===joy.id) moveJoy(e); });
+1165    const endJoy=e=>{ if(e.pointerId!==joy.id) return; joy.on=false; joy.x=joy.y=0; joy.id=null; joyK.style.transform=''; };
+1166    joyEl.addEventListener('pointerup',endJoy); joyEl.addEventListener('pointercancel',endJoy);
+1167  
+1168    addEventListener('keydown',e=>{
+1169      if(PLAY_MODE!=='3d') return;
+1170      const t=e.target, tag=(t.tagName||'').toLowerCase(), k=(e.key||'').toLowerCase();
+1171      if(tag==='input'&&t.type==='text') return;
+1172      if(el('help').classList.contains('on')){ if(k==='escape') closeHelp(); return; }
+1173      if(mode==='ask'&&/^[1-4]$/.test(k)){ e.preventDefault(); answer(+k-1); return; }
+1174      if(mode==='mirror'&&k==='enter'&&tag!=='button'){ e.preventDefault(); mirrorSet(); return; }
+1175      if(mode==='walk'&&(k===' '||k==='enter')&&tag!=='button'&&tag!=='a'){ e.preventDefault(); if(goAction) goAction(); return; }
+1176      if(tag==='input') return;                                    // sliders keep their arrow keys
+1177      if(['w','a','s','d','q','e','arrowup','arrowdown','arrowleft','arrowright','shift'].includes(k)){ keys[k]=true; if(k.startsWith('arrow')) e.preventDefault(); }
+1178    });
+1179    addEventListener('keyup',e=>{ keys[(e.key||'').toLowerCase()]=false; });
+1180    addEventListener('blur',()=>{ for(const k in keys) keys[k]=false; });
+1181  
+1182    goBtn.onclick=()=>{ if(goAction) goAction(); };
+1183    el('sndBtn').setAttribute('aria-pressed',soundOn?'true':'false');
+1184    el('sndBtn').onclick=()=>{ soundOn=!soundOn; el('sndBtn').setAttribute('aria-pressed',soundOn?'true':'false'); try{ localStorage.setItem('bridge3d_sound',soundOn?'on':'off'); }catch(_){} if(soundOn) sfxTouch(); };
+1185    el('listBtn').setAttribute('aria-pressed',listMode?'true':'false');
+1186    el('listBtn').onclick=()=>{ listMode=!listMode; el('listBtn').setAttribute('aria-pressed',listMode?'true':'false'); try{ localStorage.setItem('bridge3d_list',listMode?'on':'off'); }catch(_){}
+1187      if(mode==='ask'&&curQ&&!answering) presentQuestion(P.yaw,false); };
+1188    el('helpKeys').innerHTML=KEYS_HTML;
+1189    el('helpBtn').onclick=()=>{ el('help').classList.add('on'); el('helpClose').focus(); };
+1190    el('helpClose').onclick=closeHelp;
+1191  }
+1192  function closeHelp(){ el('help').classList.remove('on'); }
+1193  
+1194  /* ── 9. THE LOOP ─────────────────────────────────────────────── */
+1195  function onResize(){
+1196    const w=innerWidth, h=innerHeight;
+1197    renderer.setSize(w,h);
+1198    camera.aspect=w/h; camera.fov=w/h<1?76:64; camera.updateProjectionMatrix();
+1199    if(mode==='ask'&&curQ&&!answering&&!listMode) presentQuestion(P.yaw,false);
+1200  }
+1201  let lastT=performance.now(), frameN=0;
+1202  function loop(now){
+1203    if(PLAY_MODE!=='3d'){ running=false; return; }   // asleep while the classic view is showing
+1204    requestAnimationFrame(loop);
+1205    const dt=Math.min(.05,Math.max(0,(now-lastT)/1000)); lastT=now; tNow+=dt; frameN++;
+1206    if(mode==='menu'||mode==='card') P.yaw+=dt*(mode==='menu'?.05:.02);
+1207    stepPlayer(dt);
+1208    tickTweens(dt);
+1209    if(mode==='walk'&&room){
+1210      if(beacon.on&&dist(beacon)<room.trig) openStation();
+1211      else if(portal.on&&dist(portal)<1.9) enterPortal();
+1212    }
+1213    if(room) room.ticks.forEach(f=>f(tNow,dt));
+1214    tickBeacon(tNow); tickPetals(tNow,dt); tickWisps(tNow,dt); tickCards(tNow,dt); tickBursts(dt);
+1215    if(!IS_TOUCH&&frameN%3===0) hoverCheck();
+1216    joyEl.classList.toggle('on',IS_TOUCH&&mode==='walk');
+1217    camera.position.set(P.x,EYE+(CALM?0:Math.sin(P.bob)*.035),P.z);
+1218    camera.rotation.x=P.pitch; camera.rotation.y=P.yaw;
+1219    if(sky) sky.position.copy(camera.position);
+1220    renderer.render(scene,camera);
+1221  }
+1222  
+1223  /* ── 10. START AND STOP ──────────────────────────────────────── */
+1224  let running=false, inited=null;
+1225  function run(){ if(running) return; running=true; lastT=performance.now(); requestAnimationFrame(loop); }
+1226  function ensure(){ if(inited===null){ try{ inited=init()===true; }catch(e){ inited=false; } } return inited; }
+1227  function rail3d(){ const l=LIGHT; LIGHT=false; buildRail(); LIGHT=l; }   // bright thread colours on the dark HUD
+1228  function init(){
+1229    if(typeof THREE==='undefined') return false;
+1230    try{ renderer=new THREE.WebGLRenderer({canvas:gl,antialias:!(IS_TOUCH&&devicePixelRatio>2),powerPreference:'high-performance'}); }
+1231    catch(e){ return false; }
+1232    if(!renderer.getContext()) return false;
+1233    renderer.setPixelRatio(Math.min(devicePixelRatio,IS_TOUCH?1.5:1.75));
+1234    scene=new THREE.Scene();
+1235    camera=new THREE.PerspectiveCamera(64,innerWidth/innerHeight,.05,800); camera.rotation.order='YXZ';
+1236    raycaster=new THREE.Raycaster();
+1237    GLOW=cTex(128,128,(g,w,h)=>{ const gr=g.createRadialGradient(w/2,h/2,0,w/2,h/2,w/2); gr.addColorStop(0,'rgba(255,255,255,1)'); gr.addColorStop(.25,'rgba(255,255,255,.75)'); gr.addColorStop(.6,'rgba(255,255,255,.18)'); gr.addColorStop(1,'rgba(255,255,255,0)'); g.fillStyle=gr; g.fillRect(0,0,w,h); });
+1238    PETAL=cTex(64,64,(g,w,h)=>{ g.translate(w/2,h/2); g.rotate(.6); const gr=g.createRadialGradient(-4,-6,2,0,0,26); gr.addColorStop(0,'rgba(255,255,255,1)'); gr.addColorStop(1,'rgba(255,225,235,.85)'); g.fillStyle=gr; g.beginPath(); g.moveTo(0,-26); g.bezierCurveTo(20,-16,18,14,0,26); g.bezierCurveTo(-18,14,-20,-16,0,-26); g.fill(); });
+1239    GLOW._keep=PETAL._keep=true;
+1240    HEART_GEO=heartGeo();
+1241    scene.add(cardGroup);
+1242    makeBeacon(); makeWisps();
+1243    hoverGlow=glowSprite(0xffd9e4,1.8,.9,false); hoverGlow.visible=false; hoverGlow.renderOrder=50; scene.add(hoverGlow);
+1244    onResize(); addEventListener('resize',onResize);
+1245    bindInput();
+1246    return true;
+1247  }
+1248  
+1249  /* enter the 3D world at a point in the reading: null = the opening page,
+1250     {ch,idx} = the first unanswered item, ch 6 = every item answered */
+1251  function enter(pos){
+1252    run(); el('fade').classList.remove('on'); hideGo(); setHint('');
+1253    if(!pos){ hud.classList.remove('on'); loadRoom(roomIntro); P.pitch=.1; scrIntro(); return; }
+1254    rail3d(); hud.classList.add('on'); progress();
+1255    if(pos.ch>=6){ enterDoors(); return; }
+1256    goChapter(pos.ch,pos.idx);
+1257  }
+1258  function leave(){
+1259    mode='off'; glide=null; answering=false; curQ=null; for(const k in keys) keys[k]=false;
+1260    hideGo(); setHint(''); capEl.classList.remove('on'); mirEl.classList.remove('on'); mirEl.innerHTML='';
+1261    el('capList').innerHTML=''; clearCards(); hud.classList.remove('on'); el('help').classList.remove('on');
+1262    stage.classList.remove('on','solid'); stage.innerHTML=''; el('fade').classList.remove('on');
+1263  }
+1264  return { ensure, enter, leave };
 1265  
-1266  
+1266  })();
+1267  
+1268  
 ```
 
 ---
@@ -4693,6 +4873,39 @@ Line numbers are for reference in discussion and are not part of the files. `ven
 358    for (const raw of ['${rec.name} —', '${r.name||', '${a.q}', '${m.t}</span>'])
 359      assert.ok(!a.includes(raw), 'unescaped text still rendered: ' + raw);
 360  });
+361  
+362  // ── The PDF copy (8 Dec 2026) ───────────────────────────────────────────
+363  // When a reading is complete, a PDF copy downloads by itself, in both views.
+364  
+365  test('pdf: a complete reading downloads its PDF copy by itself, in both views', () => {
+366    const h = readFileSync(path.join(root, 'index.html'), 'utf8');
+367    const fin = slice(h, 'function finish(){', '\nfunction ');
+368    assert.ok(fin.includes('autoPDF({r,top,f,C,ask})'), 'the Questions view must start the PDF on finishing');
+369    const fr = slice(h, 'function finalizeReading(){', '\nfunction ');
+370    assert.ok(fr.includes('autoPDF(RES)'), 'the 3D world must start the PDF as soon as the last item is answered');
+371    assert.ok(!h.includes('onclick="window.print()"'), 'no manual save button is needed any more');
+372  });
+373  
+374  test('pdf: the file written is a valid PDF with one page per drawn page', () => {
+375    const h = readFileSync(path.join(root, 'index.html'), 'utf8');
+376    const code = slice(h, '/* ── 6b. THE PDF COPY', '/* ── end PDF COPY ── */');
+377    // a tiny real JPEG (1x1, white)
+378    const jpg = '/9j/4AAQSkZJRgABAQEASABIAAD/2wBDAP//////////////////////////////////////////////////////////////////////////////////////wgALCAABAAEBAREA/8QAFBABAAAAAAAAAAAAAAAAAAAAAP/aAAgBAQABPxA=';
+379    const fake = { width: 1240, height: 1754, toDataURL: () => 'data:image/jpeg;base64,' + jpg };
+380    const sb = { TextEncoder, Blob, atob, URL, document: { querySelectorAll: () => [] } };
+381    vm.createContext(sb);
+382    vm.runInContext(code + '\nvar __pdf = pdfFromCanvases;', sb);
+383    return sb.__pdf([fake, fake, fake]).arrayBuffer().then(buf => {
+384      const b = Buffer.from(buf), s = b.toString('latin1');
+385      assert.ok(s.startsWith('%PDF-1.4') && s.trimEnd().endsWith('%%EOF'));
+386      assert.equal((s.match(/\/Type \/Page /g) || []).length, 3);
+387      // every xref offset must point at the start of its object
+388      const start = +s.slice(s.lastIndexOf('startxref') + 9).trim().split('\n')[0];
+389      const rows = s.slice(start).split('\n').slice(3).filter(l => / 00000 n $/.test(l));
+390      rows.forEach((l, i) => assert.ok(s.startsWith((i + 1) + ' 0 obj', +l.slice(0, 10)), 'bad xref for object ' + (i + 1)));
+391      assert.equal(rows.length, 3 + 3 * 3 - 1);
+392    });
+393  });
 ```
 
 ---

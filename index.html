@@ -1796,23 +1796,201 @@ function finish(){
       This is not a prediction. It is a structured mirror — it told you what you already told it,<br>
       arranged so you could finally see the shape.<br><br>
       <span class="archnote" style="opacity:.75">${archNote()}</span><br>
+      <span class="pdfnote" style="opacity:.75">${PDF_NOTE||'Making a PDF copy of your reading\u2026'}</span><br>
       <span style="opacity:.6">Impulse · The Bridge · ${new Date().getFullYear()}</span>
     </div>
 
     <div class="acts">
       <button class="btn" onclick="shareCard()" id="shareBtn">Share your result</button>
-      <button class="btn" onclick="window.print()">Save this reading</button>
+      <button class="btn" onclick="downloadReadingPDF()">Download the PDF again</button>
       <button class="btn ghost" onclick="location.reload()">Begin again</button>
     </div>
     <div style="height:60px"></div>
   </div>`;
 
+  autoPDF({r,top,f,C,ask});        // the PDF copy downloads by itself
   setTimeout(()=>{
     document.querySelectorAll('.dbar i, .tbar i, .wbar i').forEach(n=>{
       n.style.width=Math.min(100,+n.dataset.w)+'%';
     });
   },260);
 }
+
+/* ── 6b. THE PDF COPY─────────────────────────────────────────────
+   When a reading is complete, a PDF copy is made in the reader's own
+   browser and downloaded straight away: no button to press, nothing sent
+   anywhere. Each page is drawn on a canvas, so a name in any script prints
+   correctly, and the pages are wrapped in a small PDF written by hand. */
+let PDF_URL=null, PDF_NAME='', PDF_DONE=false, PDF_NOTE='';
+const PDF_W=1240, PDF_H=1754, PDF_M=110;
+const PDF_COL={ink:'#2b1f2c',mut:'#574455',dim:'#6a5668',rose:'#a32d52',gold:'#8c5612',line:'#e6d6cf',track:'#efe4de',
+  love:'#d9496f',arranged:'#6a56a8',bridge:'#c08a3e'};
+const PDF_SERIF="'Cormorant Garamond', Georgia, 'Times New Roman', serif", PDF_SANS="Inter, 'Segoe UI', Arial, sans-serif";
+const plainText=s=>String(s==null?'':s).replace(/<br\s*\/?>/gi,' ').replace(/<[^>]+>/g,'')
+  .replace(/&nbsp;/g,' ').replace(/&lt;/g,'<').replace(/&gt;/g,'>').replace(/&quot;/g,'"').replace(/&#39;/g,"'").replace(/&amp;/g,'&')
+  .replace(/\s+/g,' ').trim();
+
+/* the reading, laid out on A4 pages (150 dpi) */
+function readingPages(res,mk){
+  mk=mk||((w,h)=>{ const c=document.createElement('canvas'); c.width=w; c.height=h; return c; });
+  const r=res.r, top=res.top, f=res.f, C=res.C, ask=res.ask||[], T=S.T, pages=[], CW=PDF_W-2*PDF_M, maxY=PDF_H-PDF_M-40;
+  let g=null, y=0;
+  function page(){
+    const c=mk(PDF_W,PDF_H); g=c.getContext('2d');
+    g.fillStyle='#fffaf6'; g.fillRect(0,0,PDF_W,PDF_H);
+    g.fillStyle=PDF_COL.rose; g.fillRect(0,0,PDF_W,14);
+    g.textAlign='left'; g.textBaseline='alphabetic'; y=PDF_M; pages.push(c);
+  }
+  const need=h=>{ if(!g||y+h>maxY) page(); };
+  function wrap(t,font,w){
+    g.font=font; const out=[];
+    let cur='';
+    for(const word of t.split(' ')){
+      const test=cur?cur+' '+word:word;
+      if(g.measureText(test).width>w&&cur){ out.push(cur); cur=word; } else cur=test;
+    }
+    if(cur) out.push(cur);
+    return out;
+  }
+  function text(t,o){
+    o=o||{}; t=plainText(t); if(!t) return;
+    const size=o.size||26, lh=size*(o.lh||1.45), indent=o.indent||0, color=o.color||PDF_COL.ink;
+    const font=((o.style||'')+' '+(o.weight||'400')+' '+size+'px '+(o.font||PDF_SERIF)).trim();
+    if(!g) page();
+    for(const ln of wrap(t,font,CW-indent)){ need(lh); g.font=font; g.fillStyle=color; g.fillText(ln,PDF_M+indent,y+size); y+=lh; }
+    y+=(o.after===undefined?14:o.after);
+  }
+  function kicker(t){
+    need(120); y+=20;
+    g.font='600 18px '+PDF_SANS; g.fillStyle=PDF_COL.gold; g.fillText(t.toUpperCase(),PDF_M,y+18); y+=32;
+    g.fillStyle=PDF_COL.line; g.fillRect(PDF_M,y,CW,2); y+=22;
+  }
+  function bar(label,val,color,right,note){
+    need(60);
+    g.font='500 21px '+PDF_SANS; g.fillStyle=PDF_COL.ink; g.fillText(label,PDF_M,y+21);
+    g.textAlign='right'; g.fillText(right,PDF_M+CW,y+21); g.textAlign='left';
+    y+=32; g.fillStyle=PDF_COL.track; g.fillRect(PDF_M,y,CW,12);
+    g.fillStyle=color; g.fillRect(PDF_M,y,Math.max(0,Math.min(1,(+val||0)/100))*CW,12); y+=24;
+    if(note) text(note,{size:19,font:PDF_SANS,color:PDF_COL.mut,after:10});
+  }
+
+  page();
+  g.font='600 18px '+PDF_SANS; g.fillStyle=PDF_COL.gold; g.fillText('IMPULSE · THE BRIDGE — YOUR READING',PDF_M,y+18); y+=44;
+  text(S.name||'Your reading',{size:46,weight:'600',lh:1.2,after:2});
+  text(new Date().toLocaleDateString(undefined,{day:'numeric',month:'long',year:'numeric'})+' · '+
+       (PLAY_MODE==='3d'?'3D world':'Questions view')+' · instrument v'+INSTRUMENT_VERSION,{size:20,font:PDF_SANS,color:PDF_COL.dim,after:30});
+  text('Your door is',{size:30,color:PDF_COL.mut,after:0});
+  text(DOOR[top].n,{size:66,weight:'600',color:PDF_COL.rose,lh:1.15,after:6});
+  text(DOOR[top].s+' · confidence: '+r.conf,{size:21,font:PDF_SANS,color:PDF_COL.mut,after:18});
+  text(DOOR[top].line,{size:27,style:'italic',after:8});
+
+  kicker('The three doors');
+  r.rank.forEach(k=>bar(DOOR[k].n+' — '+DOOR[k].s,r.pct[k],PDF_COL[k],Math.round(r.pct[k])+'%'));
+  if(r.conf==='Split') text('Your top two doors are within '+r.gap.toFixed(1)+' points. That is not a measurement failure — it is the finding: whichever door you take, the other one stays in the house with you.',{size:22,color:PDF_COL.mut});
+
+  kicker('The eight threads');
+  THREADS.forEach(t=>bar(t.name,T[t.k],t.cl||t.c,String(Math.round(T[t.k])),NOTE[t.k](T[t.k])));
+
+  kicker('Why');
+  THREADS.filter(t=>['AUT','KIN','AMB','REG','PRS'].includes(t.k)).map(t=>({...t,v:T[t.k],dev:Math.abs(T[t.k]-50)}))
+    .sort((a,b)=>b.dev-a.dev).slice(0,3).forEach(d=>text(d.name+' — '+Math.round(d.v)+'. '+NOTE[d.k](d.v)));
+  text('Your runner-up is '+DOOR[r.rank[1]].n+'. Under stress, people do not stay at their strongest door. They drift to their second.');
+
+  kicker('Your failure mode');
+  text(f.n,{size:32,weight:'600',color:PDF_COL.rose,after:6});
+  (f.p||[]).forEach(p=>text(p));
+
+  kicker('Your ask — what to actually look for');
+  ask.forEach(a=>text('•  '+plainText(a)));
+
+  kicker('The invoice');
+  text(INVOICE[top],{style:'italic'});
+
+  if(S.acc&&S.acc.expected!=null&&S.acc.importance!=null){
+    kicker('Family acceptance — recorded, not scored');
+    text('You expect that your family '+ACC_EXPECT[S.acc.expected]+' a partner you chose yourself, and you said their acceptance '+ACC_MATTER[S.acc.importance]+'.');
+  }
+
+  kicker('Readiness — asked separately, on purpose');
+  text(Math.round(T.RDY)+' / 100. '+NOTE.RDY(T.RDY));
+
+  if(S.mirrors&&S.mirrors.length){
+    kicker('The mirror — what you want, and what is expected of '+expectedOf());
+    S.mirrors.forEach(m=>{
+      need(150);
+      text(m.t,{size:22,font:PDF_SERIF,weight:'600',after:4});
+      bar('What you want',m.a,PDF_COL.love,String(m.a));
+      bar('What is expected',m.b,PDF_COL.arranged,m.b+'  ·  gap '+m.d);
+      y+=8;
+    });
+  }
+
+  if(C&&C.note){ kicker('The council'); text(C.note,{size:23}); }
+
+  need(120); y+=24;
+  text('This is a tool for reflection. It shows a pattern in your own answers; it cannot predict how any marriage will turn out.',{size:20,font:PDF_SANS,color:PDF_COL.dim});
+
+  pages.forEach((c,i)=>{
+    const x=c.getContext('2d');
+    x.font='400 17px '+PDF_SANS; x.fillStyle=PDF_COL.dim; x.textAlign='center';
+    x.fillText('Impulse · The Bridge · mohammadgousuddin.github.io/impulse · page '+(i+1)+' of '+pages.length,PDF_W/2,PDF_H-62);
+    x.textAlign='left';
+  });
+  return pages;
+}
+
+/* a minimal PDF: one full-page JPEG per page */
+function pdfFromCanvases(pages){
+  const enc=new TextEncoder(), parts=[], offs=[]; let len=0;
+  const push=x=>{ const b=typeof x==='string'?enc.encode(x):x; parts.push(b); len+=b.length; };
+  const obj=(n,body)=>{ offs[n]=len; push(n+' 0 obj\n'); body(); push('\nendobj\n'); };
+  push('%PDF-1.4\n%âãÏÓ\n');
+  const n=pages.length, kids=[];
+  for(let i=0;i<n;i++) kids.push((3+i*3)+' 0 R');
+  obj(1,()=>push('<< /Type /Catalog /Pages 2 0 R >>'));
+  obj(2,()=>push('<< /Type /Pages /Kids ['+kids.join(' ')+'] /Count '+n+' >>'));
+  pages.forEach((c,i)=>{
+    const pn=3+i*3, im=pn+1, cs=pn+2;
+    const bin=atob(c.toDataURL('image/jpeg',0.86).split(',')[1]), jpg=new Uint8Array(bin.length);
+    for(let k=0;k<bin.length;k++) jpg[k]=bin.charCodeAt(k);
+    const content='q 595.28 0 0 841.89 0 0 cm /Im'+i+' Do Q';
+    obj(pn,()=>push('<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595.28 841.89] /Resources << /XObject << /Im'+i+' '+im+' 0 R >> >> /Contents '+cs+' 0 R >>'));
+    obj(im,()=>{ push('<< /Type /XObject /Subtype /Image /Width '+c.width+' /Height '+c.height+' /ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /DCTDecode /Length '+jpg.length+' >>\nstream\n'); push(jpg); push('\nendstream'); });
+    obj(cs,()=>push('<< /Length '+content.length+' >>\nstream\n'+content+'\nendstream'));
+  });
+  const total=3+n*3, xref=len;
+  let x='xref\n0 '+total+'\n0000000000 65535 f \n';
+  for(let k=1;k<total;k++) x+=String(offs[k]).padStart(10,'0')+' 00000 n \n';
+  push(x+'trailer\n<< /Size '+total+' /Root 1 0 R /Info << /Title (Impulse - Your Reading) /Producer (Impulse) >> >>\nstartxref\n'+xref+'\n%%EOF\n');
+  return new Blob(parts,{type:'application/pdf'});
+}
+
+function notePDF(t){ PDF_NOTE=t; document.querySelectorAll('.pdfnote').forEach(n=>{ n.textContent=t; }); }
+function downloadReadingPDF(){
+  if(!PDF_URL) return;
+  const a=document.createElement('a'); a.href=PDF_URL; a.download=PDF_NAME; a.rel='noopener';
+  document.body.appendChild(a); a.click(); a.remove();
+}
+/* called once, when the reading is complete */
+function autoPDF(res){
+  if(PDF_DONE) return; PDF_DONE=true;
+  const make=()=>{
+    try{
+      const blob=pdfFromCanvases(readingPages(res));
+      if(PDF_URL) URL.revokeObjectURL(PDF_URL);
+      PDF_URL=URL.createObjectURL(blob);
+      const safe=String(S.name||'').replace(/[^\p{L}\p{N}]+/gu,'-').replace(/^-+|-+$/g,'').slice(0,40)||'reading';
+      PDF_NAME='Impulse-reading-'+safe+'-'+new Date().toISOString().slice(0,10)+'.pdf';
+      downloadReadingPDF();
+      notePDF('A PDF copy of your reading has been saved to your downloads.');
+    }catch(e){
+      notePDF('A PDF copy could not be made on this device. You can still print this page to save it.');
+    }
+  };
+  const ready=document.fonts&&document.fonts.ready?document.fonts.ready:Promise.resolve();
+  ready.then(make,make);
+}
+/* ── end PDF COPY ── */
 
 /* ── 7. SHARE CARD ───────────────────────────────────────────── */
 const DOOR_SOLID={love:'#e0577a',arranged:'#9d86e8',bridge:'#d9a860'};
@@ -2761,7 +2939,7 @@ function nextStation(){
     if(ci===5&&!RES) finalizeReading();          // the last item is answered: the reading is complete and saved now
     placePortal(room.exit.x,room.exit.z,room.exit.yaw); sfxDoor();
     showGo(ci<5?'Next room ➜':'To the doors ➜',goTarget);
-    setHint(ci<5?'The way on is open. Walk into the light.':'Your reading is saved. Walk into the light to open your door.',6000);
+    setHint(ci<5?'The way on is open. Walk into the light.':'Your reading is saved, and a PDF copy is in your downloads. Walk into the light to open your door.',6000);
   }
 }
 function goTarget(){
@@ -2897,6 +3075,7 @@ function finalizeReading(){
   FINISHED=true;
   const archived=saveRecord(r,f,C);
   RES={r,top,f,C,archived,ask:theAsk(top)};
+  setTimeout(()=>autoPDF(RES),400);   // the PDF copy downloads by itself, as soon as the reading is complete
 }
 function enterDoors(){
   if(!RES) finalizeReading();
@@ -2979,10 +3158,11 @@ function showReading(){
 
     <div class="foot">This is not a prediction. It is a structured mirror: it told you what you already told it, arranged so you could see the shape.<br>
       <span class="archnote">${archNote()}</span><br>
+      <span class="pdfnote">${PDF_NOTE||'Making a PDF copy of your reading\u2026'}</span><br>
       Impulse · The Bridge in 3D · ${new Date().getFullYear()}</div>
     <div class="acts">
       <button class="btn" id="againB" type="button">Walk among the doors</button>
-      <button class="btn ghost" type="button" onclick="window.print()">Save this reading</button>
+      <button class="btn ghost" type="button" onclick="downloadReadingPDF()">Download the PDF again</button>
       <button class="btn ghost" type="button" onclick="location.reload()">Begin again</button>
     </div>
   </div>`, true);

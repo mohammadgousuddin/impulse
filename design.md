@@ -345,6 +345,8 @@ Readings were reaching the database but not always the dashboard. The faults fou
 | Survey | A very long name could push a reading over the database's size limit | Name capped at 60 characters |
 | Database | Published rules were the July ones and accepted any document | The shape-checked rules in `firestore.rules` published on 8 December |
 
+Later the same day the reader also gets a **PDF copy** of their reading. It is made in their browser the moment the reading is complete (the last answer in the 3D world, the verdict in the Questions view) and downloaded automatically; nothing extra is sent anywhere. The pages are drawn on a canvas, so names in any script print correctly, and wrapped in a small PDF written in the page's own code (no library). It covers the door and the three shares, the eight threads with their notes, why, the failure mode, the ask, the invoice, family acceptance, readiness, every Mirror item and the council's note, and closes with the reflection-not-prediction statement.
+
 ## 10. Files
 
 | File | What |
