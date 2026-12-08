@@ -358,3 +358,36 @@ test('dashboard: renews its session, pages safely, escapes text and skips malfor
   for (const raw of ['${rec.name} —', '${r.name||', '${a.q}', '${m.t}</span>'])
     assert.ok(!a.includes(raw), 'unescaped text still rendered: ' + raw);
 });
+
+// ── The PDF copy (8 Dec 2026) ───────────────────────────────────────────
+// When a reading is complete, a PDF copy downloads by itself, in both views.
+
+test('pdf: a complete reading downloads its PDF copy by itself, in both views', () => {
+  const h = readFileSync(path.join(root, 'index.html'), 'utf8');
+  const fin = slice(h, 'function finish(){', '\nfunction ');
+  assert.ok(fin.includes('autoPDF({r,top,f,C,ask})'), 'the Questions view must start the PDF on finishing');
+  const fr = slice(h, 'function finalizeReading(){', '\nfunction ');
+  assert.ok(fr.includes('autoPDF(RES)'), 'the 3D world must start the PDF as soon as the last item is answered');
+  assert.ok(!h.includes('onclick="window.print()"'), 'no manual save button is needed any more');
+});
+
+test('pdf: the file written is a valid PDF with one page per drawn page', () => {
+  const h = readFileSync(path.join(root, 'index.html'), 'utf8');
+  const code = slice(h, '/* ── 6b. THE PDF COPY', '/* ── end PDF COPY ── */');
+  // a tiny real JPEG (1x1, white)
+  const jpg = '/9j/4AAQSkZJRgABAQEASABIAAD/2wBDAP//////////////////////////////////////////////////////////////////////////////////////wgALCAABAAEBAREA/8QAFBABAAAAAAAAAAAAAAAAAAAAAP/aAAgBAQABPxA=';
+  const fake = { width: 1240, height: 1754, toDataURL: () => 'data:image/jpeg;base64,' + jpg };
+  const sb = { TextEncoder, Blob, atob, URL, document: { querySelectorAll: () => [] } };
+  vm.createContext(sb);
+  vm.runInContext(code + '\nvar __pdf = pdfFromCanvases;', sb);
+  return sb.__pdf([fake, fake, fake]).arrayBuffer().then(buf => {
+    const b = Buffer.from(buf), s = b.toString('latin1');
+    assert.ok(s.startsWith('%PDF-1.4') && s.trimEnd().endsWith('%%EOF'));
+    assert.equal((s.match(/\/Type \/Page /g) || []).length, 3);
+    // every xref offset must point at the start of its object
+    const start = +s.slice(s.lastIndexOf('startxref') + 9).trim().split('\n')[0];
+    const rows = s.slice(start).split('\n').slice(3).filter(l => / 00000 n $/.test(l));
+    rows.forEach((l, i) => assert.ok(s.startsWith((i + 1) + ' 0 obj', +l.slice(0, 10)), 'bad xref for object ' + (i + 1)));
+    assert.equal(rows.length, 3 + 3 * 3 - 1);
+  });
+});
