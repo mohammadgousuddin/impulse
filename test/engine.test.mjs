@@ -152,7 +152,7 @@ test('engine parity: admin.html\'s explain() reproduces index.html\'s score() ex
   const T = { AUT: 62, KIN: 41, ANX: 35, AVO: 48, AMB: 57, REG: 44, PRS: 22, RDY: 68 };
   Object.assign(game.S.T, T);
   const r = game.score();
-  const ex = admin.explain(T);
+  const ex = admin.explain(T, game.INSTRUMENT_VERSION);
   for (const door of ['love', 'arranged', 'bridge']) {
     assert.ok(
       Math.abs(r.pct[door] - ex.pct[door]) < 1e-9,
@@ -218,7 +218,7 @@ test('calibration: each trait can reach both ends of the scale from its starting
 
 test('calibration: the Mirror measures the gap only, and acceptance items carry no weights', () => {
   const { Q, MIRROR, INSTRUMENT_VERSION } = loadGameEngine();
-  assert.equal(INSTRUMENT_VERSION, '2.0');
+  assert.equal(INSTRUMENT_VERSION, '3.0');
   assert.equal(MIRROR.length, 6);
   for (const m of MIRROR) assert.equal(m.w, undefined, 'a Mirror item should not move any trait directly');
   const acc = Q.filter(q => q.acc);
@@ -276,4 +276,85 @@ test('two views: the 3D world is the default, the classic view is a fallback', (
   assert.ok(h.includes("if(m!=='classic') m='3d';"), '3D must be the default view');
   assert.ok(h.includes("if(m==='3d' && !W3D.ensure()){ m='classic'; NO3D=true; }"), 'no WebGL must fall back to the classic view');
   assert.ok(h.includes('<script src="vendor/three.min.js"></script>'));
+});
+
+// ── Calibration v3.0 (6 December 2026) ────────────────────────────────────
+
+test('v3 fairness: a neutral respondent gets all three doors within 1.5 points of a third', () => {
+  const { score, S } = loadGameEngine();
+  Object.assign(S.T, { AUT: 50, KIN: 50, ANX: 40, AVO: 40, AMB: 50, REG: 50, PRS: 0, RDY: 50 });
+  const r = score();
+  for (const d of ['love', 'arranged', 'bridge'])
+    assert.ok(Math.abs(r.pct[d] - 100 / 3) < 1.5, `${d} at neutral is ${r.pct[d].toFixed(1)}%`);
+  assert.equal(r.conf, 'Split', 'a neutral respondent carries no profile, so the honest result is Split');
+});
+
+test('v3 decoupling: no scenario ties Self-Authorship and Kinship in one direction', () => {
+  const { Q } = loadGameEngine();
+  // For each scenario, sum AUT×KIN over its options. A large negative sum means
+  // the item can only move the two threads apart, which builds a correlation
+  // into the instrument that no respondent put there.
+  let total = 0;
+  for (const q of Q) {
+    if (!q.o) continue;
+    const s = q.o.reduce((a, o) => a + (o.w && o.w.AUT || 0) * (o.w && o.w.KIN || 0), 0);
+    assert.ok(Math.abs(s) <= 40, `scenario "${q.t.slice(0, 40)}…" has AUT×KIN sum ${s}`);
+    total += s;
+  }
+  assert.ok(Math.abs(total) <= 40, `AUT×KIN summed over all scenarios is ${total}`);
+});
+
+test('legacy parity: admin.html explains a v2.0 reading with the v2.0 formula', () => {
+  const admin = loadAdminEngine();
+  const T = { AUT: 50, KIN: 50, ANX: 40, AVO: 40, AMB: 50, REG: 50, PRS: 0, RDY: 50 };
+  const old = admin.explain(T, '2.0');
+  assert.ok(Math.abs(old.pct.bridge - 38.6) < 0.1, `v2 neutral bridge should stay 38.6, got ${old.pct.bridge}`);
+  const none = admin.explain(T);
+  assert.ok(Math.abs(none.pct.bridge - 38.6) < 0.1, 'a reading with no version is v1/v2 and keeps the old formula');
+});
+
+// ── Delivery of readings and the admin dashboard (8 Dec 2026) ───────────
+// Readings were reaching the database but not always the dashboard. These
+// tests pin the fixes: send before local storage, an outbox with retry, the
+// 3D reading saved on the last answer, and a dashboard that renews its
+// session, pages correctly, escapes text and skips malformed documents.
+
+test('delivery: a reading is sent before local storage is touched, and a failed send waits in an outbox', () => {
+  const h = readFileSync(path.join(root, 'index.html'), 'utf8');
+  const save = slice(h, 'function saveRecord(', '\nfunction councilPanel');
+  assert.ok(save.indexOf('sendToCloud(rec)') > -1 && save.indexOf('sendToCloud(rec)') < save.indexOf('localStorage.setItem'),
+    'sendToCloud must run before the local save, so a browser that blocks storage still delivers');
+  for (const s of ["const OUTBOX_KEY='bridge_outbox_v1'", 'function flushOutbox(', "window.addEventListener('online',flushOutbox)",
+                   'keepalive:true', 'r.status===409', 'setTimeout(flushOutbox,1500)'])
+    assert.ok(h.includes(s), 'missing: ' + s);
+  assert.ok(!/archived to the central database/.test(h), 'the reader must not be told a reading was archived before it was');
+});
+
+test('delivery: the 3D reading is saved as soon as the last item is answered', () => {
+  const h = readFileSync(path.join(root, 'index.html'), 'utf8');
+  assert.ok(h.includes('if(ci===5&&!RES) finalizeReading();'), 'nextStation must save the reading after the last answer');
+  const doors = slice(h, 'function enterDoors(){', 'function openDoor(){');
+  assert.ok(doors.includes('if(!RES) finalizeReading();') && !doors.includes('saveRecord('), 'entering the doors must not save a second time');
+});
+
+test('dashboard: renews its session, pages safely, escapes text and skips malformed documents', () => {
+  const a = readFileSync(path.join(root, 'admin.html'), 'utf8');
+  for (const s of ['securetoken.googleapis.com/v1/token', "'&pageToken='+encodeURIComponent(token)", 'if(out.length) cloudRecs=out;',
+                   "showGate('Your session has expired. Please sign in again.')", 'const esc=v=>', 'const isDemo='])
+    assert.ok(a.includes(s), 'admin.html is missing: ' + s);
+  // the validator, run for real
+  const chunk = slice(a, 'const esc=v=>', 'const viewOf=');
+  const sb = {}; vm.createContext(sb);
+  vm.runInContext(chunk + '\nvar __v={validRec,esc};', sb);
+  const { validRec, esc } = sb.__v;
+  const T = { AUT: 1, KIN: 2, ANX: 3, AVO: 4, AMB: 5, REG: 6, PRS: 7, RDY: 8 };
+  const good = { id: 'rabc123', T, pct: { love: 30, arranged: 30, bridge: 40 }, rank: ['bridge', 'love', 'arranged'], ts: '2026-12-08T10:00:00Z' };
+  assert.equal(validRec(good), true);
+  assert.equal(validRec({ ...good, pct: { love: 'x', arranged: 30, bridge: 40 } }), false, 'non-numeric shares must be skipped');
+  assert.equal(validRec({ ...good, id: "r'1" }), false, 'unsafe ids must be skipped');
+  assert.equal(validRec({ ...good, rank: ['love', 'love', 'nope'] }), false);
+  assert.equal(validRec(null), false);
+  assert.equal(esc('Zama <3 & "co"'), 'Zama &lt;3 &amp; &quot;co&quot;');
+  for (const raw of ['${rec.name} —', '${r.name||', '${a.q}', '${m.t}</span>'])
+    assert.ok(!a.includes(raw), 'unescaped text still rendered: ' + raw);
 });
