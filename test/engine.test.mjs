@@ -33,7 +33,7 @@ function loadGameEngine() {
   const sandbox = { document: { getElementById: () => null }, console };
   vm.createContext(sandbox);
   vm.runInContext(
-    chunk + '\nvar __exp = { score, convene, S, clamp, DOOR, THREADS, failure, theAsk, Q, MIRROR, INSTRUMENT_VERSION };',
+    chunk + '\nvar __exp = { score, convene, S, clamp, DOOR, THREADS, failure, theAsk, Q, MIRROR, INSTRUMENT_VERSION, HIST_Q, HIST_SKIP, histClean };',
     sandbox,
     { filename: 'index.html (extracted engine)' }
   );
@@ -218,7 +218,7 @@ test('calibration: each trait can reach both ends of the scale from its starting
 
 test('calibration: the Mirror measures the gap only, and acceptance items carry no weights', () => {
   const { Q, MIRROR, INSTRUMENT_VERSION } = loadGameEngine();
-  assert.equal(INSTRUMENT_VERSION, '3.0');
+  assert.equal(INSTRUMENT_VERSION, '3.1');
   assert.equal(MIRROR.length, 6);
   for (const m of MIRROR) assert.equal(m.w, undefined, 'a Mirror item should not move any trait directly');
   const acc = Q.filter(q => q.acc);
@@ -390,4 +390,40 @@ test('pdf: the file written is a valid PDF with one page per drawn page', () => 
     rows.forEach((l, i) => assert.ok(s.startsWith((i + 1) + ' 0 obj', +l.slice(0, 10)), 'bad xref for object ' + (i + 1)));
     assert.equal(rows.length, 3 + 3 * 3 - 1);
   });
+});
+
+
+// ── v3.1: optional relationship history (17 December 2026) ──────────────
+// Three optional questions on the Threshold, recorded for research only.
+// They must never move a trait or a door, must always offer a way out,
+// and must not ask anything about sexual history.
+
+test('history: optional questions are recorded, never scored, and always skippable', () => {
+  const { score, S, HIST_Q, HIST_SKIP, histClean } = loadGameEngine();
+  assert.equal(HIST_Q.length, 3);
+  for (const x of HIST_Q) assert.ok(x.o.includes(HIST_SKIP), x.k + ' must offer "Prefer not to say"');
+  const words = JSON.stringify(HIST_Q).toLowerCase();
+  for (const w of ['sex', 'sexual', 'partner count', 'virgin', 'physical']) assert.ok(!words.includes(w), 'history must not ask about: ' + w);
+  // the reading is identical whatever is (or is not) answered
+  S.T = freshTraits({ AUT: 66, KIN: 41, PRS: 22 });
+  S.hist = { rel: '', len: '', love: '' };
+  const a = JSON.stringify(score(S.T));
+  S.hist = { rel: 'Four or more', len: 'Over 2 years', love: 'Yes' };
+  const b = JSON.stringify(score(S.T));
+  assert.equal(a, b, 'relationship history must not change any door');
+  // only listed answers are kept
+  assert.deepEqual({ ...histClean({ rel: 'One', len: '<b>x</b>', love: 'Yes', extra: 1 }) }, { rel: 'One', len: '', love: 'Yes' });
+  assert.deepEqual({ ...histClean(null) }, { rel: '', len: '', love: '' });
+});
+
+test('history: both views ask it on the Threshold and the reading saves it', () => {
+  const h = html();
+  const world = slice(h, 'const W3D = (()=>{', '/* ═══════════════════════════════════════════════════════════════\n   THE SWITCH');
+  assert.ok(world.includes('${histHTML(true)}') && world.includes('histWire('), 'the 3D Threshold must ask it');
+  const classic = h.replace(world, '');
+  assert.ok(classic.includes('${histHTML(false)}') && classic.includes('histWire();'), 'the classic Threshold must ask it');
+  assert.ok(h.includes('hist:histClean(S.hist),'), 'saveRecord must store the cleaned answers');
+  assert.equal((h.match(/S\.hist=\{rel:'',len:'',love:''\};/g) || []).length, 2, 'both Thresholds reset it');
+  const admin = readFileSync(path.join(root, 'admin.html'), 'utf8');
+  assert.ok(admin.includes('function histLine(rec)') && admin.includes('${histLine(rec)}'), 'the dashboard shows it');
 });
