@@ -450,3 +450,26 @@ The engine still assigns nothing by gender. The lens only lays out what each gro
 ### Tests
 
 21 tests (3 new): neutral fairness, AUT×KIN balance per scenario, and admin parity for v2.0 readings.
+
+---
+
+## 13. Instrument v3.1 (17 December 2026): optional relationship history
+
+Three optional questions were added to the Threshold, in both views, below the family-volume slider:
+
+| Key | Question | Answers |
+|---|---|---|
+| `rel` | Serious relationships before now | None · One · Two or three · Four or more · Prefer not to say |
+| `len` | The longest one lasted | Not applicable · Under 6 months · 6 months to 2 years · Over 2 years · Prefer not to say |
+| `love` | Have you been in love before | Yes · Not sure · No · Prefer not to say |
+
+- **Never scored.** The answers do not move any thread, door, failure shape or council verdict. A test checks that the reading is identical whether they are answered or not.
+- **Always optional.** Begin is enabled without them. Each has "Prefer not to say", and tapping a chosen answer again clears it.
+- **No sexual history.** The source study's history scale included sexual items; those were left out on purpose for the cultural setting. A test checks the wording.
+- **Saved as `hist`** in every reading, through `histClean()`, which keeps only the listed answers (an empty string means skipped). The record is stamped `v:"3.1"`. Door scoring is unchanged from v3.0, so v3.0 and v3.1 door shares can be pooled; only the history analysis starts at 3.1.
+- **Dashboard:** the drill-down for each reading shows a "Story so far" line, or "skipped".
+
+**Why.** Dussault, Hojjat & Boone (2013), *Social Behavior and Personality* 41(2), 283–294, found no main effect of gender on deceptive mate-attraction tactics but a significant gender × relationship-history interaction (123 US undergraduates). The research proposal (§6.4, §7.5a) uses these items for an exploratory test of whether past experience changes which path fits, and whether it does so differently for men and women. The study is about dating, not marriage choice, and is cited for that analytic point only.
+
+**Checked.** 28 tests pass. Scripted play-throughs in a simulated browser (3D, Questions view, mixed with two switches, network down, all three answered, one skipped, one picked then cleared) each saved one record whose `hist` matched what was clicked, and whose scores matched a replay through the engine. The dashboard harness showed the line, showed "skipped", showed nothing for older readings, and escaped injected text.
+

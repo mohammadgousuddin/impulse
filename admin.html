@@ -611,6 +611,13 @@ function councilBlock(rec){
   </div>`;
 }
 
+// v3.1: optional relationship history, recorded for research and never scored.
+function histLine(rec){
+  const h=rec&&rec.hist; if(!h||typeof h!=='object') return '';
+  const part=(t,v)=>v?t+' '+esc(v):'';
+  const bits=[part('serious relationships:',h.rel),part('longest:',h.len),part('been in love before:',h.love)].filter(Boolean);
+  return `<div class="meta">Story so far (optional, not scored) · ${bits.length?bits.join(' · '):'skipped'}</div>`;
+}
 function drawer(rec){
   const win=rec.rank[0];
   const worst=(Array.isArray(rec.mirrors)?rec.mirrors:[]).filter(m=>m&&num(m.d)).slice().sort((a,b)=>b.d-a.d)[0];
@@ -618,6 +625,7 @@ function drawer(rec){
     <h4>${esc(rec.name)} — <span style="color:${DOORC[win]}">${DOORN[win]}</span> (${rec.pct[win].toFixed(1)}%, ${rec.conf})</h4>
     <div class="meta">${esc(rec.gender)} · ${esc(rec.age)} · played ${fmtD(rec.ts)} · ${viewOf(rec)} · instrument v${esc(rec.v||'1')}${N(rec.switched)?' · switched views '+N(rec.switched)+'×':''} · family volume ${esc(rec.familyVolume)}/100 ·
       coherence ${esc(rec.coh)}${rec.external?' · <span style="color:var(--rose)">flagged: choice changes if unobserved</span>':''}</div>
+    ${histLine(rec)}
     <div class="dgrid">
       <div>
         <div class="dsec" style="margin-bottom:16px">

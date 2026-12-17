@@ -6,7 +6,7 @@
 **Slogan** *"If you have lost your path in love, Impulse shows you the direction — not the path."*
 **Live** https://mohammadgousuddin.github.io/impulse/
 **Repository** https://github.com/mohammadgousuddin/impulse
-**Generated** 2026-12-08 (calibration v3.0 · one page, two views · delivery and dashboard fixes)
+**Generated** 2026-12-17 (calibration v3.0 · instrument v3.1 with optional relationship history · one page, two views · delivery and dashboard fixes · PDF copy)
 **Licence** MIT
 
 ---
@@ -60,7 +60,7 @@ impulse/
 ├── admin.html             the dashboard                                     (809 lines)
 ├── world.html             redirect to index.html?mode=3d, for old links
 ├── vendor/three.min.js    three.js r128, MIT (third-party, not listed here)
-├── test/engine.test.mjs   26 automated tests                                (393 lines)
+├── test/engine.test.mjs   28 automated tests                                (429 lines)
 ├── firestore.rules        database security rules
 ├── design.md              the design document (§8 calibration, §11 the two views)
 ├── how-it-works.html      the illustrated walkthrough
@@ -262,7 +262,7 @@ The security rules are what protect the data.
 
 ## 7. Testing
 
-`npm test` runs `node --test test/engine.test.mjs`. The file extracts the engine straight out of `index.html` (and the explanation routine out of `admin.html`) and runs it in a `node:vm` sandbox, so the tests exercise the shipped code. **26 tests, all passing on 8 December 2026:** 10 on the scoring engine, 5 on calibration, 3 on the two views, 3 on calibration v3.0 and its parity with older readings, 2 on delivery of readings, 1 on the dashboard and 2 on the PDF copy.
+`npm test` runs `node --test test/engine.test.mjs`. The file extracts the engine straight out of `index.html` (and the explanation routine out of `admin.html`) and runs it in a `node:vm` sandbox, so the tests exercise the shipped code. **28 tests, all passing on 17 December 2026:** 10 on the scoring engine, 5 on calibration, 3 on the two views, 3 on calibration v3.0 and its parity with older readings, 2 on delivery of readings, 1 on the dashboard, 2 on the PDF copy and 2 on the optional relationship-history questions (never scored, always skippable, no sexual-history wording, saved in both views, shown in the dashboard).
 
 Scripted play-throughs in a simulated browser ran whole readings in each view, mixed readings that switched views, a reading with the network down (queued, then delivered), and a reading in a browser that blocks storage (still delivered). Every run saved exactly one complete record that matched a replay through the engine. A dashboard harness checked 17 and 652 cloud documents, an expired session, malformed documents and demo data. None of this is psychometric validation.
 
@@ -974,1423 +974,1474 @@ Line numbers are for reference in discussion and are not part of the files. `ven
  169    name:'', gender:'', age:'', familyVolume:50,
  170    T:{AUT:50,KIN:50,ANX:40,AVO:40,AMB:50,REG:50,PRS:0,RDY:50},
  171    coh:100, mirrors:[], answers:[], external:false,
- 172    acc:{expected:null, importance:null}   // family acceptance: recorded, never scored
- 173  };
- 174  // Stamped on every saved reading so that data collected under different
- 175  // calibrations is never mixed by accident. Readings with no "v" are v1.
- 176  const INSTRUMENT_VERSION='3.0';
- 177  
- 178  /* ── 2. THE SCENARIOS ────────────────────────────────────────── */
- 179  const CHAPTERS = [
- 180    {n:'I', mood:'house', t:'The House You Grew Up In',
- 181     b:'Before anyone asks who you will marry, someone already taught you what a marriage is. Usually without saying a word. Walk back through that house. The lights are still on.'},
- 182    {n:'II', mood:'dark', t:'The Room With No Lights',
- 183     b:'This chapter is not about romance. It is about what you do when the person you love goes quiet, and you cannot see their face, and the only voice left in the room is yours.'},
- 184    {n:'III', mood:'fork', t:'The Fork',
- 185     b:'Two doors. One you open. One is opened for you. The difference is not comfort — it is who holds the story afterwards, and who you get to blame when the story turns.'},
- 186    {n:'IV', mood:'mirror', t:'The Mirror',
- 187     b:'Here you answer everything twice. Once as yourself. Once as the person the world expects you to be. The distance between those two answers is the most honest number in this whole reading — and no one has ever measured yours.'},
- 188    {n:'V', mood:'dawn', t:'Ten Years From Now',
- 189     b:'You are older now. The choice is long made; the wedding photographs have started to look like photographs of other people. These are not questions about the future. They are questions about what you can forgive yourself for.'},
- 190    {n:'VI', mood:'intro', t:'The Doorstep',
- 191     b:'One last room, and it is not about which door. It is about whether you are standing in front of any door yet, and who is standing behind you when you knock.'}
+ 172    acc:{expected:null, importance:null},  // family acceptance: recorded, never scored
+ 173    hist:{rel:'',len:'',love:''}           // optional relationship history (v3.1): recorded, never scored
+ 174  };
+ 175  // Stamped on every saved reading so that data collected under different
+ 176  // calibrations is never mixed by accident. Readings with no "v" are v1.
+ 177  const INSTRUMENT_VERSION='3.1';
+ 178  
+ 179  /* ── 1b. YOUR STORY SO FAR (optional, v3.1) ─────────────────────
+ 180     Three optional questions about past relationships, asked on the
+ 181     Threshold in both views. They are saved with the reading for research
+ 182     only (Dussault, Hojjat & Boone, 2013, found that relationship history
+ 183     changed how gender related to courtship behaviour). They are never
+ 184     scored and never change the reading. Nothing about sexual history is
+ 185     asked. Every question can be skipped or answered "Prefer not to say",
+ 186     and tapping a chosen answer again clears it. */
+ 187  const HIST_SKIP='Prefer not to say';
+ 188  const HIST_Q=[
+ 189    {k:'rel',  q:'Serious relationships before now', o:['None','One','Two or three','Four or more',HIST_SKIP]},
+ 190    {k:'len',  q:'The longest one lasted',           o:['Not applicable','Under 6 months','6 months to 2 years','Over 2 years',HIST_SKIP]},
+ 191    {k:'love', q:'Have you been in love before',     o:['Yes','Not sure','No',HIST_SKIP]}
  192  ];
- 193  
- 194  const Q = [
- 195  /* Calibration v2.0 (16 Nov 2026). Rules this table now follows, and which
- 196     test/engine.test.mjs enforces:
- 197       - a scenario moves at most two traits;
- 198       - Readiness is moved only by its own items in Chapter VI;
- 199       - every scored trait is fed by at least four scenarios;
- 200       - from its starting value each trait can reach both ends of the scale.
- 201     The two acceptance items carry no weights: they are recorded for
- 202     research and never change a door. */
- 203  /* ── CHAPTER I · KINSHIP (with self-authorship) ────────────── */
- 204  
- 205  {ch:0, s:"Dinner. The good plates, which means something is being discussed. Your chair is the one you have sat in since you were seven.",
- 206   t:"You are nineteen. You've made a decision your parents disagree with — nothing dramatic. A course. A city. Nobody shouts. Your mother just goes quiet.",
- 207   o:[
- 208    {t:"The silence works. I fold before dessert.",                  w:{KIN:6,AUT:-6}},
- 209    {t:"I hold. But I carry that silence around for weeks.",         w:{KIN:6,AUT:5}},
- 210    {t:"I hold, and I let her carry it.",                            w:{KIN:-4,AUT:8}},
- 211    {t:"I never made the decision. I checked first.",                w:{AUT:-9}}]},
- 212  
- 213  {ch:0, s:"Every house has a weather. Some houses you could cry in. Some houses you learned to close the door first.",
- 214   t:"Be honest about that house. When something went wrong for you, what did it become?",
- 215   o:[
- 216    {t:"A place that closed around me. Warm.",                       w:{KIN:8}},
- 217    {t:"A place that had strong opinions about it.",                 w:{KIN:2}},
- 218    {t:"A place I didn't tell.",                                     w:{KIN:-10}},
- 219    {t:"A place that needed me to be fine.",                         w:{KIN:-3}}]},
- 220  
- 221  {ch:0, s:"A living room full of relatives. Sweets on a tray. Two families performing ease at each other, and in the middle of it, your cousin — smiling the smile you know is their public one.",
- 222   t:"The match is good on paper. Everyone is pleased. Watching it happen — what actually moves in your chest?",
- 223   o:[
- 224    {t:"Relief. Somebody is holding the map.",                       w:{KIN:8}},
- 225    {t:"Curiosity. It could work. It often does.",                   w:{KIN:2}},
- 226    {t:"A small cold thing. It looks like a transaction.",           w:{KIN:-8}},
- 227    {t:"Nothing about them. I'm calculating when it's my turn.",     w:{}}]},
- 228  
- 229  {ch:0, s:"Imagine the wedding happened anyway. Your side of the hall, half empty. The photographs are beautiful and everyone in them is doing arithmetic.",
- 230   t:"You married someone your family never accepted. Never cruel — just never warm. How long before that costs you something real?",
- 231   o:[
- 232    {t:"Day one. It would cost me on day one.",                      w:{KIN:8}},
- 233    {t:"Three or four years. Around the first child.",               w:{KIN:3}},
- 234    {t:"It would cost them. Not me.",                                w:{KIN:-8}},
- 235    {t:"I don't know. And that not-knowing is the frightening part.",w:{}}]},
- 236  
- 237  {ch:0, s:"You have the receipts, the dates, the screenshot. You are, for once, unambiguously right. The proof is warm in your pocket all through dinner.",
- 238   t:"Your parents are wrong about something that matters, and you can prove it. What do you do with the proof?",
- 239   o:[
- 240    {t:"Keep it. Being right isn't worth the room.",                 w:{KIN:7,AUT:-4}},
- 241    {t:"Show it gently, and let them keep their face.",              w:{KIN:4,AUT:5}},
- 242    {t:"Put it on the table.",                                       w:{AUT:9}},
- 243    {t:"Show it to everyone except them.",                           w:{KIN:-4,c:-8}}]},
- 244  
- 245  /* ── CHAPTER II · ATTACHMENT (anxious, avoidant) ───────────── */
- 246  
- 247  {ch:1, s:"The phone is face-down. You turned it face-down on purpose, which is how you know it has already won.",
- 248   t:"Someone you love hasn't replied in nine hours. Nothing is wrong. Nine hours.",
- 249   o:[
- 250    {t:"I haven't checked. Genuinely.",                              w:{ANX:-6,AVO:4}},
- 251    {t:"I've checked. I'm fine. I've checked again.",                w:{ANX:8}},
- 252    {t:"I've built three explanations and two of them end with me alone.", w:{ANX:11}},
- 253    {t:"I noticed. And I let it be nine hours.",                     w:{ANX:-12,AVO:-6}}]},
- 254  
- 255  {ch:1, s:"The kind of fight where afterwards you both stand very still, surprised at the size of what came out. And then — they move first.",
- 256   t:"A real fight. Voices. Then they stop, and step toward you.",
- 257   o:[
- 258    {t:"I step toward them.",                                        w:{ANX:-8,AVO:-10}},
- 259    {t:"I need the room first. Then I can.",                         w:{AVO:5}},
- 260    {t:"I hold on, so they can't leave the room.",                   w:{ANX:11}},
- 261    {t:"I go very calm and very far away — still standing there.",   w:{AVO:11}}]},
- 262  
- 263  {ch:1, s:"They call you before they call anyone else. For everything. The good news, the flat tire, the 2am spiral. You are the first number.",
- 264   t:"What does it feel like when someone needs you a great deal?",
- 265   o:[
- 266    {t:"Like being chosen.",                                         w:{ANX:5,AVO:-6}},
- 267    {t:"Like being useful — which I confuse with being loved.",      w:{ANX:9}},
- 268    {t:"Like a weight I agreed to carry.",                           w:{AVO:10}},
- 269    {t:"Like an ordinary Tuesday.",                                  w:{ANX:-10,AVO:-8}}]},
- 270  
- 271  {ch:1, s:"Sunday morning. Tea going cold. They are reading in the next room and you can hear the pages turn. Nothing is happening. Nothing has happened for months.",
- 272   t:"The relationship is calm. Six months of calm. No drama, no crisis, no proving.",
- 273   o:[
- 274    {t:"That is the entire point.",                                  w:{ANX:-12,AVO:-8}},
- 275    {t:"I keep waiting for the part where it turns.",                w:{ANX:9}},
- 276    {t:"I get restless. I miss the electricity.",                    w:{ANX:7}},
- 277    {t:"I start pulling back without deciding to.",                  w:{AVO:11}}]},
- 278  
- 279  {ch:1, s:"There is a door in you that certain conversations walk past. Everyone who loves you has stood outside it at some point, not knowing it was there.",
- 280   t:"You have been hurt in a way you have never told anyone. Where does it live now?",
- 281   o:[
- 282    {t:"I told someone. It's smaller now.",                          w:{ANX:-10,AVO:-10}},
- 283    {t:"It lives in how quickly I leave.",                           w:{AVO:11}},
- 284    {t:"It lives in how hard I hold.",                               w:{ANX:11}},
- 285    {t:"Still sealed. I'd rather not open it.",                      w:{AVO:6}}]},
- 286  
- 287  /* ── CHAPTER III · SELF-AUTHORSHIP & AMBIGUITY ─────────────── */
- 288  
- 289  {ch:2, s:"A thought experiment with teeth. Two whole lives, laid out side by side like coats. You may put on exactly one.",
- 290   t:"In one life, you chose — and it is harder. In the other, it was chosen for you — and it is easier. Both end well. Both.",
- 291   o:[
- 292    {t:"The one I chose. Obviously.",                                w:{AUT:9}},
- 293    {t:"The one I chose — and I'd need to say that out loud sometimes.", w:{AUT:4}},
- 294    {t:"The easier one. I'm not performing anything for anyone.",    w:{AUT:-10}},
- 295    {t:"I want to have chosen the easier one.",                      w:{AUT:2,c:-10}}]},
- 296  
- 297  {ch:2, s:"You know their coffee order and their mother's name and the exact sound of their key in the door. And still — the question sits with you at breakfast.",
- 298   t:"Six months in, and you still do not know if this is it.",
- 299   o:[
- 300    {t:"Six months is nothing. Keep going.",                         w:{AMB:12}},
- 301    {t:"Six months means something is already wrong.",               w:{AMB:-12}},
- 302    {t:"I'd ask them where we are.",                                 w:{AMB:-3}},
- 303    {t:"I'd stay, and quietly start locating the exit.",             w:{AMB:-5,c:-8}}]},
- 304  
- 305  {ch:2, s:"An aunt did the work. Photographs, professions, families known for two generations. It arrives folded, like a menu, like a blessing, like a trap — you can't decide which.",
- 306   t:"Someone hands you a shortlist. Three people. All genuinely good, all vetted, all willing.",
- 307   o:[
- 308    {t:"Thank god. Let's start.",                                    w:{AUT:-9,KIN:2}},
- 309    {t:"I'll meet them. My terms, my pace, my no.",                  w:{AUT:6,KIN:5}},
- 310    {t:"A list of people is not a list of people.",                  w:{AUT:9,KIN:-3}},
- 311    {t:"I'd meet all three, choose none, and do it again next year.",w:{c:-6}}]},
- 312  
- 313  {ch:2, s:"Years from now, someone young will ask you — half joking, entirely serious — how you knew. You will give them one sentence. This one.",
- 314   t:"What actually makes a marriage <em>yours</em>?",
- 315   o:[
- 316    {t:"That I picked it.",                                          w:{AUT:9}},
- 317    {t:"That I stayed in it.",                                       w:{AUT:-4,KIN:-2}},
- 318    {t:"That both families are in the photograph.",                  w:{KIN:7}},
- 319    {t:"That I could have left, and didn't.",                        w:{AUT:5,KIN:3}}]},
- 320  
- 321  {ch:2, s:"A sealed envelope on the left. An open horizon on the right. Whichever you touch, the other one turns to smoke — and you will remember the smoke.",
- 322   t:"Certainty now, or the possibility of something better later. No take-backs either way.",
- 323   o:[
- 324    {t:"Certainty. I know what uncertainty does to me.",             w:{AMB:-12}},
- 325    {t:"Possibility. I'd rather ache than settle.",                  w:{AMB:12}},
- 326    {t:"Certainty — and I'd wonder about it for years.",             w:{AMB:-4,c:-6}},
- 327    {t:"Depends entirely on the day you ask me.",                    w:{AMB:2,c:-12}}]},
- 328  
- 329  {ch:2, s:"A date is being discussed. Hall, guest list, the colour of things. And there is still one part of this person you have not worked out — nothing alarming, only unknown.",
- 330   t:"The date is being set and there is something about them you still have not figured out. What do you do with that?",
- 331   o:[
- 332    {t:"Go ahead. Nobody is ever fully known.", w:{AMB:12}},
- 333    {t:"Go ahead, though it keeps me up some nights.", w:{AMB:4}},
- 334    {t:"Slow everything down until I know.", w:{AMB:-6}},
- 335    {t:"I cannot sign anything with a question still open.", w:{AMB:-12}}]},
+ 193  function histClean(h){
+ 194    const out={rel:'',len:'',love:''};
+ 195    HIST_Q.forEach(x=>{ const v=h&&h[x.k]; out[x.k]=x.o.includes(v)?v:''; });
+ 196    return out;
+ 197  }
+ 198  function histHTML(is3d){
+ 199    const lab=(id,t)=>is3d?`<span class="flabel" id="${id}">${t}</span>`:`<label id="${id}">${t}</label>`;
+ 200    return `<div class="field histbox">
+ 201        ${lab('lbl-hist','Your story so far <span style="font-weight:400;opacity:.75">(optional)</span>')}
+ 202        <p class="tnote" style="margin:0 0 12px">These three are optional and are not scored. They do not change your reading. They help the research see whether past experience changes which path fits. Skip any of them, or tap a chosen answer again to clear it.</p>
+ 203        ${HIST_Q.map(x=>`<div style="margin:0 0 12px">
+ 204          <div class="tnote" id="lbl-h${x.k}" style="margin:0 0 6px;color:inherit">${x.q}</div>
+ 205          <div class="chips" id="h${x.k}" role="group" aria-labelledby="lbl-h${x.k}">${x.o.map(v=>`<div class="chip" data-v="${v}" role="button" tabindex="0" aria-pressed="false">${v}</div>`).join('')}</div>
+ 206        </div>`).join('')}
+ 207      </div>`;
+ 208  }
+ 209  function histWire(onPick){
+ 210    HIST_Q.forEach(x=>{
+ 211      const box=document.getElementById('h'+x.k); if(!box) return;
+ 212      box.querySelectorAll('.chip').forEach(c=>{
+ 213        const pick=()=>{
+ 214          const was=c.classList.contains('sel');
+ 215          box.querySelectorAll('.chip').forEach(y=>{ y.classList.remove('sel'); y.setAttribute('aria-pressed','false'); });
+ 216          if(!was){ c.classList.add('sel'); c.setAttribute('aria-pressed','true'); }
+ 217          S.hist[x.k]=was?'':c.dataset.v;
+ 218          if(onPick) onPick();
+ 219        };
+ 220        c.onclick=pick;
+ 221        c.onkeydown=e=>{ if(e.key==='Enter'||e.key===' '){ e.preventDefault(); pick(); } };
+ 222      });
+ 223    });
+ 224  }
+ 225  
+ 226  /* ── 2. THE SCENARIOS ────────────────────────────────────────── */
+ 227  const CHAPTERS = [
+ 228    {n:'I', mood:'house', t:'The House You Grew Up In',
+ 229     b:'Before anyone asks who you will marry, someone already taught you what a marriage is. Usually without saying a word. Walk back through that house. The lights are still on.'},
+ 230    {n:'II', mood:'dark', t:'The Room With No Lights',
+ 231     b:'This chapter is not about romance. It is about what you do when the person you love goes quiet, and you cannot see their face, and the only voice left in the room is yours.'},
+ 232    {n:'III', mood:'fork', t:'The Fork',
+ 233     b:'Two doors. One you open. One is opened for you. The difference is not comfort — it is who holds the story afterwards, and who you get to blame when the story turns.'},
+ 234    {n:'IV', mood:'mirror', t:'The Mirror',
+ 235     b:'Here you answer everything twice. Once as yourself. Once as the person the world expects you to be. The distance between those two answers is the most honest number in this whole reading — and no one has ever measured yours.'},
+ 236    {n:'V', mood:'dawn', t:'Ten Years From Now',
+ 237     b:'You are older now. The choice is long made; the wedding photographs have started to look like photographs of other people. These are not questions about the future. They are questions about what you can forgive yourself for.'},
+ 238    {n:'VI', mood:'intro', t:'The Doorstep',
+ 239     b:'One last room, and it is not about which door. It is about whether you are standing in front of any door yet, and who is standing behind you when you knock.'}
+ 240  ];
+ 241  
+ 242  const Q = [
+ 243  /* Calibration v2.0 (16 Nov 2026). Rules this table now follows, and which
+ 244     test/engine.test.mjs enforces:
+ 245       - a scenario moves at most two traits;
+ 246       - Readiness is moved only by its own items in Chapter VI;
+ 247       - every scored trait is fed by at least four scenarios;
+ 248       - from its starting value each trait can reach both ends of the scale.
+ 249     The two acceptance items carry no weights: they are recorded for
+ 250     research and never change a door. */
+ 251  /* ── CHAPTER I · KINSHIP (with self-authorship) ────────────── */
+ 252  
+ 253  {ch:0, s:"Dinner. The good plates, which means something is being discussed. Your chair is the one you have sat in since you were seven.",
+ 254   t:"You are nineteen. You've made a decision your parents disagree with — nothing dramatic. A course. A city. Nobody shouts. Your mother just goes quiet.",
+ 255   o:[
+ 256    {t:"The silence works. I fold before dessert.",                  w:{KIN:6,AUT:-6}},
+ 257    {t:"I hold. But I carry that silence around for weeks.",         w:{KIN:6,AUT:5}},
+ 258    {t:"I hold, and I let her carry it.",                            w:{KIN:-4,AUT:8}},
+ 259    {t:"I never made the decision. I checked first.",                w:{AUT:-9}}]},
+ 260  
+ 261  {ch:0, s:"Every house has a weather. Some houses you could cry in. Some houses you learned to close the door first.",
+ 262   t:"Be honest about that house. When something went wrong for you, what did it become?",
+ 263   o:[
+ 264    {t:"A place that closed around me. Warm.",                       w:{KIN:8}},
+ 265    {t:"A place that had strong opinions about it.",                 w:{KIN:2}},
+ 266    {t:"A place I didn't tell.",                                     w:{KIN:-10}},
+ 267    {t:"A place that needed me to be fine.",                         w:{KIN:-3}}]},
+ 268  
+ 269  {ch:0, s:"A living room full of relatives. Sweets on a tray. Two families performing ease at each other, and in the middle of it, your cousin — smiling the smile you know is their public one.",
+ 270   t:"The match is good on paper. Everyone is pleased. Watching it happen — what actually moves in your chest?",
+ 271   o:[
+ 272    {t:"Relief. Somebody is holding the map.",                       w:{KIN:8}},
+ 273    {t:"Curiosity. It could work. It often does.",                   w:{KIN:2}},
+ 274    {t:"A small cold thing. It looks like a transaction.",           w:{KIN:-8}},
+ 275    {t:"Nothing about them. I'm calculating when it's my turn.",     w:{}}]},
+ 276  
+ 277  {ch:0, s:"Imagine the wedding happened anyway. Your side of the hall, half empty. The photographs are beautiful and everyone in them is doing arithmetic.",
+ 278   t:"You married someone your family never accepted. Never cruel — just never warm. How long before that costs you something real?",
+ 279   o:[
+ 280    {t:"Day one. It would cost me on day one.",                      w:{KIN:8}},
+ 281    {t:"Three or four years. Around the first child.",               w:{KIN:3}},
+ 282    {t:"It would cost them. Not me.",                                w:{KIN:-8}},
+ 283    {t:"I don't know. And that not-knowing is the frightening part.",w:{}}]},
+ 284  
+ 285  {ch:0, s:"You have the receipts, the dates, the screenshot. You are, for once, unambiguously right. The proof is warm in your pocket all through dinner.",
+ 286   t:"Your parents are wrong about something that matters, and you can prove it. What do you do with the proof?",
+ 287   o:[
+ 288    {t:"Keep it. Being right isn't worth the room.",                 w:{KIN:7,AUT:-4}},
+ 289    {t:"Show it gently, and let them keep their face.",              w:{KIN:4,AUT:5}},
+ 290    {t:"Put it on the table.",                                       w:{AUT:9}},
+ 291    {t:"Show it to everyone except them.",                           w:{KIN:-4,c:-8}}]},
+ 292  
+ 293  /* ── CHAPTER II · ATTACHMENT (anxious, avoidant) ───────────── */
+ 294  
+ 295  {ch:1, s:"The phone is face-down. You turned it face-down on purpose, which is how you know it has already won.",
+ 296   t:"Someone you love hasn't replied in nine hours. Nothing is wrong. Nine hours.",
+ 297   o:[
+ 298    {t:"I haven't checked. Genuinely.",                              w:{ANX:-6,AVO:4}},
+ 299    {t:"I've checked. I'm fine. I've checked again.",                w:{ANX:8}},
+ 300    {t:"I've built three explanations and two of them end with me alone.", w:{ANX:11}},
+ 301    {t:"I noticed. And I let it be nine hours.",                     w:{ANX:-12,AVO:-6}}]},
+ 302  
+ 303  {ch:1, s:"The kind of fight where afterwards you both stand very still, surprised at the size of what came out. And then — they move first.",
+ 304   t:"A real fight. Voices. Then they stop, and step toward you.",
+ 305   o:[
+ 306    {t:"I step toward them.",                                        w:{ANX:-8,AVO:-10}},
+ 307    {t:"I need the room first. Then I can.",                         w:{AVO:5}},
+ 308    {t:"I hold on, so they can't leave the room.",                   w:{ANX:11}},
+ 309    {t:"I go very calm and very far away — still standing there.",   w:{AVO:11}}]},
+ 310  
+ 311  {ch:1, s:"They call you before they call anyone else. For everything. The good news, the flat tire, the 2am spiral. You are the first number.",
+ 312   t:"What does it feel like when someone needs you a great deal?",
+ 313   o:[
+ 314    {t:"Like being chosen.",                                         w:{ANX:5,AVO:-6}},
+ 315    {t:"Like being useful — which I confuse with being loved.",      w:{ANX:9}},
+ 316    {t:"Like a weight I agreed to carry.",                           w:{AVO:10}},
+ 317    {t:"Like an ordinary Tuesday.",                                  w:{ANX:-10,AVO:-8}}]},
+ 318  
+ 319  {ch:1, s:"Sunday morning. Tea going cold. They are reading in the next room and you can hear the pages turn. Nothing is happening. Nothing has happened for months.",
+ 320   t:"The relationship is calm. Six months of calm. No drama, no crisis, no proving.",
+ 321   o:[
+ 322    {t:"That is the entire point.",                                  w:{ANX:-12,AVO:-8}},
+ 323    {t:"I keep waiting for the part where it turns.",                w:{ANX:9}},
+ 324    {t:"I get restless. I miss the electricity.",                    w:{ANX:7}},
+ 325    {t:"I start pulling back without deciding to.",                  w:{AVO:11}}]},
+ 326  
+ 327  {ch:1, s:"There is a door in you that certain conversations walk past. Everyone who loves you has stood outside it at some point, not knowing it was there.",
+ 328   t:"You have been hurt in a way you have never told anyone. Where does it live now?",
+ 329   o:[
+ 330    {t:"I told someone. It's smaller now.",                          w:{ANX:-10,AVO:-10}},
+ 331    {t:"It lives in how quickly I leave.",                           w:{AVO:11}},
+ 332    {t:"It lives in how hard I hold.",                               w:{ANX:11}},
+ 333    {t:"Still sealed. I'd rather not open it.",                      w:{AVO:6}}]},
+ 334  
+ 335  /* ── CHAPTER III · SELF-AUTHORSHIP & AMBIGUITY ─────────────── */
  336  
- 337  {ch:2, s:"Which city. Whose work comes first. Where the money goes. Two months to the day, and none of it has been settled.",
- 338   t:"Large parts of the future are still undecided this close to the wedding. How does that sit with you?",
+ 337  {ch:2, s:"A thought experiment with teeth. Two whole lives, laid out side by side like coats. You may put on exactly one.",
+ 338   t:"In one life, you chose — and it is harder. In the other, it was chosen for you — and it is easier. Both end well. Both.",
  339   o:[
- 340    {t:"Fine. We will work it out as we go.", w:{AMB:12}},
- 341    {t:"A little tight, but I can carry it.", w:{AMB:4}},
- 342    {t:"I need at least the main things fixed first.", w:{AMB:-6}},
- 343    {t:"I cannot rest until there is a plan.", w:{AMB:-12}}]},
+ 340    {t:"The one I chose. Obviously.",                                w:{AUT:9}},
+ 341    {t:"The one I chose — and I'd need to say that out loud sometimes.", w:{AUT:4}},
+ 342    {t:"The easier one. I'm not performing anything for anyone.",    w:{AUT:-10}},
+ 343    {t:"I want to have chosen the easier one.",                      w:{AUT:2,c:-10}}]},
  344  
- 345  /* ── CHAPTER V · REGRET ────────────────────────────────────── */
- 346  
- 347  {ch:4, s:"Rain on the windscreen. The groceries going warm in the back seat. You could go inside. You don't, not yet. This is the only room in your life that is entirely yours.",
- 348   t:"Ten years from now. You are alone in a parked car, engine off. Which sentence arrives?",
- 349   o:[
- 350    {t:"“I should have tried.”",                            w:{REG:9}},
- 351    {t:"“I shouldn't have blown up my life for that.”",     w:{REG:-9}},
- 352    {t:"“I did it right, and I still don't know if it was mine.”", w:{REG:5}},
- 353    {t:"No sentence arrives. I'm alright.",                          w:{REG:-3}}]},
- 354  
- 355  {ch:4, s:"They are sixteen and furious and standing in your kitchen, asking how you could possibly understand. And you realise you are about to hand them the sentence you built your life on.",
- 356   t:"Which regret would you rather one day explain to a child of your own?",
- 357   o:[
- 358    {t:"“I chose someone, and it was hard.”",               w:{REG:8}},
- 359    {t:"“I listened to people who loved me.”",              w:{REG:-8}},
- 360    {t:"“I waited too long to be sure.”",                   w:{REG:4}},
- 361    {t:"Neither. I want a third answer.",                            w:{}}]},
- 362  
- 363  {ch:4, s:"An anniversary dinner, the twentieth. The waiter assumes you're happy, and he is not wrong, exactly. Across the table: the most familiar face in the world.",
- 364   t:"Twenty years in. The marriage is good. Not thrilling — steady, kind, unsurprising.",
- 365   o:[
- 366    {t:"That is the definition of success.",                         w:{REG:-8}},
- 367    {t:"That's a slow death, and I'd feel it by year five.",         w:{REG:9}},
- 368    {t:"Good. And I'd need one thing that is only mine.",            w:{REG:3}},
- 369    {t:"I'd stay, and quietly stop being there.",                    w:{REG:4}}]},
- 370  
- 371  {ch:4, s:"A friend from years back married the person everyone warned them about. It lasted six years and ended badly. Over tea they tell you, quite calmly, that they would do it again.",
- 372   t:"Your friend says the marriage that failed was still worth choosing. What do you feel as you hear it?",
- 373   o:[
- 374    {t:"I understand completely.", w:{REG:9}},
- 375    {t:"I admire it, but I could not live it.", w:{REG:3}},
- 376    {t:"That sounds like pride talking.", w:{REG:-5}},
- 377    {t:"Six lost years are six lost years.", w:{REG:-9}}]},
- 378  
- 379  {ch:4, s:"You are clearing out an old phone. In the drafts there is a message you wrote to someone, years ago, and never sent.",
- 380   t:"An unsent message to someone you never told. What is the feeling now?",
- 381   o:[
- 382    {t:"It still stings. I should have sent it.", w:{REG:9}},
- 383    {t:"A small ache, and then it passes.", w:{REG:4}},
- 384    {t:"Relief. Sending it would have complicated everything.", w:{REG:-6}},
- 385    {t:"Nothing much. I rarely think about roads not taken.", w:{REG:-9}}]},
- 386  
- 387  {ch:4, s:"Two versions of you at sixty, on the same bench. One took the risk and paid for it. The other played safe and still wonders.",
- 388   t:"Which of those two older versions of you would you rather sit beside?",
- 389   o:[
- 390    {t:"The one who took the risk, scars and all.", w:{REG:9}},
- 391    {t:"The risk-taker, though I would want to know the cost first.", w:{REG:4}},
- 392    {t:"The careful one. Wondering is cheaper than losing.", w:{REG:-6}},
- 393    {t:"The careful one, without a second thought.", w:{REG:-9}}]},
+ 345  {ch:2, s:"You know their coffee order and their mother's name and the exact sound of their key in the door. And still — the question sits with you at breakfast.",
+ 346   t:"Six months in, and you still do not know if this is it.",
+ 347   o:[
+ 348    {t:"Six months is nothing. Keep going.",                         w:{AMB:12}},
+ 349    {t:"Six months means something is already wrong.",               w:{AMB:-12}},
+ 350    {t:"I'd ask them where we are.",                                 w:{AMB:-3}},
+ 351    {t:"I'd stay, and quietly start locating the exit.",             w:{AMB:-5,c:-8}}]},
+ 352  
+ 353  {ch:2, s:"An aunt did the work. Photographs, professions, families known for two generations. It arrives folded, like a menu, like a blessing, like a trap — you can't decide which.",
+ 354   t:"Someone hands you a shortlist. Three people. All genuinely good, all vetted, all willing.",
+ 355   o:[
+ 356    {t:"Thank god. Let's start.",                                    w:{AUT:-9,KIN:2}},
+ 357    {t:"I'll meet them. My terms, my pace, my no.",                  w:{AUT:6,KIN:5}},
+ 358    {t:"A list of people is not a list of people.",                  w:{AUT:9,KIN:-3}},
+ 359    {t:"I'd meet all three, choose none, and do it again next year.",w:{c:-6}}]},
+ 360  
+ 361  {ch:2, s:"Years from now, someone young will ask you — half joking, entirely serious — how you knew. You will give them one sentence. This one.",
+ 362   t:"What actually makes a marriage <em>yours</em>?",
+ 363   o:[
+ 364    {t:"That I picked it.",                                          w:{AUT:9}},
+ 365    {t:"That I stayed in it.",                                       w:{AUT:-4,KIN:-2}},
+ 366    {t:"That both families are in the photograph.",                  w:{KIN:7}},
+ 367    {t:"That I could have left, and didn't.",                        w:{AUT:5,KIN:3}}]},
+ 368  
+ 369  {ch:2, s:"A sealed envelope on the left. An open horizon on the right. Whichever you touch, the other one turns to smoke — and you will remember the smoke.",
+ 370   t:"Certainty now, or the possibility of something better later. No take-backs either way.",
+ 371   o:[
+ 372    {t:"Certainty. I know what uncertainty does to me.",             w:{AMB:-12}},
+ 373    {t:"Possibility. I'd rather ache than settle.",                  w:{AMB:12}},
+ 374    {t:"Certainty — and I'd wonder about it for years.",             w:{AMB:-4,c:-6}},
+ 375    {t:"Depends entirely on the day you ask me.",                    w:{AMB:2,c:-12}}]},
+ 376  
+ 377  {ch:2, s:"A date is being discussed. Hall, guest list, the colour of things. And there is still one part of this person you have not worked out — nothing alarming, only unknown.",
+ 378   t:"The date is being set and there is something about them you still have not figured out. What do you do with that?",
+ 379   o:[
+ 380    {t:"Go ahead. Nobody is ever fully known.", w:{AMB:12}},
+ 381    {t:"Go ahead, though it keeps me up some nights.", w:{AMB:4}},
+ 382    {t:"Slow everything down until I know.", w:{AMB:-6}},
+ 383    {t:"I cannot sign anything with a question still open.", w:{AMB:-12}}]},
+ 384  
+ 385  {ch:2, s:"Which city. Whose work comes first. Where the money goes. Two months to the day, and none of it has been settled.",
+ 386   t:"Large parts of the future are still undecided this close to the wedding. How does that sit with you?",
+ 387   o:[
+ 388    {t:"Fine. We will work it out as we go.", w:{AMB:12}},
+ 389    {t:"A little tight, but I can carry it.", w:{AMB:4}},
+ 390    {t:"I need at least the main things fixed first.", w:{AMB:-6}},
+ 391    {t:"I cannot rest until there is a plan.", w:{AMB:-12}}]},
+ 392  
+ 393  /* ── CHAPTER V · REGRET ────────────────────────────────────── */
  394  
- 395  /* ── CHAPTER VI · ACCEPTANCE (recorded, not scored) & READINESS ──── */
- 396  
- 397  {ch:5, acc:'expected', s:"Picture bringing home someone you found entirely by yourself. No introduction, no aunt, no family hand in it at all.",
- 398   t:"If you chose your own partner, how would your family most likely respond?",
- 399   o:[
- 400    {t:"They would welcome them.", v:3, w:{}},
- 401    {t:"They would come round, given time.", v:2, w:{}},
- 402    {t:"They would tolerate it, coldly.", v:1, w:{}},
- 403    {t:"They would not accept it.", v:0, w:{}}]},
- 404  
- 405  {ch:5, acc:'importance', s:"Now move the picture forward some years. The marriage is real and ordinary, with their blessing or without it.",
- 406   t:"How much does your family's acceptance of your partner matter to how the marriage would feel to you?",
- 407   o:[
- 408    {t:"It is essential. I could not be at peace without it.", v:3, w:{}},
- 409    {t:"It matters a great deal, but I could live without it.", v:2, w:{}},
- 410    {t:"It would be good to have. It would not change much.", v:1, w:{}},
- 411    {t:"It does not matter to me.", v:0, w:{}}]},
- 412  
- 413  {ch:5, s:"Not the list you'd post. Not the list your friends would clap for. The real one — the one you'd only say with the lights off.",
- 414   t:"Right now, honestly — could you name what you <em>need</em> from a partner? Not what you like. Need.",
- 415   o:[
- 416    {t:"Yes. Three things. I could say them out loud right now.",    w:{RDY:10}},
- 417    {t:"Roughly. I'd fumble it.",                                    w:{RDY:3}},
- 418    {t:"No. I'd describe a person instead of a need.",               w:{RDY:-6}},
- 419    {t:"Nobody has ever asked me that.",                             w:{RDY:-8}}]},
- 420  
- 421  {ch:5, s:"Think of the last real disagreement you had with someone close to you. Not the subject. The part afterwards.",
- 422   t:"When you turn out to be the one who was wrong, what usually happens next?",
- 423   o:[
- 424    {t:"I say so, usually the same day.", w:{RDY:10}},
- 425    {t:"I say so in the end, once I have cooled down.", w:{RDY:4}},
- 426    {t:"I show it by being kind. I do not say the words.", w:{RDY:-5}},
- 427    {t:"I wait for it to be forgotten.", w:{RDY:-10}}]},
- 428  
- 429  {ch:5, s:"Your ordinary week exactly as it is now: the work, the sleep, the money, the people you already answer to.",
- 430   t:"If a partner joined your life this month, how much room is there for them?",
- 431   o:[
- 432    {t:"Real room. I could change things without resenting it.", w:{RDY:10}},
- 433    {t:"Some room, if they are patient with me.", w:{RDY:4}},
- 434    {t:"Very little. My life is full, or not yet settled.", w:{RDY:-6}},
- 435    {t:"None. I would be adding a person to a fire.", w:{RDY:-10}}]},
- 436  
- 437  {ch:5, s:"Much of a marriage is a list of dull things. Bills. Relatives. Illness. Whose turn it is.",
- 438   t:"How do you honestly feel about the unromantic part of sharing a life?",
- 439   o:[
- 440    {t:"That is most of it, and I am ready for that.", w:{RDY:10}},
- 441    {t:"I accept it. I do not look forward to it.", w:{RDY:4}},
- 442    {t:"I would rather not think about it yet.", w:{RDY:-5}},
- 443    {t:"If it comes to that, something has gone wrong.", w:{RDY:-10}}]},
+ 395  {ch:4, s:"Rain on the windscreen. The groceries going warm in the back seat. You could go inside. You don't, not yet. This is the only room in your life that is entirely yours.",
+ 396   t:"Ten years from now. You are alone in a parked car, engine off. Which sentence arrives?",
+ 397   o:[
+ 398    {t:"“I should have tried.”",                            w:{REG:9}},
+ 399    {t:"“I shouldn't have blown up my life for that.”",     w:{REG:-9}},
+ 400    {t:"“I did it right, and I still don't know if it was mine.”", w:{REG:5}},
+ 401    {t:"No sentence arrives. I'm alright.",                          w:{REG:-3}}]},
+ 402  
+ 403  {ch:4, s:"They are sixteen and furious and standing in your kitchen, asking how you could possibly understand. And you realise you are about to hand them the sentence you built your life on.",
+ 404   t:"Which regret would you rather one day explain to a child of your own?",
+ 405   o:[
+ 406    {t:"“I chose someone, and it was hard.”",               w:{REG:8}},
+ 407    {t:"“I listened to people who loved me.”",              w:{REG:-8}},
+ 408    {t:"“I waited too long to be sure.”",                   w:{REG:4}},
+ 409    {t:"Neither. I want a third answer.",                            w:{}}]},
+ 410  
+ 411  {ch:4, s:"An anniversary dinner, the twentieth. The waiter assumes you're happy, and he is not wrong, exactly. Across the table: the most familiar face in the world.",
+ 412   t:"Twenty years in. The marriage is good. Not thrilling — steady, kind, unsurprising.",
+ 413   o:[
+ 414    {t:"That is the definition of success.",                         w:{REG:-8}},
+ 415    {t:"That's a slow death, and I'd feel it by year five.",         w:{REG:9}},
+ 416    {t:"Good. And I'd need one thing that is only mine.",            w:{REG:3}},
+ 417    {t:"I'd stay, and quietly stop being there.",                    w:{REG:4}}]},
+ 418  
+ 419  {ch:4, s:"A friend from years back married the person everyone warned them about. It lasted six years and ended badly. Over tea they tell you, quite calmly, that they would do it again.",
+ 420   t:"Your friend says the marriage that failed was still worth choosing. What do you feel as you hear it?",
+ 421   o:[
+ 422    {t:"I understand completely.", w:{REG:9}},
+ 423    {t:"I admire it, but I could not live it.", w:{REG:3}},
+ 424    {t:"That sounds like pride talking.", w:{REG:-5}},
+ 425    {t:"Six lost years are six lost years.", w:{REG:-9}}]},
+ 426  
+ 427  {ch:4, s:"You are clearing out an old phone. In the drafts there is a message you wrote to someone, years ago, and never sent.",
+ 428   t:"An unsent message to someone you never told. What is the feeling now?",
+ 429   o:[
+ 430    {t:"It still stings. I should have sent it.", w:{REG:9}},
+ 431    {t:"A small ache, and then it passes.", w:{REG:4}},
+ 432    {t:"Relief. Sending it would have complicated everything.", w:{REG:-6}},
+ 433    {t:"Nothing much. I rarely think about roads not taken.", w:{REG:-9}}]},
+ 434  
+ 435  {ch:4, s:"Two versions of you at sixty, on the same bench. One took the risk and paid for it. The other played safe and still wonders.",
+ 436   t:"Which of those two older versions of you would you rather sit beside?",
+ 437   o:[
+ 438    {t:"The one who took the risk, scars and all.", w:{REG:9}},
+ 439    {t:"The risk-taker, though I would want to know the cost first.", w:{REG:4}},
+ 440    {t:"The careful one. Wondering is cheaper than losing.", w:{REG:-6}},
+ 441    {t:"The careful one, without a second thought.", w:{REG:-9}}]},
+ 442  
+ 443  /* ── CHAPTER VI · ACCEPTANCE (recorded, not scored) & READINESS ──── */
  444  
- 445  {ch:5, s:"Last one. Close your eyes if you need to. Empty hall. No audience, no aunties, no group chat, no God watching through anyone else's eyes. Just you and the choice.",
- 446   t:"If no one — not one single person — would ever know or judge your choice, does the choice change?",
+ 445  {ch:5, acc:'expected', s:"Picture bringing home someone you found entirely by yourself. No introduction, no aunt, no family hand in it at all.",
+ 446   t:"If you chose your own partner, how would your family most likely respond?",
  447   o:[
- 448    {t:"No. Same answer.",                                           w:{RDY:10,c:12}},
- 449    {t:"Yes. Completely.",                                           w:{RDY:-8,c:-20,ext:1}},
- 450    {t:"It gets easier. Not different.",                             w:{RDY:5,c:6}},
- 451    {t:"I don't know who I'd be without the judging.",               w:{RDY:-10,c:-16,ext:1}}]}
- 452  ];
- 453  
- 454  /* ── 3. THE MIRROR ───────────────────────────────────────────── */
- 455  const MIRROR = [
- 456   {s:"Two people at the edge of becoming something. One of them has to say it first, and saying it first is a kind of falling.",
- 457    t:"Who moves first? Who says the thing that cannot be taken back?",
- 458    L:"They should", R:"I should"},
- 459   {s:"Two careers, one city between them. The boxes are flat-packed in the hallway, waiting to find out whose books go in them.",
- 460    t:"One of you gives up a city for the other's work. Who packs?",
- 461    L:"I do", R:"They do"},
- 462   {s:"The bill arrives. One of you reaches faster, and both of you notice, and neither of you says anything about what it means.",
- 463    t:"One of you earns significantly more. How much does that reshape the marriage?",
- 464    L:"Not at all", R:"It defines it"},
- 465   {s:"Mid-argument. Something true and hot is rising in your throat, and somewhere behind your eyes a voice says: careful — remember what you're supposed to be.",
- 466    t:"In a fight, how much feeling is allowed to show on your face?",
- 467    L:"None. Stay level.", R:"All of it."},
- 468   {s:"Another birthday. The candles get counted twice — once by you, once by everyone who loves you and has opinions about your timeline.",
- 469    t:"The clock. How much does age press on the decision?",
- 470    L:"It doesn't", R:"It runs everything"},
- 471   {s:"A phone call in the night, a parent's voice suddenly older than you remembered. Someone will rearrange their whole life now. The question is whose life bends.",
- 472    t:"After the wedding — whose parents get cared for, and by whom?",
- 473    L:"Each side carries its own", R:"It lands on me"}
- 474  ];
- 475  
- 476  /* ── 4. ENGINE ───────────────────────────────────────────────── */
- 477  const clamp=(v,a=0,b=100)=>Math.max(a,Math.min(b,v));
- 478  const tc=t=>(LIGHT&&t.cl)?t.cl:t.c;   // theme-correct thread colour
- 479  const agc=a=>(LIGHT&&a.cl)?a.cl:a.c;  // same, for council agents
- 480  const el=id=>document.getElementById(id);
- 481  const stage=el('stage');
- 482  
- 483  function apply(w){
- 484    for(const k in w){
- 485      if(k==='c'){ S.coh=clamp(S.coh+w.c); continue; }
- 486      if(k==='ext'){ S.external=true; continue; }
- 487      S.T[k]=clamp(S.T[k]+w[k]);
- 488    }
- 489    paintRail();
- 490  }
- 491  function buildRail(){
- 492    el('rail').innerHTML = THREADS.map(t=>
- 493      `<div class="thread"><i id="r_${t.k}" style="background:${tc(t)};height:${S.T[t.k]}%"></i></div>`).join('');
- 494  }
- 495  function paintRail(){
- 496    THREADS.forEach(t=>{ const n=el('r_'+t.k); if(n) n.style.height=S.T[t.k]+'%'; });
- 497  }
- 498  
- 499  const TOTAL = Q.length + MIRROR.length;
- 500  let answered = 0;
- 501  function progress(){
- 502    el('prog').firstElementChild.style.width = (answered/TOTAL*100)+'%';
- 503    braid = answered/TOTAL;          // the threads weave as you answer
- 504  }
- 505  
- 506  function score(){
- 507    const T=S.T, SEC = clamp(100 - Math.max(T.ANX,T.AVO) + 8);
- 508    // insecurity costs every door, just in different currencies — avoidance weighs
- 509    // heavier on the chosen path, anxiety heavier on the given one
- 510    const SECL = clamp(100 - (0.65*T.AVO + 0.45*T.ANX) + 12);
- 511    let love = .30*T.AUT + .20*T.AMB + .20*T.REG + .15*(100-T.KIN) + .15*SECL;
- 512    let arr  = .30*T.KIN + .20*(100-T.AMB) + .20*(100-T.REG) + .15*(100-T.AUT) + .15*SEC;
- 513    let bri  = .45*Math.min(T.AUT,T.KIN) + .25*(58-Math.abs(T.AUT-T.KIN)) + .15*T.AMB + .15*SEC;
- 514  
- 515    // inherited pressure taxes the doors that require standing against the room
- 516    love -= T.PRS*0.14;
- 517    bri  -= T.PRS*0.05;
- 518  
- 519    const sum=love+arr+bri;
- 520    const pct={love:love/sum*100, arranged:arr/sum*100, bridge:bri/sum*100};
- 521    const rank=Object.keys(pct).sort((a,b)=>pct[b]-pct[a]);
- 522    const gap=pct[rank[0]]-pct[rank[1]];
- 523    const conf = gap>14?'Clear' : gap>6?'Leaning' : 'Split';
- 524    return {pct,rank,gap,conf,SEC};
- 525  }
- 526  
- 527  const DOOR={
- 528    love:{n:'The Chosen', s:'Love marriage', c:'linear-gradient(90deg,#7a2338,#e0577a)', g:'♥',
- 529      line:'You need the decision to be yours. Not because you are stubborn — because a life handed to you would never quite feel like it happened to you.'},
- 530    arranged:{n:'The Given', s:'Arranged marriage', c:'linear-gradient(90deg,#3b2f6b,#9d86e8)', g:'◈',
- 531      line:'You draw strength from structure and from being held by something larger than yourself. Certainty first. Intimacy earned afterwards, slowly, on purpose.'},
- 532    bridge:{n:'The Bridge', s:'Assisted — family opens the door, you walk through it', g:'⌒',
- 533      c:'linear-gradient(90deg,#6b5220,#d9a860)',
- 534      line:'You hold two needs at once: to belong, and to have chosen. You are not fence-sitting. You are asking for both, and both is a real architecture — with its own real cost.'}
- 535  };
- 536  
- 537  function failure(top){
- 538    const T=S.T;
- 539    if(T.RDY<45) return {n:'Neither door yet',
- 540      p:["Not a verdict against you — a verdict about timing. Your readiness reads at "+Math.round(T.RDY)+", and readiness is not the same thing as wanting it. Everything above this line describes the shape you'll have when you get there.",
- 541         "Right now the honest instruction is: don't pick a door. Pick a year."]};
- 542    if(S.coh<50) return {n:'The unnamed fight',
- 543      p:["Your answers contradict each other in a specific, patterned way — that isn't carelessness, it's a person arguing with somebody who isn't in the room.",
- 544         "You will bring that argument into a marriage and your partner will think it is about them. Name the other voice before you marry anyone. Say the name out loud."]};
- 545    if(top==='love' && T.ANX>60) return {n:'Disillusionment through intensity',
- 546      p:["You are wired to read intensity as proof. The chase feels like aliveness; the calm that comes after feels, quietly, like loss.",
- 547         "The risk is not that you pick the wrong person. It's that you pick the right one and mistake peace for the end of love. Watch for the month it goes still. That month is the test, not the ending."]};
- 548    if(top==='love' && T.PRS>35) return {n:'The price you did not read',
- 549      p:["You'll win the fight. That part I'd bet on. The instalments are the part nobody warns you about — the ten years of small cold rooms and half-invitations afterwards.",
- 550         "You can absolutely pay it. But price it out loud, with the actual person, before the wedding — not during the third year, in a kitchen, at midnight."]};
- 551    if(top==='arranged' && T.AUT>60) return {n:'The quiet resignation',
- 552      p:["Nothing will be wrong. That is precisely the problem. Your self-authorship reads at "+Math.round(T.AUT)+", which means a good life you didn't choose will eventually register as a life that happened near you.",
- 553         "If you take this door, take it loudly. Insist on the veto. Insist on the meetings, the no, the second no. A door you walked through is survivable; a door you were carried through is not."]};
- 554    if(top==='arranged' && T.AVO>60) return {n:'Two polite strangers',
- 555      p:["This is the most deceptive failure in the whole system, because from the outside it looks like a successful marriage — for twenty years.",
- 556         "Structure lets you be married without being known, and you are wired to accept that trade without noticing you made it. Build one deliberate ritual of disclosure. Something small and regular and non-negotiable."]};
- 557    if(top==='bridge' && T.AMB<40) return {n:'Paralysis at the bridge',
- 558      p:["Infinite optionality plus a permanent safety net means no choice ever has to become final — and you have a low tolerance for the unresolved, so this will grind you.",
- 559         "Set a real limit. A number of meetings, a date on a calendar. The Bridge only works for people who are willing to eventually burn it."]};
- 560    return {n:'The drift',
- 561      p:["No single fault line dominates your profile, which is genuinely good news — but under stress, people don't stay at their strongest door. They drift to their second.",
- 562         "Yours is "+DOOR[score().rank[1]].n+". Know that in advance, so that when you drift you can at least see yourself doing it."]};
- 563  }
- 564  
- 565  function theAsk(top){
- 566    const T=S.T, a=[];
- 567    if(T.ANX>58) a.push("Someone whose reassurance is <em>boring</em> — steady, unprompted, unearned. You do not need a person who proves it. You need a person who doesn't make you ask.");
- 568    if(T.AVO>58) a.push("Someone who can be near you without needing you to perform closeness on demand — and who will still, gently, refuse to let you disappear.");
- 569    if(T.AUT>62) a.push("Someone who has their own life and does not require you to be the plot of theirs. Being needed too much will read to you as being spent.");
- 570    if(T.KIN>62) a.push("Someone who is genuinely good with your family — not tolerant of them. Tolerance runs out around year four.");
- 571    if(T.AMB<42) a.push("Someone who states things plainly. Ambiguity is not romance to you; it is a low-grade fever.");
- 572    if(T.PRS>35) a.push("Someone who can hear the inherited script in your head and not take it personally when it speaks louder than you do.");
- 573    if(T.REG>62) a.push("Someone worth the story. You will be telling yourself this story for fifty years — make sure it holds up in the retelling.");
- 574    if(!a.length) a.push("Someone unremarkable in the best possible sense: consistent, curious about you after the novelty ends, and unbothered by silence.");
- 575    return a.slice(0,4);
- 576  }
- 577  
- 578  const INVOICE={
- 579    love:"You will not be able to blame anyone. Every hard year is a year you signed for. That is the freedom and that is the bill — they are the same item.",
- 580    arranged:"You are trading the peak for the floor. There will very likely never be a night you describe as the best of your life. In exchange, there will very likely never be a night you cannot get through.",
- 581    bridge:"You are asking two systems to both approve of you — yourself and your family. When they disagree, and they will, no one can break the tie. You'll have to, and you'll have to do it alone."
- 582  };
- 583  
- 584  /* ═══════════════════════════════════════════════════════════════
- 585     THE COUNCIL — six specialists, a router, and a synthesiser.
- 586     The arithmetic engine above produces a number. The council
- 587     produces an argument. They are allowed to disagree, and when
- 588     they do, the reader gets to watch.
- 589     ═══════════════════════════════════════════════════════════════ */
- 590  const dev=(v,mid)=>Math.abs(v-mid);
- 591  
- 592  const AGENTS=[
- 593  { id:'attachment', name:'Attachment', domain:'Chapter II · the room with no lights', c:'#5f7fb8', cl:'#3c5a90',
- 594    run(T){
- 595      const rel=clamp(28+Math.max(dev(T.ANX,40),dev(T.AVO,40))*1.5);
- 596      if(T.ANX>58&&T.AVO>58) return {rel:100,lean:null,conf:35,
- 597        finding:"You reach for closeness and brace against it in the same breath. From where you stand every door looks like a trap — not because the doors are bad, but because your wiring reads arrival itself as risk.",
- 598        concern:"This is the profile most likely to leave a good marriage for reasons it cannot name afterwards."};
- 599      if(T.ANX>58) return {rel,lean:'bridge',conf:66,
- 600        finding:"You read silence as information; it usually isn't. A door your family opened <em>and</em> you walked through hands you two guarantees instead of one — and you are someone who needs two.",
- 601        concern:"Watch the month it goes calm. You are built to read peace as withdrawal."};
- 602      if(T.AVO>58) return {rel,lean:'arranged',conf:62,
- 603        finding:"Structure genuinely suits you. It lets a marriage run without requiring you to perform closeness on a schedule you did not set.",
- 604        concern:"That is also the trap. Structure will let you stay married twenty years without ever being known inside it."};
- 605      return {rel:Math.min(rel,42),lean:null,conf:24,
- 606        finding:"Attachment is not what decides this for you. You move toward people under stress, which is the most protective thing in this entire reading.",
- 607        concern:"None worth naming. You will survive either door."};
- 608    }},
- 609  
- 610  { id:'kinship', name:'Kinship', domain:'Chapter I · the house you grew up in', c:'#e0577a', cl:'#a32d52',
- 611    run(T){
- 612      const rel=clamp(34+dev(T.KIN,50)*1.5);
- 613      if(T.KIN>=65&&T.AUT>=58) return {rel,lean:'bridge',conf:78,
- 614        finding:"You need the blessing and you need the choice. Read that again — not one softened by the other. Both, at full strength, which is why one door alone has never sounded right to you.",
- 615        concern:"When the two disagree, nobody can break the tie for you."};
- 616      if(T.KIN>=65) return {rel,lean:'arranged',conf:72,
- 617        finding:"You marry into a net rather than a void. That net has weight, and weight is not the same thing as a cage — the pull you feel is a resource, not a failure of nerve.",
- 618        concern:"A partner your family merely tolerates will not survive year four."};
- 619      if(T.KIN<=38) return {rel,lean:'love',conf:70,
- 620        finding:"You are unusually free of the room's opinion. Freedom of this shape is often the residue of a net that failed you once, which is worth knowing before you call it strength.",
- 621        concern:"You may underestimate how much you will want that net back at thirty-five."};
- 622      return {rel:Math.min(rel,55),lean:'bridge',conf:38,
- 623        finding:"Family registers at a normal, negotiable volume. It will shape this decision without deciding it.",
- 624        concern:"Nothing structural. Keep it that way by asking early rather than assuming."};
- 625    }},
- 626  
- 627  { id:'mirror', name:'Mirror', domain:'Chapter IV · want versus expectation', c:'#b8556e', cl:'#8d2b45',
- 628    run(T,ctx){
- 629      const rel=clamp(12+T.PRS*1.2);
- 630      const widest=(ctx.mirrors||[]).slice().sort((a,b)=>b.d-a.d)[0];
- 631      const q=widest?`"${widest.t}"`:'the widest scenario';
- 632      if(T.PRS<18) return {rel,lean:null,conf:20,
- 633        finding:"Almost nothing to report, and that is the report. You want roughly what you were taught to want — genuinely low friction, and a strength rather than a lack of imagination.",
- 634        concern:"None. This is the quietest result this agent can return."};
- 635      if(T.PRS>=45&&T.AUT>58) return {rel,lean:'bridge',conf:74,
- 636        finding:"You carry a loud inherited script and a strong will, and they do not agree. Your widest gap was "+q+". A door the room already sanctions costs you far less to walk through.",
- 637        concern:"Love marriage is not wrong for you — it is <em>expensive</em> for you, and nobody prices it out loud beforehand."};
- 638      if(T.PRS>=45) return {rel,lean:'arranged',conf:58,
- 639        finding:"The gap between what you want and what is expected of you is wide, but your will is not pushing hard against it. Your widest gap was "+q+".",
- 640        concern:"Compliance and agreement look identical from outside. Only one of them lasts."};
- 641      return {rel,lean:'bridge',conf:40,
- 642        finding:"A script exists and it is not running you. Your widest gap was "+q+" — the one place the room still speaks louder than you do.",
- 643        concern:"Small gaps surface in small decisions, repeatedly, for years."};
- 644    }},
- 645  
- 646  { id:'regret', name:'Regret', domain:'Chapter V · ten years from now', c:'#9d86e8', cl:'#4b3a96',
- 647    run(T){
- 648      const rel=clamp(30+dev(T.REG,50)*1.7);
- 649      if(T.REG>62) return {rel,lean:'love',conf:76,
- 650        finding:"The unchosen door is what will haunt you — not the wrong one. You forgive your own mistakes far more readily than your own hesitation.",
- 651        concern:"You may choose <em>something</em> just to have chosen. That is a different mistake wearing the same coat."};
- 652      if(T.REG<38) return {rel,lean:'arranged',conf:72,
- 653        finding:"You regret action more than inaction. A decision you made alone and got wrong would sit in you for years; a decision you were guided into would not.",
- 654        concern:"This is real self-knowledge, not timidity. Do not let anyone talk you out of it in the name of romance."};
- 655      return {rel:Math.min(rel,48),lean:null,conf:26,
- 656        finding:"Balanced. You will forgive yourself either way, eventually — which means regret should not be the thing that decides this.",
- 657        concern:"None. Let the other agents carry this one."};
- 658    }},
- 659  
- 660  { id:'readiness', name:'Readiness', domain:'Chapter VI · the doorstep · holds the veto', c:'#cbb27a', cl:'#7a6526',
- 661    run(T,ctx){
- 662      if(T.RDY<45) return {rel:100,lean:null,conf:95,veto:true,
- 663        finding:"Readiness reads "+Math.round(T.RDY)+", below the gate. Wanting a marriage and being ready for one are different questions, and almost every tool in this space confuses them.",
- 664        concern:"I am overriding the door. Everything the others found still holds — it describes the shape you will have when you arrive, not the shape you are in now."};
- 665      if(ctx.coh<50) return {rel:100,lean:null,conf:80,veto:false,flag:'coherence',
- 666        finding:"Ready enough, at "+Math.round(T.RDY)+". But your answers contradict each other in a patterned way, which is the signature of someone arguing with a person who is not in the room.",
- 667        concern:"You will carry that argument into a marriage and your partner will think it is about them."};
- 668      if(T.RDY>65) return {rel:70,lean:null,conf:85,veto:false,
- 669        finding:"Readiness reads "+Math.round(T.RDY)+". You can name what you need, not just what you like — rarer at this stage than anyone admits.",
- 670        concern:"None. The door below is safe to walk through this year."};
- 671      return {rel:85,lean:null,conf:55,veto:false,
- 672        finding:"Readiness reads "+Math.round(T.RDY)+" — roughly ready, with a few things still sealed.",
- 673        concern:"Not disqualifying. But open the sealed thing before you promise anyone the whole of you."};
- 674    }}
- 675  ];
- 676  
- 677  const SEAT_THRESHOLD=45;
- 678  
- 679  function convene(r){
- 680    const T=S.T, ctx={mirrors:S.mirrors, coh:S.coh, external:S.external};
- 681    const reports=AGENTS.map(a=>{
- 682      const out=a.run(T,ctx);
- 683      return {id:a.id,name:a.name,domain:a.domain,c:a.c,
- 684        rel:Math.round(out.rel),lean:out.lean,conf:out.conf,
- 685        finding:out.finding,concern:out.concern,veto:!!out.veto,flag:out.flag||null,
- 686        seated: a.id==='readiness' ? true : out.rel>=SEAT_THRESHOLD};
- 687    });
- 688  
- 689    /* ── router ─────────────────────────────────────────────── */
- 690    const seated=reports.filter(x=>x.seated), benched=reports.filter(x=>!x.seated);
- 691    const routerNote = benched.length
- 692      ? "Seated "+seated.length+" of "+reports.length+". "+
- 693        benched.map(b=>b.name+" was consulted but not seated — "+
- 694          (b.id==='mirror' ? "your want and your expectation barely diverge, so there is little for it to weigh"
- 695          : b.id==='attachment' ? "your attachment is steady enough that it does not tilt the decision"
- 696          : b.id==='regret' ? "you regret action and inaction about equally, so it has no thumb to put on the scale"
- 697          : "its domain reads close to neutral for you")).join(" ")
- 698      : "All "+reports.length+" agents seated — every domain reads strongly enough to matter for you.";
- 699  
- 700    /* ── weighted vote ──────────────────────────────────────── */
- 701    const tally={love:0,arranged:0,bridge:0};
- 702    seated.forEach(x=>{ if(x.lean) tally[x.lean]+= (x.rel/100)*(x.conf/100)*100; });
- 703    const voted=Object.keys(tally).sort((a,b)=>tally[b]-tally[a]);
- 704    const totalW=tally.love+tally.arranged+tally.bridge;
- 705    const councilTop = totalW>0 ? voted[0] : null;
- 706    const councilShare = totalW>0 ? Math.round(tally[councilTop]/totalW*100) : 0;
+ 448    {t:"They would welcome them.", v:3, w:{}},
+ 449    {t:"They would come round, given time.", v:2, w:{}},
+ 450    {t:"They would tolerate it, coldly.", v:1, w:{}},
+ 451    {t:"They would not accept it.", v:0, w:{}}]},
+ 452  
+ 453  {ch:5, acc:'importance', s:"Now move the picture forward some years. The marriage is real and ordinary, with their blessing or without it.",
+ 454   t:"How much does your family's acceptance of your partner matter to how the marriage would feel to you?",
+ 455   o:[
+ 456    {t:"It is essential. I could not be at peace without it.", v:3, w:{}},
+ 457    {t:"It matters a great deal, but I could live without it.", v:2, w:{}},
+ 458    {t:"It would be good to have. It would not change much.", v:1, w:{}},
+ 459    {t:"It does not matter to me.", v:0, w:{}}]},
+ 460  
+ 461  {ch:5, s:"Not the list you'd post. Not the list your friends would clap for. The real one — the one you'd only say with the lights off.",
+ 462   t:"Right now, honestly — could you name what you <em>need</em> from a partner? Not what you like. Need.",
+ 463   o:[
+ 464    {t:"Yes. Three things. I could say them out loud right now.",    w:{RDY:10}},
+ 465    {t:"Roughly. I'd fumble it.",                                    w:{RDY:3}},
+ 466    {t:"No. I'd describe a person instead of a need.",               w:{RDY:-6}},
+ 467    {t:"Nobody has ever asked me that.",                             w:{RDY:-8}}]},
+ 468  
+ 469  {ch:5, s:"Think of the last real disagreement you had with someone close to you. Not the subject. The part afterwards.",
+ 470   t:"When you turn out to be the one who was wrong, what usually happens next?",
+ 471   o:[
+ 472    {t:"I say so, usually the same day.", w:{RDY:10}},
+ 473    {t:"I say so in the end, once I have cooled down.", w:{RDY:4}},
+ 474    {t:"I show it by being kind. I do not say the words.", w:{RDY:-5}},
+ 475    {t:"I wait for it to be forgotten.", w:{RDY:-10}}]},
+ 476  
+ 477  {ch:5, s:"Your ordinary week exactly as it is now: the work, the sleep, the money, the people you already answer to.",
+ 478   t:"If a partner joined your life this month, how much room is there for them?",
+ 479   o:[
+ 480    {t:"Real room. I could change things without resenting it.", w:{RDY:10}},
+ 481    {t:"Some room, if they are patient with me.", w:{RDY:4}},
+ 482    {t:"Very little. My life is full, or not yet settled.", w:{RDY:-6}},
+ 483    {t:"None. I would be adding a person to a fire.", w:{RDY:-10}}]},
+ 484  
+ 485  {ch:5, s:"Much of a marriage is a list of dull things. Bills. Relatives. Illness. Whose turn it is.",
+ 486   t:"How do you honestly feel about the unromantic part of sharing a life?",
+ 487   o:[
+ 488    {t:"That is most of it, and I am ready for that.", w:{RDY:10}},
+ 489    {t:"I accept it. I do not look forward to it.", w:{RDY:4}},
+ 490    {t:"I would rather not think about it yet.", w:{RDY:-5}},
+ 491    {t:"If it comes to that, something has gone wrong.", w:{RDY:-10}}]},
+ 492  
+ 493  {ch:5, s:"Last one. Close your eyes if you need to. Empty hall. No audience, no aunties, no group chat, no God watching through anyone else's eyes. Just you and the choice.",
+ 494   t:"If no one — not one single person — would ever know or judge your choice, does the choice change?",
+ 495   o:[
+ 496    {t:"No. Same answer.",                                           w:{RDY:10,c:12}},
+ 497    {t:"Yes. Completely.",                                           w:{RDY:-8,c:-20,ext:1}},
+ 498    {t:"It gets easier. Not different.",                             w:{RDY:5,c:6}},
+ 499    {t:"I don't know who I'd be without the judging.",               w:{RDY:-10,c:-16,ext:1}}]}
+ 500  ];
+ 501  
+ 502  /* ── 3. THE MIRROR ───────────────────────────────────────────── */
+ 503  const MIRROR = [
+ 504   {s:"Two people at the edge of becoming something. One of them has to say it first, and saying it first is a kind of falling.",
+ 505    t:"Who moves first? Who says the thing that cannot be taken back?",
+ 506    L:"They should", R:"I should"},
+ 507   {s:"Two careers, one city between them. The boxes are flat-packed in the hallway, waiting to find out whose books go in them.",
+ 508    t:"One of you gives up a city for the other's work. Who packs?",
+ 509    L:"I do", R:"They do"},
+ 510   {s:"The bill arrives. One of you reaches faster, and both of you notice, and neither of you says anything about what it means.",
+ 511    t:"One of you earns significantly more. How much does that reshape the marriage?",
+ 512    L:"Not at all", R:"It defines it"},
+ 513   {s:"Mid-argument. Something true and hot is rising in your throat, and somewhere behind your eyes a voice says: careful — remember what you're supposed to be.",
+ 514    t:"In a fight, how much feeling is allowed to show on your face?",
+ 515    L:"None. Stay level.", R:"All of it."},
+ 516   {s:"Another birthday. The candles get counted twice — once by you, once by everyone who loves you and has opinions about your timeline.",
+ 517    t:"The clock. How much does age press on the decision?",
+ 518    L:"It doesn't", R:"It runs everything"},
+ 519   {s:"A phone call in the night, a parent's voice suddenly older than you remembered. Someone will rearrange their whole life now. The question is whose life bends.",
+ 520    t:"After the wedding — whose parents get cared for, and by whom?",
+ 521    L:"Each side carries its own", R:"It lands on me"}
+ 522  ];
+ 523  
+ 524  /* ── 4. ENGINE ───────────────────────────────────────────────── */
+ 525  const clamp=(v,a=0,b=100)=>Math.max(a,Math.min(b,v));
+ 526  const tc=t=>(LIGHT&&t.cl)?t.cl:t.c;   // theme-correct thread colour
+ 527  const agc=a=>(LIGHT&&a.cl)?a.cl:a.c;  // same, for council agents
+ 528  const el=id=>document.getElementById(id);
+ 529  const stage=el('stage');
+ 530  
+ 531  function apply(w){
+ 532    for(const k in w){
+ 533      if(k==='c'){ S.coh=clamp(S.coh+w.c); continue; }
+ 534      if(k==='ext'){ S.external=true; continue; }
+ 535      S.T[k]=clamp(S.T[k]+w[k]);
+ 536    }
+ 537    paintRail();
+ 538  }
+ 539  function buildRail(){
+ 540    el('rail').innerHTML = THREADS.map(t=>
+ 541      `<div class="thread"><i id="r_${t.k}" style="background:${tc(t)};height:${S.T[t.k]}%"></i></div>`).join('');
+ 542  }
+ 543  function paintRail(){
+ 544    THREADS.forEach(t=>{ const n=el('r_'+t.k); if(n) n.style.height=S.T[t.k]+'%'; });
+ 545  }
+ 546  
+ 547  const TOTAL = Q.length + MIRROR.length;
+ 548  let answered = 0;
+ 549  function progress(){
+ 550    el('prog').firstElementChild.style.width = (answered/TOTAL*100)+'%';
+ 551    braid = answered/TOTAL;          // the threads weave as you answer
+ 552  }
+ 553  
+ 554  function score(){
+ 555    const T=S.T, SEC = clamp(100 - Math.max(T.ANX,T.AVO) + 8);
+ 556    // insecurity costs every door, just in different currencies — avoidance weighs
+ 557    // heavier on the chosen path, anxiety heavier on the given one
+ 558    const SECL = clamp(100 - (0.65*T.AVO + 0.45*T.ANX) + 12);
+ 559    let love = .30*T.AUT + .20*T.AMB + .20*T.REG + .15*(100-T.KIN) + .15*SECL;
+ 560    let arr  = .30*T.KIN + .20*(100-T.AMB) + .20*(100-T.REG) + .15*(100-T.AUT) + .15*SEC;
+ 561    let bri  = .45*Math.min(T.AUT,T.KIN) + .25*(58-Math.abs(T.AUT-T.KIN)) + .15*T.AMB + .15*SEC;
+ 562  
+ 563    // inherited pressure taxes the doors that require standing against the room
+ 564    love -= T.PRS*0.14;
+ 565    bri  -= T.PRS*0.05;
+ 566  
+ 567    const sum=love+arr+bri;
+ 568    const pct={love:love/sum*100, arranged:arr/sum*100, bridge:bri/sum*100};
+ 569    const rank=Object.keys(pct).sort((a,b)=>pct[b]-pct[a]);
+ 570    const gap=pct[rank[0]]-pct[rank[1]];
+ 571    const conf = gap>14?'Clear' : gap>6?'Leaning' : 'Split';
+ 572    return {pct,rank,gap,conf,SEC};
+ 573  }
+ 574  
+ 575  const DOOR={
+ 576    love:{n:'The Chosen', s:'Love marriage', c:'linear-gradient(90deg,#7a2338,#e0577a)', g:'♥',
+ 577      line:'You need the decision to be yours. Not because you are stubborn — because a life handed to you would never quite feel like it happened to you.'},
+ 578    arranged:{n:'The Given', s:'Arranged marriage', c:'linear-gradient(90deg,#3b2f6b,#9d86e8)', g:'◈',
+ 579      line:'You draw strength from structure and from being held by something larger than yourself. Certainty first. Intimacy earned afterwards, slowly, on purpose.'},
+ 580    bridge:{n:'The Bridge', s:'Assisted — family opens the door, you walk through it', g:'⌒',
+ 581      c:'linear-gradient(90deg,#6b5220,#d9a860)',
+ 582      line:'You hold two needs at once: to belong, and to have chosen. You are not fence-sitting. You are asking for both, and both is a real architecture — with its own real cost.'}
+ 583  };
+ 584  
+ 585  function failure(top){
+ 586    const T=S.T;
+ 587    if(T.RDY<45) return {n:'Neither door yet',
+ 588      p:["Not a verdict against you — a verdict about timing. Your readiness reads at "+Math.round(T.RDY)+", and readiness is not the same thing as wanting it. Everything above this line describes the shape you'll have when you get there.",
+ 589         "Right now the honest instruction is: don't pick a door. Pick a year."]};
+ 590    if(S.coh<50) return {n:'The unnamed fight',
+ 591      p:["Your answers contradict each other in a specific, patterned way — that isn't carelessness, it's a person arguing with somebody who isn't in the room.",
+ 592         "You will bring that argument into a marriage and your partner will think it is about them. Name the other voice before you marry anyone. Say the name out loud."]};
+ 593    if(top==='love' && T.ANX>60) return {n:'Disillusionment through intensity',
+ 594      p:["You are wired to read intensity as proof. The chase feels like aliveness; the calm that comes after feels, quietly, like loss.",
+ 595         "The risk is not that you pick the wrong person. It's that you pick the right one and mistake peace for the end of love. Watch for the month it goes still. That month is the test, not the ending."]};
+ 596    if(top==='love' && T.PRS>35) return {n:'The price you did not read',
+ 597      p:["You'll win the fight. That part I'd bet on. The instalments are the part nobody warns you about — the ten years of small cold rooms and half-invitations afterwards.",
+ 598         "You can absolutely pay it. But price it out loud, with the actual person, before the wedding — not during the third year, in a kitchen, at midnight."]};
+ 599    if(top==='arranged' && T.AUT>60) return {n:'The quiet resignation',
+ 600      p:["Nothing will be wrong. That is precisely the problem. Your self-authorship reads at "+Math.round(T.AUT)+", which means a good life you didn't choose will eventually register as a life that happened near you.",
+ 601         "If you take this door, take it loudly. Insist on the veto. Insist on the meetings, the no, the second no. A door you walked through is survivable; a door you were carried through is not."]};
+ 602    if(top==='arranged' && T.AVO>60) return {n:'Two polite strangers',
+ 603      p:["This is the most deceptive failure in the whole system, because from the outside it looks like a successful marriage — for twenty years.",
+ 604         "Structure lets you be married without being known, and you are wired to accept that trade without noticing you made it. Build one deliberate ritual of disclosure. Something small and regular and non-negotiable."]};
+ 605    if(top==='bridge' && T.AMB<40) return {n:'Paralysis at the bridge',
+ 606      p:["Infinite optionality plus a permanent safety net means no choice ever has to become final — and you have a low tolerance for the unresolved, so this will grind you.",
+ 607         "Set a real limit. A number of meetings, a date on a calendar. The Bridge only works for people who are willing to eventually burn it."]};
+ 608    return {n:'The drift',
+ 609      p:["No single fault line dominates your profile, which is genuinely good news — but under stress, people don't stay at their strongest door. They drift to their second.",
+ 610         "Yours is "+DOOR[score().rank[1]].n+". Know that in advance, so that when you drift you can at least see yourself doing it."]};
+ 611  }
+ 612  
+ 613  function theAsk(top){
+ 614    const T=S.T, a=[];
+ 615    if(T.ANX>58) a.push("Someone whose reassurance is <em>boring</em> — steady, unprompted, unearned. You do not need a person who proves it. You need a person who doesn't make you ask.");
+ 616    if(T.AVO>58) a.push("Someone who can be near you without needing you to perform closeness on demand — and who will still, gently, refuse to let you disappear.");
+ 617    if(T.AUT>62) a.push("Someone who has their own life and does not require you to be the plot of theirs. Being needed too much will read to you as being spent.");
+ 618    if(T.KIN>62) a.push("Someone who is genuinely good with your family — not tolerant of them. Tolerance runs out around year four.");
+ 619    if(T.AMB<42) a.push("Someone who states things plainly. Ambiguity is not romance to you; it is a low-grade fever.");
+ 620    if(T.PRS>35) a.push("Someone who can hear the inherited script in your head and not take it personally when it speaks louder than you do.");
+ 621    if(T.REG>62) a.push("Someone worth the story. You will be telling yourself this story for fifty years — make sure it holds up in the retelling.");
+ 622    if(!a.length) a.push("Someone unremarkable in the best possible sense: consistent, curious about you after the novelty ends, and unbothered by silence.");
+ 623    return a.slice(0,4);
+ 624  }
+ 625  
+ 626  const INVOICE={
+ 627    love:"You will not be able to blame anyone. Every hard year is a year you signed for. That is the freedom and that is the bill — they are the same item.",
+ 628    arranged:"You are trading the peak for the floor. There will very likely never be a night you describe as the best of your life. In exchange, there will very likely never be a night you cannot get through.",
+ 629    bridge:"You are asking two systems to both approve of you — yourself and your family. When they disagree, and they will, no one can break the tie. You'll have to, and you'll have to do it alone."
+ 630  };
+ 631  
+ 632  /* ═══════════════════════════════════════════════════════════════
+ 633     THE COUNCIL — six specialists, a router, and a synthesiser.
+ 634     The arithmetic engine above produces a number. The council
+ 635     produces an argument. They are allowed to disagree, and when
+ 636     they do, the reader gets to watch.
+ 637     ═══════════════════════════════════════════════════════════════ */
+ 638  const dev=(v,mid)=>Math.abs(v-mid);
+ 639  
+ 640  const AGENTS=[
+ 641  { id:'attachment', name:'Attachment', domain:'Chapter II · the room with no lights', c:'#5f7fb8', cl:'#3c5a90',
+ 642    run(T){
+ 643      const rel=clamp(28+Math.max(dev(T.ANX,40),dev(T.AVO,40))*1.5);
+ 644      if(T.ANX>58&&T.AVO>58) return {rel:100,lean:null,conf:35,
+ 645        finding:"You reach for closeness and brace against it in the same breath. From where you stand every door looks like a trap — not because the doors are bad, but because your wiring reads arrival itself as risk.",
+ 646        concern:"This is the profile most likely to leave a good marriage for reasons it cannot name afterwards."};
+ 647      if(T.ANX>58) return {rel,lean:'bridge',conf:66,
+ 648        finding:"You read silence as information; it usually isn't. A door your family opened <em>and</em> you walked through hands you two guarantees instead of one — and you are someone who needs two.",
+ 649        concern:"Watch the month it goes calm. You are built to read peace as withdrawal."};
+ 650      if(T.AVO>58) return {rel,lean:'arranged',conf:62,
+ 651        finding:"Structure genuinely suits you. It lets a marriage run without requiring you to perform closeness on a schedule you did not set.",
+ 652        concern:"That is also the trap. Structure will let you stay married twenty years without ever being known inside it."};
+ 653      return {rel:Math.min(rel,42),lean:null,conf:24,
+ 654        finding:"Attachment is not what decides this for you. You move toward people under stress, which is the most protective thing in this entire reading.",
+ 655        concern:"None worth naming. You will survive either door."};
+ 656    }},
+ 657  
+ 658  { id:'kinship', name:'Kinship', domain:'Chapter I · the house you grew up in', c:'#e0577a', cl:'#a32d52',
+ 659    run(T){
+ 660      const rel=clamp(34+dev(T.KIN,50)*1.5);
+ 661      if(T.KIN>=65&&T.AUT>=58) return {rel,lean:'bridge',conf:78,
+ 662        finding:"You need the blessing and you need the choice. Read that again — not one softened by the other. Both, at full strength, which is why one door alone has never sounded right to you.",
+ 663        concern:"When the two disagree, nobody can break the tie for you."};
+ 664      if(T.KIN>=65) return {rel,lean:'arranged',conf:72,
+ 665        finding:"You marry into a net rather than a void. That net has weight, and weight is not the same thing as a cage — the pull you feel is a resource, not a failure of nerve.",
+ 666        concern:"A partner your family merely tolerates will not survive year four."};
+ 667      if(T.KIN<=38) return {rel,lean:'love',conf:70,
+ 668        finding:"You are unusually free of the room's opinion. Freedom of this shape is often the residue of a net that failed you once, which is worth knowing before you call it strength.",
+ 669        concern:"You may underestimate how much you will want that net back at thirty-five."};
+ 670      return {rel:Math.min(rel,55),lean:'bridge',conf:38,
+ 671        finding:"Family registers at a normal, negotiable volume. It will shape this decision without deciding it.",
+ 672        concern:"Nothing structural. Keep it that way by asking early rather than assuming."};
+ 673    }},
+ 674  
+ 675  { id:'mirror', name:'Mirror', domain:'Chapter IV · want versus expectation', c:'#b8556e', cl:'#8d2b45',
+ 676    run(T,ctx){
+ 677      const rel=clamp(12+T.PRS*1.2);
+ 678      const widest=(ctx.mirrors||[]).slice().sort((a,b)=>b.d-a.d)[0];
+ 679      const q=widest?`"${widest.t}"`:'the widest scenario';
+ 680      if(T.PRS<18) return {rel,lean:null,conf:20,
+ 681        finding:"Almost nothing to report, and that is the report. You want roughly what you were taught to want — genuinely low friction, and a strength rather than a lack of imagination.",
+ 682        concern:"None. This is the quietest result this agent can return."};
+ 683      if(T.PRS>=45&&T.AUT>58) return {rel,lean:'bridge',conf:74,
+ 684        finding:"You carry a loud inherited script and a strong will, and they do not agree. Your widest gap was "+q+". A door the room already sanctions costs you far less to walk through.",
+ 685        concern:"Love marriage is not wrong for you — it is <em>expensive</em> for you, and nobody prices it out loud beforehand."};
+ 686      if(T.PRS>=45) return {rel,lean:'arranged',conf:58,
+ 687        finding:"The gap between what you want and what is expected of you is wide, but your will is not pushing hard against it. Your widest gap was "+q+".",
+ 688        concern:"Compliance and agreement look identical from outside. Only one of them lasts."};
+ 689      return {rel,lean:'bridge',conf:40,
+ 690        finding:"A script exists and it is not running you. Your widest gap was "+q+" — the one place the room still speaks louder than you do.",
+ 691        concern:"Small gaps surface in small decisions, repeatedly, for years."};
+ 692    }},
+ 693  
+ 694  { id:'regret', name:'Regret', domain:'Chapter V · ten years from now', c:'#9d86e8', cl:'#4b3a96',
+ 695    run(T){
+ 696      const rel=clamp(30+dev(T.REG,50)*1.7);
+ 697      if(T.REG>62) return {rel,lean:'love',conf:76,
+ 698        finding:"The unchosen door is what will haunt you — not the wrong one. You forgive your own mistakes far more readily than your own hesitation.",
+ 699        concern:"You may choose <em>something</em> just to have chosen. That is a different mistake wearing the same coat."};
+ 700      if(T.REG<38) return {rel,lean:'arranged',conf:72,
+ 701        finding:"You regret action more than inaction. A decision you made alone and got wrong would sit in you for years; a decision you were guided into would not.",
+ 702        concern:"This is real self-knowledge, not timidity. Do not let anyone talk you out of it in the name of romance."};
+ 703      return {rel:Math.min(rel,48),lean:null,conf:26,
+ 704        finding:"Balanced. You will forgive yourself either way, eventually — which means regret should not be the thing that decides this.",
+ 705        concern:"None. Let the other agents carry this one."};
+ 706    }},
  707  
- 708    /* ── disagreement ───────────────────────────────────────── */
- 709    const voters=seated.filter(x=>x.lean&&x.conf>=55);
- 710    const splits=[];
- 711    for(let i=0;i<voters.length;i++)
- 712      for(let j=i+1;j<voters.length;j++)
- 713        if(voters[i].lean!==voters[j].lean)
- 714          splits.push({a:voters[i],b:voters[j]});
- 715    splits.sort((x,y)=>(y.a.conf+y.b.conf)-(x.a.conf+x.b.conf));
- 716  
- 717    /* ── does the council dissent from the arithmetic? ──────── */
- 718    const engineTop=r.rank[0];
- 719    const dissent = !!councilTop && councilTop!==engineTop;
- 720  
- 721    /* ── synthesiser ────────────────────────────────────────── */
- 722    const readiness=reports.find(x=>x.id==='readiness');
- 723    let verdict, note;
- 724    if(readiness.veto){
- 725      verdict=engineTop;
- 726      note="The council reached a door and the Readiness agent held it shut. That is not a contradiction — the door is still yours, the year is not. Read everything above as a description of who you will be standing there, not who is standing there now.";
- 727    }else if(dissent){
- 728      verdict=engineTop;
- 729      note="The arithmetic and the council disagree, and I am not going to hide that. The numbers put you at <em>"+DOOR[engineTop].n+"</em>; the agents, weighting what they each know best, lean <em>"+DOOR[councilTop].n+"</em>. The gap is usually one loud thread pulling the sum around while the specialists see a different shape. Take the arithmetic as your door and the council as your warning.";
- 730    }else if(!councilTop){
- 731      verdict=engineTop;
- 732      note="The council abstained. Not one seated agent found its domain loud enough in you to argue for a door \u2014 no dominant attachment pattern, no strong family pull, no wide inherited script, no lopsided regret. That is a real result and a fairly enviable one: it means nothing in your wiring is fighting you. The arithmetic still points to <em>"+DOOR[engineTop].n+"</em>, but it does so by a narrow margin over an ordinary person, not by pulling you away from a fault line. Choose with less fear than most people get to.";
- 733    }else if(splits.length){
- 734      verdict=engineTop;
- 735      note="The council reached <em>"+DOOR[engineTop].n+"</em>, but not quietly. "+splits[0].a.name+" and "+splits[0].b.name+" want different things for you, and neither is wrong — they are simply protecting different parts of you. That tension does not resolve when you pick a door. It comes with you.";
- 736    }else{
- 737      verdict=engineTop;
- 738      note="Rare: every seated agent points the same way. The arithmetic and the council agree on <em>"+DOOR[engineTop].n+"</em>. When a reading is this consistent, the risk stops being <em>which door</em> and becomes <em>whether you'll actually walk through it</em>.";
- 739    }
- 740  
- 741    return {reports,seated,benched,routerNote,tally,councilTop,councilShare,
- 742            dissent,engineTop,splits:splits.slice(0,2),verdict,note,
- 743            vetoed:readiness.veto};
- 744  }
- 745  
- 746  /* ── 5. RENDER ───────────────────────────────────────────────── */
- 747  function go(fn){ stage.innerHTML=''; fn(); window.scrollTo({top:0,behavior:'instant'}); }
- 748  function reveal(){ // stagger every .rv child
- 749    stage.querySelectorAll('.rv').forEach((n,i)=>{ n.style.animationDelay=(i*0.14)+'s'; });
- 750  }
- 751  
- 752  function scrIntro(){
- 753    setMood('intro');
- 754    stage.innerHTML=`
- 755    <div style="padding-top:8vh">
- 756      <div class="rv">${modeSwitchHTML()}</div>
- 757      <div class="kicker rv">Impulse</div>
- 758      <h1 class="rv">The<br><span style="color:var(--accent)">Bridge</span></h1>
- 759      <p class="rv" style="font-family:var(--serif);font-style:italic;font-weight:300;font-size:1.08rem;color:var(--mut);margin-top:18px;letter-spacing:.02em">If you have lost your path in love, Impulse shows you the direction — not the path.</p>
- 760      <div class="rule rv"></div>
- 761      <p class="lead rv">Both doors lead to a room where something breaks.<br>
- 762      This asks which breakage you can live inside.</p>
- 763      <div style="height:28px"></div>
- 764      <p class="muted rv">Love marriage fails through <em>disillusionment</em> — you chose from a peak, and peaks flatten. Arranged marriage fails through <em>resignation</em> — you never had the peak, so nothing flattens, and a slow question builds instead.</p>
- 765      <div style="height:16px"></div>
- 766      <p class="muted rv">Neither failure is worse. They are different shapes of pain, and people are not equally built for both. Thirty-six questions. About twelve minutes. There are no right answers. This is a tool for reflection: it shows you a pattern in your own answers, and it cannot predict how any marriage will turn out.</p>
- 767      <div style="height:16px"></div>
- 768      <p class="muted rv" style="font-size:.82rem;opacity:.7">The two threads of light behind this page are the two doors. They begin apart. Watch what they do as you answer.</p>
- 769      <div style="height:40px"></div>
- 770      <button class="btn rv" onclick="go(scrThreshold)">Cross</button>
- 771    </div>`;
- 772    reveal();
- 773  }
- 774  
- 775  function scrThreshold(){
- 776    S.name=''; S.gender=''; S.age=''; S.familyVolume=50;
- 777    stage.innerHTML=`
- 778    <div class="fade">
- 779      <div class="kicker">Chapter Zero — The Threshold</div>
- 780      <h2>Before anything else.</h2>
- 781      <div class="rule"></div>
- 782      <div class="field">
- 783        <label for="nm">What should this reading call you</label>
- 784        <input type="text" id="nm" placeholder="a name, or anything" autocomplete="off" maxlength="60">
- 785      </div>
- 786      <div class="field">
- 787        <label id="lbl-gd">You are</label>
- 788        <div class="chips" id="gd" role="group" aria-labelledby="lbl-gd">
- 789          ${['A man','A woman','Neither / other'].map(g=>`<div class="chip" data-v="${g}" role="button" tabindex="0" aria-pressed="false">${g}</div>`).join('')}
- 790        </div>
- 791        <p class="tnote" style="margin-top:10px">Nothing in this engine is scored by gender. This only decides whose expectation you are reading against in Chapter IV.</p>
- 792      </div>
- 793      <div class="field">
- 794        <label id="lbl-ag">Roughly</label>
- 795        <div class="chips" id="ag" role="group" aria-labelledby="lbl-ag">
- 796          ${['Under 22','22–26','27–31','32–37','38+'].map(g=>`<div class="chip" data-v="${g}" role="button" tabindex="0" aria-pressed="false">${g}</div>`).join('')}
- 797        </div>
- 798      </div>
- 799      <div class="field">
- 800        <label for="fv">How loudly does your family's opinion live in your head</label>
- 801        <input type="range" id="fv" min="0" max="100" value="50" aria-label="How loudly does your family's opinion live in your head, from a distant radio to a voice in the room">
- 802        <div class="ends"><span>a distant radio</span><span>a voice in the room</span></div>
- 803      </div>
- 804      <p class="tnote">A note before you begin: this reading — including whatever you type above — is saved to this browser, and, if cloud sync is enabled, to a shared archive only the admin can read. Nobody, including you, can edit or delete it afterwards. If you'd rather not be remembered, answer as anything but yourself.</p>
- 805      <div style="height:26px"></div>
- 806      <button class="btn" id="goB" disabled onclick="startPlay()">Begin</button>
- 807    </div>`;
- 808    const check=()=>{ el('goB').disabled = !(S.name && S.gender && S.age); };
- 809    el('nm').oninput = e=>{ S.name=e.target.value.trim(); check(); };
- 810    ['gd','ag'].forEach(id=>{
- 811      el(id).querySelectorAll('.chip').forEach(c=>{
- 812        const select=()=>{
- 813          el(id).querySelectorAll('.chip').forEach(x=>{ x.classList.remove('sel'); x.setAttribute('aria-pressed','false'); });
- 814          c.classList.add('sel'); c.setAttribute('aria-pressed','true');
- 815          if(id==='gd') S.gender=c.dataset.v; else S.age=c.dataset.v;
- 816          check();
- 817        };
- 818        c.onclick=select;
- 819        c.onkeydown=e=>{ if(e.key==='Enter'||e.key===' '){ e.preventDefault(); select(); } };
- 820      });
- 821    });
- 822    el('fv').oninput = e=>{ S.familyVolume=+e.target.value; };
- 823  }
- 824  
- 825  function startPlay(){
- 826    STARTED=true;
- 827    S.T.KIN = clamp(S.T.KIN + (S.familyVolume-50)*0.20);
- 828    buildRail(); el('rail').classList.add('on');
- 829    chapterCard(0);
- 830  }
- 831  
- 832  function chapterCard(ci){
- 833    const c=CHAPTERS[ci];
- 834    setMood(c.mood);
- 835    el('chapmark').textContent='Chapter '+c.n;
- 836    stage.innerHTML=`
- 837    <div style="padding-top:10vh">
- 838      <div class="chnum rv">${c.n}</div>
- 839      <div class="kicker rv">Chapter ${c.n}</div>
- 840      <h2 class="rv">${c.t}</h2>
- 841      <div class="rule rv"></div>
- 842      <p class="lead rv">${c.b}</p>
- 843      <div style="height:40px"></div>
- 844      <button class="btn rv" onclick="enterChapter(${ci})">Continue</button>
- 845    </div>`;
- 846    reveal();
- 847  }
- 848  
- 849  let queue=[], qi=0, curChapter=0;
- 850  function enterChapter(ci){
- 851    curChapter=ci;
- 852    if(ci===3){ mi=0; return go(mirrorScreen); }
- 853    queue = Q.filter(q=>q.ch===ci); qi=0;
- 854    go(qScreen);
- 855  }
- 856  
- 857  function qScreen(){
- 858    const q=queue[qi];
- 859    stage.innerHTML=`
- 860    <div style="padding-top:8vh">
- 861      <div class="kicker rv">Chapter ${CHAPTERS[curChapter].n} · ${qi+1} of ${queue.length}</div>
- 862      <p class="scene rv">${q.s}</p>
- 863      <h3 class="rv" style="font-size:1.7rem;line-height:1.35;font-weight:300">${q.t}</h3>
- 864      <div class="opts">
- 865        ${q.o.map((o,i)=>`<button class="opt rv" onclick="pick(${i})">${o.t}</button>`).join('')}
- 866      </div>
- 867    </div>`;
- 868    reveal();
- 869  }
- 870  
- 871  function pick(i){
- 872    const q=queue[qi];
- 873    document.querySelectorAll('.opt')[i].classList.add('sel');
- 874    apply(q.o[i].w);
- 875    if(q.acc) S.acc[q.acc]=q.o[i].v;
- 876    S.answers.push({q:q.t, a:q.o[i].t});
- 877    answered++; progress();
- 878    setTimeout(()=>{
- 879      if(PLAY_MODE!=='classic') return;     // the reader switched to the 3D world meanwhile
- 880      qi++;
- 881      if(qi<queue.length) go(qScreen);
- 882      else nextChapter();
- 883    },360);
- 884  }
- 885  
- 886  function nextChapter(){
- 887    const order=[0,1,2,3,4,5];
- 888    const pos=order.indexOf(curChapter);
- 889    if(pos<order.length-1) chapterCard(order[pos+1]);
- 890    else finish();
- 891  }
- 892  
- 893  /* ── the mirror screen ───────────────────────────────────────── */
- 894  let mi=0;
- 895  function mirrorScreen(){
- 896    const m=MIRROR[mi];
- 897    el('chapmark').textContent='Chapter IV';
- 898    stage.innerHTML=`
- 899    <div style="padding-top:6vh">
- 900      <div class="kicker rv">Chapter IV · The Mirror · ${mi+1} of ${MIRROR.length}</div>
- 901      <p class="scene rv">${m.s}</p>
- 902      <h3 class="rv" style="font-size:1.6rem;line-height:1.35;font-weight:300">${m.t}</h3>
- 903      <div class="mirror rv">
- 904        <div class="mrow a">
- 905          <div class="mlab"><span class="who">What I actually want</span><span class="val" id="va"></span></div>
- 906          <input type="range" id="sa" min="0" max="100" value="50" aria-label="What I actually want, from ${m.L} to ${m.R}">
- 907          <div class="ends"><span>${m.L}</span><span>${m.R}</span></div>
- 908        </div>
- 909        <div class="mrow b">
- 910          <div class="mlab"><span class="who">What's expected of ${expectedOf()}</span><span class="val" id="vb"></span></div>
- 911          <input type="range" id="sb" min="0" max="100" value="50" aria-label="What's expected of ${expectedOf()}, from ${m.L} to ${m.R}">
- 912          <div class="ends"><span>${m.L}</span><span>${m.R}</span></div>
- 913        </div>
- 914        <div class="gapviz">
- 915          <div class="base"></div>
- 916          <div class="span" id="gspan"></div>
- 917          <div class="dot da" id="gda"></div>
- 918          <div class="dot db" id="gdb"></div>
- 919        </div>
- 920        <div class="delta"><span id="dtxt">Move both. The gap between the two lights is the measurement.</span><b id="dval">—</b></div>
- 921      </div>
- 922      <div style="height:28px"></div>
- 923      <button class="btn rv" onclick="mirrorNext()">Set</button>
- 924    </div>`;
- 925    reveal();
- 926  
- 927    const upd=()=>{
- 928      const a=+el('sa').value, b=+el('sb').value, d=Math.abs(a-b);
- 929      el('va').textContent=word(a); el('vb').textContent=word(b);
- 930      el('dval').textContent=d;
- 931      const lo=Math.min(a,b), hi=Math.max(a,b);
- 932      el('gda').style.left=`calc(${a}% - 7px)`;
- 933      el('gdb').style.left=`calc(${b}% - 7px)`;
- 934      el('gspan').style.left=lo+'%';
- 935      el('gspan').style.width=(hi-lo)+'%';
- 936      el('gspan').style.opacity = d<6? .15 : 1;
- 937      el('dtxt').textContent = d<8 ? 'Aligned. You want what you were taught to want — that is low friction, and it is a strength.'
- 938        : d<25 ? 'A small gap. Manageable, but it will show up in the small decisions.'
- 939        : d<45 ? 'A real gap. You are carrying a script that is not yours.'
- 940        : 'A wide gap. Every decision here will be a negotiation with a room that is not present.';
- 941    };
- 942    el('sa').oninput=upd; el('sb').oninput=upd; upd();
- 943  }
- 944  const word=v=> v<15?'strongly left':v<38?'leaning left':v<62?'in the middle':v<85?'leaning right':'strongly right';
- 945  // The Mirror, item by item (v3.0). Shown to every reader, not only to readers
- 946  // with a wide gap: an aligned reading is a finding too, and the reader should
- 947  // see where their own want and the expectation they carry sit, side by side.
- 948  function mirrorCard(){
- 949    if(!S.mirrors||!S.mirrors.length) return '';
- 950    const who=expectedOf(), gap=Math.round(S.T.PRS/1.55);
- 951    const bar=(v,c)=>`<span style="display:block;height:6px;border-radius:3px;background:rgba(128,128,128,.18);margin:3px 0"><i style="display:block;height:100%;width:${Math.round(v)}%;border-radius:3px;background:${c}"></i></span>`;
- 952    const rows=S.mirrors.map(m=>`<div style="margin:12px 0 4px">
- 953        <div style="font-size:.92em;line-height:1.35">${m.t} <b style="float:right;margin-left:8px">${Math.round(m.d)}</b></div>
- 954        ${bar(m.a,'#e0577a')}${bar(m.b,'#9d86e8')}</div>`).join('');
- 955    const lead = S.T.PRS>40
- 956      ? `<p>Across six mirrors, the average distance between <em>what you want</em> and <em>what you believe is expected of ${who}</em> was <em>${gap} points</em>. That gap is not an opinion about gender. It is a measurement of how much of your marriage decision is being made by someone who will not be at the wedding.</p>
- 957         <p>The widest gap you carried: <em>"${S.mirrors.slice().sort((a,b)=>b.d-a.d)[0].t}"</em></p>`
- 958      : `<p>Across six mirrors, what you want and what you believe is expected of ${who} sat an average of <em>${gap} points</em> apart. That is close. Whatever the content of the expectation, you are not carrying much distance from it, and that is a real source of calm.</p>`;
- 959    return `<div class="card"><div class="tag">The mirror — what it caught</div>${lead}
- 960      <p style="font-size:.85em;opacity:.8;margin-top:10px"><span style="color:#e0577a">■</span> what you want &nbsp; <span style="color:#9d86e8">■</span> what is expected of ${who} &nbsp; · number = the gap</p>
- 961      ${rows}</div>`;
- 962  }
- 963  function expectedOf(){
- 964    return S.gender==='A man'?'a man':S.gender==='A woman'?'a woman':'someone like you';
- 965  }
- 966  function mirrorNext(){
- 967    const m=MIRROR[mi], a=+el('sa').value, b=+el('sb').value;
- 968    S.mirrors.push({t:m.t,a,b,d:Math.abs(a-b)});
- 969    answered++; progress();
- 970    mi++;
- 971    if(mi<MIRROR.length) go(mirrorScreen);
- 972    else{
- 973      const avg = S.mirrors.reduce((s,x)=>s+x.d,0)/S.mirrors.length;
- 974      S.T.PRS = clamp(avg*1.55);
- 975      S.coh = clamp(S.coh - S.T.PRS*0.28);
- 976      paintRail();
- 977      nextChapter();
- 978    }
- 979  }
- 980  
- 981  /* ── 6. THE VERDICT ──────────────────────────────────────────── */
- 982  function radar(){
- 983    const cx=210,cy=190,R=140,n=THREADS.length;
- 984    const grid = LIGHT ? 'rgba(43,31,44,.16)' : 'rgba(255,255,255,.10)';
- 985    const pt=(i,r)=>{const a=-Math.PI/2+i*2*Math.PI/n;return[cx+Math.cos(a)*r,cy+Math.sin(a)*r];};
- 986    let g='';
- 987    [.25,.5,.75,1].forEach(f=>{
- 988      g+=`<polygon points="${THREADS.map((_,i)=>pt(i,R*f).join(',')).join(' ')}" fill="none" stroke="${grid}"/>`;
- 989    });
- 990    THREADS.forEach((t,i)=>{
- 991      const[x,y]=pt(i,R);
- 992      g+=`<line x1="${cx}" y1="${cy}" x2="${x}" y2="${y}" stroke="${grid}"/>`;
- 993      const[lx,ly]=pt(i,R+26);
- 994      g+=`<text x="${lx}" y="${ly}" fill="${tc(t)}" font-size="11.5" font-weight="600" font-family="Inter,sans-serif"
- 995          text-anchor="${lx>cx+6?'start':lx<cx-6?'end':'middle'}">${t.name.split(' ')[0]}</text>`;
- 996    });
- 997    const poly=THREADS.map((t,i)=>pt(i,R*S.T[t.k]/100).join(',')).join(' ');
- 998    g+=`<polygon class="shape" points="${poly}" fill="${LIGHT?'rgba(192,138,62,.20)':'rgba(217,168,96,.16)'}" stroke="var(--accent)" stroke-width="2"/>`;
- 999    THREADS.forEach((t,i)=>{const[x,y]=pt(i,R*S.T[t.k]/100);
-1000      g+=`<circle cx="${x}" cy="${y}" r="3.6" fill="${tc(t)}"/>`;});
-1001    const summary=THREADS.map(t=>t.name+' '+Math.round(S.T[t.k])).join(', ');
-1002    return `<svg class="radar" viewBox="-34 -6 488 396" role="img" aria-label="Radar chart of your eight threads: ${summary}">${g}</svg>`;
-1003  }
-1004  
-1005  const NOTE={
-1006    AUT:v=>v>65?'A life handed to you would never feel like it happened to you.':v<38?'You are not diminished by guidance — you are steadied by it.':'You want a say. You do not need the whole vote.',
-1007    KIN:v=>v>65?'You marry into a net, not a void. That net has weight, and weight is not the same as a cage.':v<38?'You are unusually free, and freedom of this kind is often the residue of a net that failed.':'Family matters to you at a normal, negotiable volume.',
-1008    ANX:v=>v>60?'You read silence as information. It usually is not.':v<35?'Silence does not frighten you. This is rarer than you think.':'Ordinary vigilance. Nothing to manage.',
-1009    AVO:v=>v>60?'Closeness registers as demand. You will need to consciously choose to stay in rooms.':v<35?'You move toward people under stress. This is the single most protective trait in this whole reading.':'You need some distance. Most people do.',
-1010    AMB:v=>v>65?'You can hold an open question without needing to close it. This is a real advantage in the long middle.':v<38?'The unresolved costs you something physical. Do not choose a path with a long undefined phase.':'You can sit with not-knowing, up to a point.',
-1011    REG:v=>v>62?'The unchosen door will haunt you. You have to choose.':v<38?'The wrong choice will haunt you more than the unmade one. You should be guided.':'Balanced. You will forgive yourself either way, eventually.',
-1012    PRS:v=>v>45?'You are carrying a loud inherited script. This is the cost line on your invoice.':v<18?'You want what you were taught to want, or you were taught very little. Low friction either way.':'A script exists. It is not running you.',
-1013    RDY:v=>v>65?'You are actually ready. Most people at this stage are not.':v<45?'Readiness is not desire. This number overrides everything above it.':'Roughly ready. A few things unsealed.'
-1014  };
-1015  
-1016  /* ── storage: every completed reading is archived ────────────── */
-1017  const STORE_KEY='bridge_records_v1';
-1018  
-1019  /* ── cloud database (Firebase Firestore, REST — no SDK needed) ──
-1020     Fill in projectId + apiKey from your Firebase project to enable
-1021     central storage. Leave empty and the game still works, local-only. */
-1022  const CLOUD={projectId:'impulse-e6a58',apiKey:'AIzaSyDAc0qT3UBcOvzQbSNbyg79wpRiTTTfldU'};
-1023  const cloudOn=()=>!!(CLOUD.projectId&&CLOUD.apiKey);
-1024  /* ── reliable delivery ──
-1025     A finished reading is posted to the archive at once (keepalive, so it still
-1026     goes if the tab is closing). If the post fails, the reading waits in an
-1027     outbox in this browser and is sent again on the next visit or as soon as the
-1028     connection returns. The reader is told plainly which of these happened. */
-1029  const OUTBOX_KEY='bridge_outbox_v1';
-1030  let SEND_STATE='';
-1031  const ARCH_TEXT={
-1032    sending:'Sending this reading to the central archive\u2026',
-1033    sent:'This reading was saved to the central archive.',
-1034    queued:'This reading is saved on this device and will be sent to the archive automatically the next time this page is opened with a connection.',
-1035    failed:'This reading could not be sent to the archive. Please check your connection and keep this page open for a moment.',
-1036    local:'This reading was saved on this device.'
-1037  };
-1038  function archNote(){ return ARCH_TEXT[SEND_STATE]||''; }
-1039  function noteSend(st){ SEND_STATE=st; document.querySelectorAll('.archnote').forEach(n=>{ n.textContent=archNote(); }); }
-1040  function outboxGet(){ try{ const a=JSON.parse(localStorage.getItem(OUTBOX_KEY)||'[]'); return Array.isArray(a)?a:[]; }catch(e){ return []; } }
-1041  function outboxSet(a){ try{ if(a.length) localStorage.setItem(OUTBOX_KEY,JSON.stringify(a)); else localStorage.removeItem(OUTBOX_KEY); return true; }catch(e){ return false; } }
-1042  function postRecord(rec){
-1043    return fetch('https://firestore.googleapis.com/v1/projects/'+CLOUD.projectId+
-1044          '/databases/(default)/documents/readings?documentId='+rec.id+'&key='+CLOUD.apiKey,{
-1045      method:'POST',headers:{'Content-Type':'application/json'},keepalive:true,
-1046      body:JSON.stringify({fields:{json:{stringValue:JSON.stringify(rec)},ts:{stringValue:rec.ts}}})
-1047    }).then(r=>{ if(r.ok||r.status===409) return true; throw new Error('HTTP '+r.status); });   // 409 = already in the archive
-1048  }
-1049  function sendToCloud(rec){
-1050    if(!cloudOn()){ noteSend('local'); return Promise.resolve(false); }
-1051    noteSend('sending');
-1052    return postRecord(rec)
-1053      .then(()=>{ outboxSet(outboxGet().filter(x=>x&&x.id!==rec.id)); noteSend('sent'); return true; })
-1054      .catch(()=>{ const ob=outboxGet().filter(x=>x&&x.id!==rec.id); ob.push(rec);
-1055                   noteSend(outboxSet(ob.slice(-50))?'queued':'failed'); return false; });
-1056  }
-1057  let flushing=false;
-1058  function flushOutbox(){
-1059    if(flushing||!cloudOn()) return;
-1060    const ob=outboxGet(); if(!ob.length) return;
-1061    flushing=true;
-1062    Promise.all(ob.map(rec=>postRecord(rec).then(()=>rec&&rec.id,()=>null))).then(ids=>{
-1063      const done=new Set(ids.filter(Boolean));
-1064      outboxSet(outboxGet().filter(x=>x&&!done.has(x.id)));
-1065      flushing=false;
-1066    });
-1067  }
-1068  window.addEventListener('online',flushOutbox);
-1069  function saveRecord(r,f,C){
-1070    try{
-1071      const rec={
-1072        id:'r'+Date.now().toString(36)+Math.random().toString(36).slice(2,6),
-1073        v:INSTRUMENT_VERSION, src:PLAY_MODE, switched:SWITCHES,
-1074        ts:new Date().toISOString(),
-1075        name:String(S.name||'').slice(0,60), gender:S.gender, age:S.age, familyVolume:S.familyVolume,   // capped: the database accepts readings under 20,000 characters
-1076        T:{...S.T}, coh:Math.round(S.coh), external:S.external,
-1077        pct:{love:+r.pct.love.toFixed(2),arranged:+r.pct.arranged.toFixed(2),bridge:+r.pct.bridge.toFixed(2)},
-1078        rank:r.rank, gap:+r.gap.toFixed(2), conf:r.conf, fail:f.n,
-1079        mirrors:S.mirrors.map(m=>({t:m.t,a:m.a,b:m.b,d:m.d})),
-1080        answers:S.answers,
-1081        acc:S.acc,
-1082        council: C?{
-1083          routerNote:C.routerNote,
-1084          councilTop:C.councilTop, councilShare:C.councilShare,
-1085          dissent:C.dissent, vetoed:C.vetoed, note:C.note,
-1086          agents:C.reports.map(a=>({id:a.id,name:a.name,seated:a.seated,rel:a.rel,
-1087                                    lean:a.lean,conf:a.conf,veto:a.veto,
-1088                                    finding:a.finding,concern:a.concern})),
-1089          splits:C.splits.map(sp=>({a:sp.a.name,aLean:sp.a.lean,b:sp.b.name,bLean:sp.b.lean}))
-1090        }:null
-1091      };
-1092      // send first: a browser that blocks or fills its storage must still reach the archive
-1093      sendToCloud(rec);
-1094      try{ const all=JSON.parse(localStorage.getItem(STORE_KEY)||'[]'); all.push(rec); localStorage.setItem(STORE_KEY,JSON.stringify(all)); }catch(e){}
-1095      return true;
-1096    }catch(e){ return false; }
-1097  }
-1098  
-1099  
-1100  function councilPanel(C){
-1101    const chip=a=>a.veto?'<span class="lean lean-veto">VETO</span>'
-1102      :a.lean?`<span class="lean lean-${a.lean}">leans ${DOOR[a.lean].n}</span>`
-1103      :'<span class="lean lean-none">abstains</span>';
-1104    const card=a=>`
-1105      <div class="agent ${a.seated?'':'benched'}" style="border-left-color:${a.seated?agc(a):'var(--border)'}">
-1106        <div class="ahead"><span class="aname" style="color:${agc(a)}">${a.name} agent</span>${chip(a)}</div>
-1107        <div class="adom">${a.domain}${a.seated?'':' · consulted, not seated'}</div>
-1108        <div class="wbar"><i data-w="${a.rel}" style="background:${agc(a)}"></i></div>
-1109        <div class="wmeta"><span>relevance to you ${a.rel}</span><span>confidence ${a.conf}</span></div>
-1110        <p>${a.finding}</p>
-1111        <div class="aconcern"><b>What it is watching for</b>${a.concern}</div>
-1112      </div>`;
-1113    return `
-1114    <div class="card">
-1115      <div class="tag">The council · how the reading was decided</div>
-1116      <p class="muted" style="font-family:var(--sans);font-size:.9rem;line-height:1.7;margin-bottom:20px">
-1117        Five specialists read you separately, then a router and a synthesiser decide what to do with them. Each one only knows its own domain, so each is allowed to
-1118        reach a different conclusion — and the router decides which of them your particular answers
-1119        actually give something to weigh.</p>
-1120      <div class="aconcern" style="border-top:none;padding-top:0;margin-bottom:22px">
-1121        <b>Router</b>${C.routerNote}</div>
-1122      <div class="council">${C.reports.map(card).join('')}</div>
-1123    </div>
-1124  
-1125    ${C.splits.length?`<div class="card warn">
-1126      <div class="tag">Where they disagreed</div>
-1127      ${C.splits.map(sp=>`<div class="split">
-1128        <div class="vs">${sp.a.name}
-1129          <span>WANTS</span> <em>${sp.a.lean?DOOR[sp.a.lean].n:'—'}</em>
-1130          <span>·</span> ${sp.b.name}
-1131          <span>WANTS</span> <em>${sp.b.lean?DOOR[sp.b.lean].n:'—'}</em></div>
-1132        <p class="muted" style="font-size:.88rem;line-height:1.7">Neither is wrong. They are protecting
-1133        different parts of you — ${sp.a.name.toLowerCase()} guards ${sp.a.id==='kinship'?'your place in the room':sp.a.id==='attachment'?'how safe you feel up close':sp.a.id==='mirror'?'the cost of the script you carry':sp.a.id==='regret'?'the sentence you will say at fifty':'your footing'}, ${sp.b.name.toLowerCase()} guards ${sp.b.id==='kinship'?'your place in the room':sp.b.id==='attachment'?'how safe you feel up close':sp.b.id==='mirror'?'the cost of the script you carry':sp.b.id==='regret'?'the sentence you will say at fifty':'your footing'}.</p>
-1134      </div>`).join('')}
-1135    </div>`:''}
-1136  
-1137    <div class="card ${C.dissent||C.vetoed?'warn':'good'}">
-1138      <div class="tag">The synthesiser</div>
-1139      ${C.councilTop?`<p class="muted" style="font-family:var(--sans);font-size:.86rem;margin-bottom:14px">
-1140        Weighted vote of the seated agents: <em>${DOOR[C.councilTop].n} ${C.councilShare}%</em>
-1141        &nbsp;·&nbsp; arithmetic engine: <em>${DOOR[C.engineTop].n}</em>
-1142        &nbsp;·&nbsp; ${C.dissent?'<span style="color:var(--rose)">they disagree</span>':'they agree'}</p>`:''}
-1143      <p>${C.note}</p>
-1144    </div>`;
-1145  }
-1146  
-1147  const ACC_EXPECT=['would not accept','would only tolerate','would come round to','would welcome'];
-1148  const ACC_MATTER=['does not matter to you','would be good to have but would not change much','matters a great deal, though you could live without it','is essential to your peace'];
-1149  function acceptanceCard(){
-1150    const e=S.acc.expected, m=S.acc.importance;
-1151    if(e===null||m===null) return '';
-1152    const tension = e<=1 && m>=2;
-1153    return `<div class="card ${tension?'warn':''}">
-1154        <div class="tag">Family acceptance \u2014 recorded, not scored</div>
-1155        <p>You expect that your family <em>${ACC_EXPECT[e]}</em> a partner you chose yourself, and you said their acceptance <em>${ACC_MATTER[m]}</em>.</p>
-1156        ${tension?`<p>That is the pairing to talk through before any door: you expect little acceptance, and you need a lot of it.</p>`:''}
-1157        <p class="muted" style="font-family:var(--sans);font-size:.9rem">These two answers do not change your door. They are kept because some research suggests that whether a family accepts a chosen partner matters to how the marriage feels afterwards.</p>
-1158      </div>`;
-1159  }
-1160  
-1161  function finish(){
-1162    FINISHED=true;
-1163    el('chapmark').textContent='';
-1164    el('prog').firstElementChild.style.width='100%';
-1165    setMood('verdict'); braid=1; heart=1;
-1166    const r=score(), top=r.rank[0], second=r.rank[1], f=failure(top), ask=theAsk(top);
-1167    const T=S.T;
-1168    const C=convene(r);
-1169    const archived=saveRecord(r,f,C);
-1170  
-1171    const drivers=THREADS.filter(t=>['AUT','KIN','AMB','REG','PRS'].includes(t.k))
-1172      .map(t=>({...t,v:T[t.k],dev:Math.abs(T[t.k]-50)}))
-1173      .sort((a,b)=>b.dev-a.dev).slice(0,3);
-1174  
-1175    stage.innerHTML=`
-1176    <div class="slow" style="padding-top:5vh">
-1177      <div class="kicker" style="text-align:center">The Reading · ${S.name}</div>
-1178      <div class="seal">
-1179        <svg viewBox="0 0 120 120">
-1180          <circle class="ring2" cx="60" cy="60" r="52"/>
-1181          <circle class="ring" cx="60" cy="60" r="57"/>
-1182          <text x="60" y="76" text-anchor="middle">${DOOR[top].g}</text>
-1183        </svg>
-1184      </div>
-1185      <h2 style="text-align:center">Your door is<br><span style="color:var(--accent)">${DOOR[top].n}</span></h2>
-1186      <p class="muted" style="margin-top:12px;text-align:center">${DOOR[top].s} &nbsp;·&nbsp; confidence: <em>${r.conf}</em></p>
-1187      <div class="rule"></div>
-1188      <p class="lead">${DOOR[top].line}</p>
-1189  
-1190      <div class="doors">
-1191        ${r.rank.map(k=>`
-1192          <div class="door ${k===top?'win':''}">
-1193            <div class="dhead"><span class="dname">${DOOR[k].n}</span><span class="dpct">${Math.round(r.pct[k])}%</span></div>
-1194            <div class="dbar"><i data-w="${r.pct[k]*1.9}" style="background:${DOOR[k].c}"></i></div>
-1195            <div class="dsub">${DOOR[k].s}</div>
-1196          </div>`).join('')}
-1197      </div>
-1198      ${r.conf==='Split'?`<div class="card warn"><div class="tag">Split result</div>
-1199        <p>Your top two doors are within ${r.gap.toFixed(1)} points. That is not a measurement failure — it is the finding. You are genuinely two people on this question, and whichever door you take, the other one stays in the house with you. Read the failure mode below twice.</p></div>`:''}
-1200  
-1201      ${radar()}
-1202  
-1203      <div class="card">
-1204        <div class="tag">The eight threads</div>
-1205        <div class="tlist">
-1206          ${THREADS.map(t=>`
-1207            <div>
-1208              <div class="trow">
-1209                <span class="tname">${t.name}</span>
-1210                <span class="tbar"><i data-w="${T[t.k]}" style="background:${tc(t)}"></i></span>
-1211                <span class="tval">${Math.round(T[t.k])}</span>
-1212              </div>
-1213              <div class="tnote" style="margin:-4px 0 8px">${NOTE[t.k](T[t.k])}</div>
-1214            </div>`).join('')}
-1215        </div>
-1216      </div>
-1217  
-1218      <div class="card">
-1219        <div class="tag">Why</div>
-1220        <p>Three threads decided this, in this order:</p>
-1221        ${drivers.map(d=>`<p><em>${d.name} — ${Math.round(d.v)}.</em> ${NOTE[d.k](d.v)}</p>`).join('')}
-1222        <p>Your runner-up is <em>${DOOR[second].n}</em>. That matters: under stress, people do not stay at their strongest door. They drift to their second.</p>
-1223      </div>
-1224  
-1225      ${councilPanel(C)}
-1226  
-1227      <div class="card warn">
-1228        <div class="tag">Your failure mode</div>
-1229        <h3 style="margin-bottom:14px;color:var(--rose)">${f.n}</h3>
-1230        ${f.p.map(p=>`<p>${p}</p>`).join('')}
-1231      </div>
-1232  
-1233      <div class="card good">
-1234        <div class="tag">Your ask — what to actually look for</div>
-1235        ${ask.map(a=>`<p>${a}</p>`).join('')}
-1236      </div>
-1237  
-1238      <div class="card">
-1239        <div class="tag">The invoice</div>
-1240        <p>Every door has a price. Yours:</p>
-1241        <p><em>${INVOICE[top]}</em></p>
-1242        <p class="muted" style="font-family:var(--sans);font-size:.88rem">A reading that only lists benefits is flattery. This one isn't.</p>
-1243      </div>
-1244  
-1245      ${acceptanceCard()}
-1246  
-1247      <div class="card ${T.RDY<45?'warn':'good'}">
-1248        <div class="tag">Readiness — asked separately, on purpose</div>
-1249        <p><em>${Math.round(T.RDY)} / 100.</em> ${NOTE.RDY(T.RDY)}</p>
-1250        ${T.RDY<45?`<p>Readiness and path are different questions, and almost every tool in this space confuses them. You can be a textbook ${DOOR[top].n} temperament and be completely unready to marry anyone. That is where you are. It is not a flaw. It is a date on a calendar you have not reached.</p>`
-1251        :`<p>Path tells you which door. Readiness tells you whether to walk through it this year. Yours says you can.</p>`}
-1252      </div>
+ 708  { id:'readiness', name:'Readiness', domain:'Chapter VI · the doorstep · holds the veto', c:'#cbb27a', cl:'#7a6526',
+ 709    run(T,ctx){
+ 710      if(T.RDY<45) return {rel:100,lean:null,conf:95,veto:true,
+ 711        finding:"Readiness reads "+Math.round(T.RDY)+", below the gate. Wanting a marriage and being ready for one are different questions, and almost every tool in this space confuses them.",
+ 712        concern:"I am overriding the door. Everything the others found still holds — it describes the shape you will have when you arrive, not the shape you are in now."};
+ 713      if(ctx.coh<50) return {rel:100,lean:null,conf:80,veto:false,flag:'coherence',
+ 714        finding:"Ready enough, at "+Math.round(T.RDY)+". But your answers contradict each other in a patterned way, which is the signature of someone arguing with a person who is not in the room.",
+ 715        concern:"You will carry that argument into a marriage and your partner will think it is about them."};
+ 716      if(T.RDY>65) return {rel:70,lean:null,conf:85,veto:false,
+ 717        finding:"Readiness reads "+Math.round(T.RDY)+". You can name what you need, not just what you like — rarer at this stage than anyone admits.",
+ 718        concern:"None. The door below is safe to walk through this year."};
+ 719      return {rel:85,lean:null,conf:55,veto:false,
+ 720        finding:"Readiness reads "+Math.round(T.RDY)+" — roughly ready, with a few things still sealed.",
+ 721        concern:"Not disqualifying. But open the sealed thing before you promise anyone the whole of you."};
+ 722    }}
+ 723  ];
+ 724  
+ 725  const SEAT_THRESHOLD=45;
+ 726  
+ 727  function convene(r){
+ 728    const T=S.T, ctx={mirrors:S.mirrors, coh:S.coh, external:S.external};
+ 729    const reports=AGENTS.map(a=>{
+ 730      const out=a.run(T,ctx);
+ 731      return {id:a.id,name:a.name,domain:a.domain,c:a.c,
+ 732        rel:Math.round(out.rel),lean:out.lean,conf:out.conf,
+ 733        finding:out.finding,concern:out.concern,veto:!!out.veto,flag:out.flag||null,
+ 734        seated: a.id==='readiness' ? true : out.rel>=SEAT_THRESHOLD};
+ 735    });
+ 736  
+ 737    /* ── router ─────────────────────────────────────────────── */
+ 738    const seated=reports.filter(x=>x.seated), benched=reports.filter(x=>!x.seated);
+ 739    const routerNote = benched.length
+ 740      ? "Seated "+seated.length+" of "+reports.length+". "+
+ 741        benched.map(b=>b.name+" was consulted but not seated — "+
+ 742          (b.id==='mirror' ? "your want and your expectation barely diverge, so there is little for it to weigh"
+ 743          : b.id==='attachment' ? "your attachment is steady enough that it does not tilt the decision"
+ 744          : b.id==='regret' ? "you regret action and inaction about equally, so it has no thumb to put on the scale"
+ 745          : "its domain reads close to neutral for you")).join(" ")
+ 746      : "All "+reports.length+" agents seated — every domain reads strongly enough to matter for you.";
+ 747  
+ 748    /* ── weighted vote ──────────────────────────────────────── */
+ 749    const tally={love:0,arranged:0,bridge:0};
+ 750    seated.forEach(x=>{ if(x.lean) tally[x.lean]+= (x.rel/100)*(x.conf/100)*100; });
+ 751    const voted=Object.keys(tally).sort((a,b)=>tally[b]-tally[a]);
+ 752    const totalW=tally.love+tally.arranged+tally.bridge;
+ 753    const councilTop = totalW>0 ? voted[0] : null;
+ 754    const councilShare = totalW>0 ? Math.round(tally[councilTop]/totalW*100) : 0;
+ 755  
+ 756    /* ── disagreement ───────────────────────────────────────── */
+ 757    const voters=seated.filter(x=>x.lean&&x.conf>=55);
+ 758    const splits=[];
+ 759    for(let i=0;i<voters.length;i++)
+ 760      for(let j=i+1;j<voters.length;j++)
+ 761        if(voters[i].lean!==voters[j].lean)
+ 762          splits.push({a:voters[i],b:voters[j]});
+ 763    splits.sort((x,y)=>(y.a.conf+y.b.conf)-(x.a.conf+x.b.conf));
+ 764  
+ 765    /* ── does the council dissent from the arithmetic? ──────── */
+ 766    const engineTop=r.rank[0];
+ 767    const dissent = !!councilTop && councilTop!==engineTop;
+ 768  
+ 769    /* ── synthesiser ────────────────────────────────────────── */
+ 770    const readiness=reports.find(x=>x.id==='readiness');
+ 771    let verdict, note;
+ 772    if(readiness.veto){
+ 773      verdict=engineTop;
+ 774      note="The council reached a door and the Readiness agent held it shut. That is not a contradiction — the door is still yours, the year is not. Read everything above as a description of who you will be standing there, not who is standing there now.";
+ 775    }else if(dissent){
+ 776      verdict=engineTop;
+ 777      note="The arithmetic and the council disagree, and I am not going to hide that. The numbers put you at <em>"+DOOR[engineTop].n+"</em>; the agents, weighting what they each know best, lean <em>"+DOOR[councilTop].n+"</em>. The gap is usually one loud thread pulling the sum around while the specialists see a different shape. Take the arithmetic as your door and the council as your warning.";
+ 778    }else if(!councilTop){
+ 779      verdict=engineTop;
+ 780      note="The council abstained. Not one seated agent found its domain loud enough in you to argue for a door \u2014 no dominant attachment pattern, no strong family pull, no wide inherited script, no lopsided regret. That is a real result and a fairly enviable one: it means nothing in your wiring is fighting you. The arithmetic still points to <em>"+DOOR[engineTop].n+"</em>, but it does so by a narrow margin over an ordinary person, not by pulling you away from a fault line. Choose with less fear than most people get to.";
+ 781    }else if(splits.length){
+ 782      verdict=engineTop;
+ 783      note="The council reached <em>"+DOOR[engineTop].n+"</em>, but not quietly. "+splits[0].a.name+" and "+splits[0].b.name+" want different things for you, and neither is wrong — they are simply protecting different parts of you. That tension does not resolve when you pick a door. It comes with you.";
+ 784    }else{
+ 785      verdict=engineTop;
+ 786      note="Rare: every seated agent points the same way. The arithmetic and the council agree on <em>"+DOOR[engineTop].n+"</em>. When a reading is this consistent, the risk stops being <em>which door</em> and becomes <em>whether you'll actually walk through it</em>.";
+ 787    }
+ 788  
+ 789    return {reports,seated,benched,routerNote,tally,councilTop,councilShare,
+ 790            dissent,engineTop,splits:splits.slice(0,2),verdict,note,
+ 791            vetoed:readiness.veto};
+ 792  }
+ 793  
+ 794  /* ── 5. RENDER ───────────────────────────────────────────────── */
+ 795  function go(fn){ stage.innerHTML=''; fn(); window.scrollTo({top:0,behavior:'instant'}); }
+ 796  function reveal(){ // stagger every .rv child
+ 797    stage.querySelectorAll('.rv').forEach((n,i)=>{ n.style.animationDelay=(i*0.14)+'s'; });
+ 798  }
+ 799  
+ 800  function scrIntro(){
+ 801    setMood('intro');
+ 802    stage.innerHTML=`
+ 803    <div style="padding-top:8vh">
+ 804      <div class="rv">${modeSwitchHTML()}</div>
+ 805      <div class="kicker rv">Impulse</div>
+ 806      <h1 class="rv">The<br><span style="color:var(--accent)">Bridge</span></h1>
+ 807      <p class="rv" style="font-family:var(--serif);font-style:italic;font-weight:300;font-size:1.08rem;color:var(--mut);margin-top:18px;letter-spacing:.02em">If you have lost your path in love, Impulse shows you the direction — not the path.</p>
+ 808      <div class="rule rv"></div>
+ 809      <p class="lead rv">Both doors lead to a room where something breaks.<br>
+ 810      This asks which breakage you can live inside.</p>
+ 811      <div style="height:28px"></div>
+ 812      <p class="muted rv">Love marriage fails through <em>disillusionment</em> — you chose from a peak, and peaks flatten. Arranged marriage fails through <em>resignation</em> — you never had the peak, so nothing flattens, and a slow question builds instead.</p>
+ 813      <div style="height:16px"></div>
+ 814      <p class="muted rv">Neither failure is worse. They are different shapes of pain, and people are not equally built for both. Thirty-six questions. About twelve minutes. There are no right answers. This is a tool for reflection: it shows you a pattern in your own answers, and it cannot predict how any marriage will turn out.</p>
+ 815      <div style="height:16px"></div>
+ 816      <p class="muted rv" style="font-size:.82rem;opacity:.7">The two threads of light behind this page are the two doors. They begin apart. Watch what they do as you answer.</p>
+ 817      <div style="height:40px"></div>
+ 818      <button class="btn rv" onclick="go(scrThreshold)">Cross</button>
+ 819    </div>`;
+ 820    reveal();
+ 821  }
+ 822  
+ 823  function scrThreshold(){
+ 824    S.name=''; S.gender=''; S.age=''; S.familyVolume=50; S.hist={rel:'',len:'',love:''};
+ 825    stage.innerHTML=`
+ 826    <div class="fade">
+ 827      <div class="kicker">Chapter Zero — The Threshold</div>
+ 828      <h2>Before anything else.</h2>
+ 829      <div class="rule"></div>
+ 830      <div class="field">
+ 831        <label for="nm">What should this reading call you</label>
+ 832        <input type="text" id="nm" placeholder="a name, or anything" autocomplete="off" maxlength="60">
+ 833      </div>
+ 834      <div class="field">
+ 835        <label id="lbl-gd">You are</label>
+ 836        <div class="chips" id="gd" role="group" aria-labelledby="lbl-gd">
+ 837          ${['A man','A woman','Neither / other'].map(g=>`<div class="chip" data-v="${g}" role="button" tabindex="0" aria-pressed="false">${g}</div>`).join('')}
+ 838        </div>
+ 839        <p class="tnote" style="margin-top:10px">Nothing in this engine is scored by gender. This only decides whose expectation you are reading against in Chapter IV.</p>
+ 840      </div>
+ 841      <div class="field">
+ 842        <label id="lbl-ag">Roughly</label>
+ 843        <div class="chips" id="ag" role="group" aria-labelledby="lbl-ag">
+ 844          ${['Under 22','22–26','27–31','32–37','38+'].map(g=>`<div class="chip" data-v="${g}" role="button" tabindex="0" aria-pressed="false">${g}</div>`).join('')}
+ 845        </div>
+ 846      </div>
+ 847      <div class="field">
+ 848        <label for="fv">How loudly does your family's opinion live in your head</label>
+ 849        <input type="range" id="fv" min="0" max="100" value="50" aria-label="How loudly does your family's opinion live in your head, from a distant radio to a voice in the room">
+ 850        <div class="ends"><span>a distant radio</span><span>a voice in the room</span></div>
+ 851      </div>
+ 852      ${histHTML(false)}
+ 853      <p class="tnote">A note before you begin: this reading — including whatever you type above — is saved to this browser, and, if cloud sync is enabled, to a shared archive only the admin can read. Nobody, including you, can edit or delete it afterwards. If you'd rather not be remembered, answer as anything but yourself.</p>
+ 854      <div style="height:26px"></div>
+ 855      <button class="btn" id="goB" disabled onclick="startPlay()">Begin</button>
+ 856    </div>`;
+ 857    const check=()=>{ el('goB').disabled = !(S.name && S.gender && S.age); };
+ 858    el('nm').oninput = e=>{ S.name=e.target.value.trim(); check(); };
+ 859    ['gd','ag'].forEach(id=>{
+ 860      el(id).querySelectorAll('.chip').forEach(c=>{
+ 861        const select=()=>{
+ 862          el(id).querySelectorAll('.chip').forEach(x=>{ x.classList.remove('sel'); x.setAttribute('aria-pressed','false'); });
+ 863          c.classList.add('sel'); c.setAttribute('aria-pressed','true');
+ 864          if(id==='gd') S.gender=c.dataset.v; else S.age=c.dataset.v;
+ 865          check();
+ 866        };
+ 867        c.onclick=select;
+ 868        c.onkeydown=e=>{ if(e.key==='Enter'||e.key===' '){ e.preventDefault(); select(); } };
+ 869      });
+ 870    });
+ 871    el('fv').oninput = e=>{ S.familyVolume=+e.target.value; };
+ 872    histWire();
+ 873  }
+ 874  
+ 875  function startPlay(){
+ 876    STARTED=true;
+ 877    S.T.KIN = clamp(S.T.KIN + (S.familyVolume-50)*0.20);
+ 878    buildRail(); el('rail').classList.add('on');
+ 879    chapterCard(0);
+ 880  }
+ 881  
+ 882  function chapterCard(ci){
+ 883    const c=CHAPTERS[ci];
+ 884    setMood(c.mood);
+ 885    el('chapmark').textContent='Chapter '+c.n;
+ 886    stage.innerHTML=`
+ 887    <div style="padding-top:10vh">
+ 888      <div class="chnum rv">${c.n}</div>
+ 889      <div class="kicker rv">Chapter ${c.n}</div>
+ 890      <h2 class="rv">${c.t}</h2>
+ 891      <div class="rule rv"></div>
+ 892      <p class="lead rv">${c.b}</p>
+ 893      <div style="height:40px"></div>
+ 894      <button class="btn rv" onclick="enterChapter(${ci})">Continue</button>
+ 895    </div>`;
+ 896    reveal();
+ 897  }
+ 898  
+ 899  let queue=[], qi=0, curChapter=0;
+ 900  function enterChapter(ci){
+ 901    curChapter=ci;
+ 902    if(ci===3){ mi=0; return go(mirrorScreen); }
+ 903    queue = Q.filter(q=>q.ch===ci); qi=0;
+ 904    go(qScreen);
+ 905  }
+ 906  
+ 907  function qScreen(){
+ 908    const q=queue[qi];
+ 909    stage.innerHTML=`
+ 910    <div style="padding-top:8vh">
+ 911      <div class="kicker rv">Chapter ${CHAPTERS[curChapter].n} · ${qi+1} of ${queue.length}</div>
+ 912      <p class="scene rv">${q.s}</p>
+ 913      <h3 class="rv" style="font-size:1.7rem;line-height:1.35;font-weight:300">${q.t}</h3>
+ 914      <div class="opts">
+ 915        ${q.o.map((o,i)=>`<button class="opt rv" onclick="pick(${i})">${o.t}</button>`).join('')}
+ 916      </div>
+ 917    </div>`;
+ 918    reveal();
+ 919  }
+ 920  
+ 921  function pick(i){
+ 922    const q=queue[qi];
+ 923    document.querySelectorAll('.opt')[i].classList.add('sel');
+ 924    apply(q.o[i].w);
+ 925    if(q.acc) S.acc[q.acc]=q.o[i].v;
+ 926    S.answers.push({q:q.t, a:q.o[i].t});
+ 927    answered++; progress();
+ 928    setTimeout(()=>{
+ 929      if(PLAY_MODE!=='classic') return;     // the reader switched to the 3D world meanwhile
+ 930      qi++;
+ 931      if(qi<queue.length) go(qScreen);
+ 932      else nextChapter();
+ 933    },360);
+ 934  }
+ 935  
+ 936  function nextChapter(){
+ 937    const order=[0,1,2,3,4,5];
+ 938    const pos=order.indexOf(curChapter);
+ 939    if(pos<order.length-1) chapterCard(order[pos+1]);
+ 940    else finish();
+ 941  }
+ 942  
+ 943  /* ── the mirror screen ───────────────────────────────────────── */
+ 944  let mi=0;
+ 945  function mirrorScreen(){
+ 946    const m=MIRROR[mi];
+ 947    el('chapmark').textContent='Chapter IV';
+ 948    stage.innerHTML=`
+ 949    <div style="padding-top:6vh">
+ 950      <div class="kicker rv">Chapter IV · The Mirror · ${mi+1} of ${MIRROR.length}</div>
+ 951      <p class="scene rv">${m.s}</p>
+ 952      <h3 class="rv" style="font-size:1.6rem;line-height:1.35;font-weight:300">${m.t}</h3>
+ 953      <div class="mirror rv">
+ 954        <div class="mrow a">
+ 955          <div class="mlab"><span class="who">What I actually want</span><span class="val" id="va"></span></div>
+ 956          <input type="range" id="sa" min="0" max="100" value="50" aria-label="What I actually want, from ${m.L} to ${m.R}">
+ 957          <div class="ends"><span>${m.L}</span><span>${m.R}</span></div>
+ 958        </div>
+ 959        <div class="mrow b">
+ 960          <div class="mlab"><span class="who">What's expected of ${expectedOf()}</span><span class="val" id="vb"></span></div>
+ 961          <input type="range" id="sb" min="0" max="100" value="50" aria-label="What's expected of ${expectedOf()}, from ${m.L} to ${m.R}">
+ 962          <div class="ends"><span>${m.L}</span><span>${m.R}</span></div>
+ 963        </div>
+ 964        <div class="gapviz">
+ 965          <div class="base"></div>
+ 966          <div class="span" id="gspan"></div>
+ 967          <div class="dot da" id="gda"></div>
+ 968          <div class="dot db" id="gdb"></div>
+ 969        </div>
+ 970        <div class="delta"><span id="dtxt">Move both. The gap between the two lights is the measurement.</span><b id="dval">—</b></div>
+ 971      </div>
+ 972      <div style="height:28px"></div>
+ 973      <button class="btn rv" onclick="mirrorNext()">Set</button>
+ 974    </div>`;
+ 975    reveal();
+ 976  
+ 977    const upd=()=>{
+ 978      const a=+el('sa').value, b=+el('sb').value, d=Math.abs(a-b);
+ 979      el('va').textContent=word(a); el('vb').textContent=word(b);
+ 980      el('dval').textContent=d;
+ 981      const lo=Math.min(a,b), hi=Math.max(a,b);
+ 982      el('gda').style.left=`calc(${a}% - 7px)`;
+ 983      el('gdb').style.left=`calc(${b}% - 7px)`;
+ 984      el('gspan').style.left=lo+'%';
+ 985      el('gspan').style.width=(hi-lo)+'%';
+ 986      el('gspan').style.opacity = d<6? .15 : 1;
+ 987      el('dtxt').textContent = d<8 ? 'Aligned. You want what you were taught to want — that is low friction, and it is a strength.'
+ 988        : d<25 ? 'A small gap. Manageable, but it will show up in the small decisions.'
+ 989        : d<45 ? 'A real gap. You are carrying a script that is not yours.'
+ 990        : 'A wide gap. Every decision here will be a negotiation with a room that is not present.';
+ 991    };
+ 992    el('sa').oninput=upd; el('sb').oninput=upd; upd();
+ 993  }
+ 994  const word=v=> v<15?'strongly left':v<38?'leaning left':v<62?'in the middle':v<85?'leaning right':'strongly right';
+ 995  // The Mirror, item by item (v3.0). Shown to every reader, not only to readers
+ 996  // with a wide gap: an aligned reading is a finding too, and the reader should
+ 997  // see where their own want and the expectation they carry sit, side by side.
+ 998  function mirrorCard(){
+ 999    if(!S.mirrors||!S.mirrors.length) return '';
+1000    const who=expectedOf(), gap=Math.round(S.T.PRS/1.55);
+1001    const bar=(v,c)=>`<span style="display:block;height:6px;border-radius:3px;background:rgba(128,128,128,.18);margin:3px 0"><i style="display:block;height:100%;width:${Math.round(v)}%;border-radius:3px;background:${c}"></i></span>`;
+1002    const rows=S.mirrors.map(m=>`<div style="margin:12px 0 4px">
+1003        <div style="font-size:.92em;line-height:1.35">${m.t} <b style="float:right;margin-left:8px">${Math.round(m.d)}</b></div>
+1004        ${bar(m.a,'#e0577a')}${bar(m.b,'#9d86e8')}</div>`).join('');
+1005    const lead = S.T.PRS>40
+1006      ? `<p>Across six mirrors, the average distance between <em>what you want</em> and <em>what you believe is expected of ${who}</em> was <em>${gap} points</em>. That gap is not an opinion about gender. It is a measurement of how much of your marriage decision is being made by someone who will not be at the wedding.</p>
+1007         <p>The widest gap you carried: <em>"${S.mirrors.slice().sort((a,b)=>b.d-a.d)[0].t}"</em></p>`
+1008      : `<p>Across six mirrors, what you want and what you believe is expected of ${who} sat an average of <em>${gap} points</em> apart. That is close. Whatever the content of the expectation, you are not carrying much distance from it, and that is a real source of calm.</p>`;
+1009    return `<div class="card"><div class="tag">The mirror — what it caught</div>${lead}
+1010      <p style="font-size:.85em;opacity:.8;margin-top:10px"><span style="color:#e0577a">■</span> what you want &nbsp; <span style="color:#9d86e8">■</span> what is expected of ${who} &nbsp; · number = the gap</p>
+1011      ${rows}</div>`;
+1012  }
+1013  function expectedOf(){
+1014    return S.gender==='A man'?'a man':S.gender==='A woman'?'a woman':'someone like you';
+1015  }
+1016  function mirrorNext(){
+1017    const m=MIRROR[mi], a=+el('sa').value, b=+el('sb').value;
+1018    S.mirrors.push({t:m.t,a,b,d:Math.abs(a-b)});
+1019    answered++; progress();
+1020    mi++;
+1021    if(mi<MIRROR.length) go(mirrorScreen);
+1022    else{
+1023      const avg = S.mirrors.reduce((s,x)=>s+x.d,0)/S.mirrors.length;
+1024      S.T.PRS = clamp(avg*1.55);
+1025      S.coh = clamp(S.coh - S.T.PRS*0.28);
+1026      paintRail();
+1027      nextChapter();
+1028    }
+1029  }
+1030  
+1031  /* ── 6. THE VERDICT ──────────────────────────────────────────── */
+1032  function radar(){
+1033    const cx=210,cy=190,R=140,n=THREADS.length;
+1034    const grid = LIGHT ? 'rgba(43,31,44,.16)' : 'rgba(255,255,255,.10)';
+1035    const pt=(i,r)=>{const a=-Math.PI/2+i*2*Math.PI/n;return[cx+Math.cos(a)*r,cy+Math.sin(a)*r];};
+1036    let g='';
+1037    [.25,.5,.75,1].forEach(f=>{
+1038      g+=`<polygon points="${THREADS.map((_,i)=>pt(i,R*f).join(',')).join(' ')}" fill="none" stroke="${grid}"/>`;
+1039    });
+1040    THREADS.forEach((t,i)=>{
+1041      const[x,y]=pt(i,R);
+1042      g+=`<line x1="${cx}" y1="${cy}" x2="${x}" y2="${y}" stroke="${grid}"/>`;
+1043      const[lx,ly]=pt(i,R+26);
+1044      g+=`<text x="${lx}" y="${ly}" fill="${tc(t)}" font-size="11.5" font-weight="600" font-family="Inter,sans-serif"
+1045          text-anchor="${lx>cx+6?'start':lx<cx-6?'end':'middle'}">${t.name.split(' ')[0]}</text>`;
+1046    });
+1047    const poly=THREADS.map((t,i)=>pt(i,R*S.T[t.k]/100).join(',')).join(' ');
+1048    g+=`<polygon class="shape" points="${poly}" fill="${LIGHT?'rgba(192,138,62,.20)':'rgba(217,168,96,.16)'}" stroke="var(--accent)" stroke-width="2"/>`;
+1049    THREADS.forEach((t,i)=>{const[x,y]=pt(i,R*S.T[t.k]/100);
+1050      g+=`<circle cx="${x}" cy="${y}" r="3.6" fill="${tc(t)}"/>`;});
+1051    const summary=THREADS.map(t=>t.name+' '+Math.round(S.T[t.k])).join(', ');
+1052    return `<svg class="radar" viewBox="-34 -6 488 396" role="img" aria-label="Radar chart of your eight threads: ${summary}">${g}</svg>`;
+1053  }
+1054  
+1055  const NOTE={
+1056    AUT:v=>v>65?'A life handed to you would never feel like it happened to you.':v<38?'You are not diminished by guidance — you are steadied by it.':'You want a say. You do not need the whole vote.',
+1057    KIN:v=>v>65?'You marry into a net, not a void. That net has weight, and weight is not the same as a cage.':v<38?'You are unusually free, and freedom of this kind is often the residue of a net that failed.':'Family matters to you at a normal, negotiable volume.',
+1058    ANX:v=>v>60?'You read silence as information. It usually is not.':v<35?'Silence does not frighten you. This is rarer than you think.':'Ordinary vigilance. Nothing to manage.',
+1059    AVO:v=>v>60?'Closeness registers as demand. You will need to consciously choose to stay in rooms.':v<35?'You move toward people under stress. This is the single most protective trait in this whole reading.':'You need some distance. Most people do.',
+1060    AMB:v=>v>65?'You can hold an open question without needing to close it. This is a real advantage in the long middle.':v<38?'The unresolved costs you something physical. Do not choose a path with a long undefined phase.':'You can sit with not-knowing, up to a point.',
+1061    REG:v=>v>62?'The unchosen door will haunt you. You have to choose.':v<38?'The wrong choice will haunt you more than the unmade one. You should be guided.':'Balanced. You will forgive yourself either way, eventually.',
+1062    PRS:v=>v>45?'You are carrying a loud inherited script. This is the cost line on your invoice.':v<18?'You want what you were taught to want, or you were taught very little. Low friction either way.':'A script exists. It is not running you.',
+1063    RDY:v=>v>65?'You are actually ready. Most people at this stage are not.':v<45?'Readiness is not desire. This number overrides everything above it.':'Roughly ready. A few things unsealed.'
+1064  };
+1065  
+1066  /* ── storage: every completed reading is archived ────────────── */
+1067  const STORE_KEY='bridge_records_v1';
+1068  
+1069  /* ── cloud database (Firebase Firestore, REST — no SDK needed) ──
+1070     Fill in projectId + apiKey from your Firebase project to enable
+1071     central storage. Leave empty and the game still works, local-only. */
+1072  const CLOUD={projectId:'impulse-e6a58',apiKey:'AIzaSyDAc0qT3UBcOvzQbSNbyg79wpRiTTTfldU'};
+1073  const cloudOn=()=>!!(CLOUD.projectId&&CLOUD.apiKey);
+1074  /* ── reliable delivery ──
+1075     A finished reading is posted to the archive at once (keepalive, so it still
+1076     goes if the tab is closing). If the post fails, the reading waits in an
+1077     outbox in this browser and is sent again on the next visit or as soon as the
+1078     connection returns. The reader is told plainly which of these happened. */
+1079  const OUTBOX_KEY='bridge_outbox_v1';
+1080  let SEND_STATE='';
+1081  const ARCH_TEXT={
+1082    sending:'Sending this reading to the central archive\u2026',
+1083    sent:'This reading was saved to the central archive.',
+1084    queued:'This reading is saved on this device and will be sent to the archive automatically the next time this page is opened with a connection.',
+1085    failed:'This reading could not be sent to the archive. Please check your connection and keep this page open for a moment.',
+1086    local:'This reading was saved on this device.'
+1087  };
+1088  function archNote(){ return ARCH_TEXT[SEND_STATE]||''; }
+1089  function noteSend(st){ SEND_STATE=st; document.querySelectorAll('.archnote').forEach(n=>{ n.textContent=archNote(); }); }
+1090  function outboxGet(){ try{ const a=JSON.parse(localStorage.getItem(OUTBOX_KEY)||'[]'); return Array.isArray(a)?a:[]; }catch(e){ return []; } }
+1091  function outboxSet(a){ try{ if(a.length) localStorage.setItem(OUTBOX_KEY,JSON.stringify(a)); else localStorage.removeItem(OUTBOX_KEY); return true; }catch(e){ return false; } }
+1092  function postRecord(rec){
+1093    return fetch('https://firestore.googleapis.com/v1/projects/'+CLOUD.projectId+
+1094          '/databases/(default)/documents/readings?documentId='+rec.id+'&key='+CLOUD.apiKey,{
+1095      method:'POST',headers:{'Content-Type':'application/json'},keepalive:true,
+1096      body:JSON.stringify({fields:{json:{stringValue:JSON.stringify(rec)},ts:{stringValue:rec.ts}}})
+1097    }).then(r=>{ if(r.ok||r.status===409) return true; throw new Error('HTTP '+r.status); });   // 409 = already in the archive
+1098  }
+1099  function sendToCloud(rec){
+1100    if(!cloudOn()){ noteSend('local'); return Promise.resolve(false); }
+1101    noteSend('sending');
+1102    return postRecord(rec)
+1103      .then(()=>{ outboxSet(outboxGet().filter(x=>x&&x.id!==rec.id)); noteSend('sent'); return true; })
+1104      .catch(()=>{ const ob=outboxGet().filter(x=>x&&x.id!==rec.id); ob.push(rec);
+1105                   noteSend(outboxSet(ob.slice(-50))?'queued':'failed'); return false; });
+1106  }
+1107  let flushing=false;
+1108  function flushOutbox(){
+1109    if(flushing||!cloudOn()) return;
+1110    const ob=outboxGet(); if(!ob.length) return;
+1111    flushing=true;
+1112    Promise.all(ob.map(rec=>postRecord(rec).then(()=>rec&&rec.id,()=>null))).then(ids=>{
+1113      const done=new Set(ids.filter(Boolean));
+1114      outboxSet(outboxGet().filter(x=>x&&!done.has(x.id)));
+1115      flushing=false;
+1116    });
+1117  }
+1118  window.addEventListener('online',flushOutbox);
+1119  function saveRecord(r,f,C){
+1120    try{
+1121      const rec={
+1122        id:'r'+Date.now().toString(36)+Math.random().toString(36).slice(2,6),
+1123        v:INSTRUMENT_VERSION, src:PLAY_MODE, switched:SWITCHES,
+1124        ts:new Date().toISOString(),
+1125        name:String(S.name||'').slice(0,60), gender:S.gender, age:S.age, familyVolume:S.familyVolume,   // capped: the database accepts readings under 20,000 characters
+1126        hist:histClean(S.hist),   // optional, never scored (v3.1)
+1127        T:{...S.T}, coh:Math.round(S.coh), external:S.external,
+1128        pct:{love:+r.pct.love.toFixed(2),arranged:+r.pct.arranged.toFixed(2),bridge:+r.pct.bridge.toFixed(2)},
+1129        rank:r.rank, gap:+r.gap.toFixed(2), conf:r.conf, fail:f.n,
+1130        mirrors:S.mirrors.map(m=>({t:m.t,a:m.a,b:m.b,d:m.d})),
+1131        answers:S.answers,
+1132        acc:S.acc,
+1133        council: C?{
+1134          routerNote:C.routerNote,
+1135          councilTop:C.councilTop, councilShare:C.councilShare,
+1136          dissent:C.dissent, vetoed:C.vetoed, note:C.note,
+1137          agents:C.reports.map(a=>({id:a.id,name:a.name,seated:a.seated,rel:a.rel,
+1138                                    lean:a.lean,conf:a.conf,veto:a.veto,
+1139                                    finding:a.finding,concern:a.concern})),
+1140          splits:C.splits.map(sp=>({a:sp.a.name,aLean:sp.a.lean,b:sp.b.name,bLean:sp.b.lean}))
+1141        }:null
+1142      };
+1143      // send first: a browser that blocks or fills its storage must still reach the archive
+1144      sendToCloud(rec);
+1145      try{ const all=JSON.parse(localStorage.getItem(STORE_KEY)||'[]'); all.push(rec); localStorage.setItem(STORE_KEY,JSON.stringify(all)); }catch(e){}
+1146      return true;
+1147    }catch(e){ return false; }
+1148  }
+1149  
+1150  
+1151  function councilPanel(C){
+1152    const chip=a=>a.veto?'<span class="lean lean-veto">VETO</span>'
+1153      :a.lean?`<span class="lean lean-${a.lean}">leans ${DOOR[a.lean].n}</span>`
+1154      :'<span class="lean lean-none">abstains</span>';
+1155    const card=a=>`
+1156      <div class="agent ${a.seated?'':'benched'}" style="border-left-color:${a.seated?agc(a):'var(--border)'}">
+1157        <div class="ahead"><span class="aname" style="color:${agc(a)}">${a.name} agent</span>${chip(a)}</div>
+1158        <div class="adom">${a.domain}${a.seated?'':' · consulted, not seated'}</div>
+1159        <div class="wbar"><i data-w="${a.rel}" style="background:${agc(a)}"></i></div>
+1160        <div class="wmeta"><span>relevance to you ${a.rel}</span><span>confidence ${a.conf}</span></div>
+1161        <p>${a.finding}</p>
+1162        <div class="aconcern"><b>What it is watching for</b>${a.concern}</div>
+1163      </div>`;
+1164    return `
+1165    <div class="card">
+1166      <div class="tag">The council · how the reading was decided</div>
+1167      <p class="muted" style="font-family:var(--sans);font-size:.9rem;line-height:1.7;margin-bottom:20px">
+1168        Five specialists read you separately, then a router and a synthesiser decide what to do with them. Each one only knows its own domain, so each is allowed to
+1169        reach a different conclusion — and the router decides which of them your particular answers
+1170        actually give something to weigh.</p>
+1171      <div class="aconcern" style="border-top:none;padding-top:0;margin-bottom:22px">
+1172        <b>Router</b>${C.routerNote}</div>
+1173      <div class="council">${C.reports.map(card).join('')}</div>
+1174    </div>
+1175  
+1176    ${C.splits.length?`<div class="card warn">
+1177      <div class="tag">Where they disagreed</div>
+1178      ${C.splits.map(sp=>`<div class="split">
+1179        <div class="vs">${sp.a.name}
+1180          <span>WANTS</span> <em>${sp.a.lean?DOOR[sp.a.lean].n:'—'}</em>
+1181          <span>·</span> ${sp.b.name}
+1182          <span>WANTS</span> <em>${sp.b.lean?DOOR[sp.b.lean].n:'—'}</em></div>
+1183        <p class="muted" style="font-size:.88rem;line-height:1.7">Neither is wrong. They are protecting
+1184        different parts of you — ${sp.a.name.toLowerCase()} guards ${sp.a.id==='kinship'?'your place in the room':sp.a.id==='attachment'?'how safe you feel up close':sp.a.id==='mirror'?'the cost of the script you carry':sp.a.id==='regret'?'the sentence you will say at fifty':'your footing'}, ${sp.b.name.toLowerCase()} guards ${sp.b.id==='kinship'?'your place in the room':sp.b.id==='attachment'?'how safe you feel up close':sp.b.id==='mirror'?'the cost of the script you carry':sp.b.id==='regret'?'the sentence you will say at fifty':'your footing'}.</p>
+1185      </div>`).join('')}
+1186    </div>`:''}
+1187  
+1188    <div class="card ${C.dissent||C.vetoed?'warn':'good'}">
+1189      <div class="tag">The synthesiser</div>
+1190      ${C.councilTop?`<p class="muted" style="font-family:var(--sans);font-size:.86rem;margin-bottom:14px">
+1191        Weighted vote of the seated agents: <em>${DOOR[C.councilTop].n} ${C.councilShare}%</em>
+1192        &nbsp;·&nbsp; arithmetic engine: <em>${DOOR[C.engineTop].n}</em>
+1193        &nbsp;·&nbsp; ${C.dissent?'<span style="color:var(--rose)">they disagree</span>':'they agree'}</p>`:''}
+1194      <p>${C.note}</p>
+1195    </div>`;
+1196  }
+1197  
+1198  const ACC_EXPECT=['would not accept','would only tolerate','would come round to','would welcome'];
+1199  const ACC_MATTER=['does not matter to you','would be good to have but would not change much','matters a great deal, though you could live without it','is essential to your peace'];
+1200  function acceptanceCard(){
+1201    const e=S.acc.expected, m=S.acc.importance;
+1202    if(e===null||m===null) return '';
+1203    const tension = e<=1 && m>=2;
+1204    return `<div class="card ${tension?'warn':''}">
+1205        <div class="tag">Family acceptance \u2014 recorded, not scored</div>
+1206        <p>You expect that your family <em>${ACC_EXPECT[e]}</em> a partner you chose yourself, and you said their acceptance <em>${ACC_MATTER[m]}</em>.</p>
+1207        ${tension?`<p>That is the pairing to talk through before any door: you expect little acceptance, and you need a lot of it.</p>`:''}
+1208        <p class="muted" style="font-family:var(--sans);font-size:.9rem">These two answers do not change your door. They are kept because some research suggests that whether a family accepts a chosen partner matters to how the marriage feels afterwards.</p>
+1209      </div>`;
+1210  }
+1211  
+1212  function finish(){
+1213    FINISHED=true;
+1214    el('chapmark').textContent='';
+1215    el('prog').firstElementChild.style.width='100%';
+1216    setMood('verdict'); braid=1; heart=1;
+1217    const r=score(), top=r.rank[0], second=r.rank[1], f=failure(top), ask=theAsk(top);
+1218    const T=S.T;
+1219    const C=convene(r);
+1220    const archived=saveRecord(r,f,C);
+1221  
+1222    const drivers=THREADS.filter(t=>['AUT','KIN','AMB','REG','PRS'].includes(t.k))
+1223      .map(t=>({...t,v:T[t.k],dev:Math.abs(T[t.k]-50)}))
+1224      .sort((a,b)=>b.dev-a.dev).slice(0,3);
+1225  
+1226    stage.innerHTML=`
+1227    <div class="slow" style="padding-top:5vh">
+1228      <div class="kicker" style="text-align:center">The Reading · ${S.name}</div>
+1229      <div class="seal">
+1230        <svg viewBox="0 0 120 120">
+1231          <circle class="ring2" cx="60" cy="60" r="52"/>
+1232          <circle class="ring" cx="60" cy="60" r="57"/>
+1233          <text x="60" y="76" text-anchor="middle">${DOOR[top].g}</text>
+1234        </svg>
+1235      </div>
+1236      <h2 style="text-align:center">Your door is<br><span style="color:var(--accent)">${DOOR[top].n}</span></h2>
+1237      <p class="muted" style="margin-top:12px;text-align:center">${DOOR[top].s} &nbsp;·&nbsp; confidence: <em>${r.conf}</em></p>
+1238      <div class="rule"></div>
+1239      <p class="lead">${DOOR[top].line}</p>
+1240  
+1241      <div class="doors">
+1242        ${r.rank.map(k=>`
+1243          <div class="door ${k===top?'win':''}">
+1244            <div class="dhead"><span class="dname">${DOOR[k].n}</span><span class="dpct">${Math.round(r.pct[k])}%</span></div>
+1245            <div class="dbar"><i data-w="${r.pct[k]*1.9}" style="background:${DOOR[k].c}"></i></div>
+1246            <div class="dsub">${DOOR[k].s}</div>
+1247          </div>`).join('')}
+1248      </div>
+1249      ${r.conf==='Split'?`<div class="card warn"><div class="tag">Split result</div>
+1250        <p>Your top two doors are within ${r.gap.toFixed(1)} points. That is not a measurement failure — it is the finding. You are genuinely two people on this question, and whichever door you take, the other one stays in the house with you. Read the failure mode below twice.</p></div>`:''}
+1251  
+1252      ${radar()}
 1253  
-1254      ${mirrorCard()}
-1255  
-1256      ${S.external?`<div class="card warn"><div class="tag">One more thing</div>
-1257        <p>You said the choice would change if nobody were watching. Everything in this reading still holds — but read it knowing that the person who answered these questions was not entirely alone in the room.</p></div>`:''}
-1258  
-1259      <div class="foot">
-1260        The two threads behind this page met tonight because you finished.<br>
-1261        This is not a prediction. It is a structured mirror — it told you what you already told it,<br>
-1262        arranged so you could finally see the shape.<br><br>
-1263        <span class="archnote" style="opacity:.75">${archNote()}</span><br>
-1264        <span class="pdfnote" style="opacity:.75">${PDF_NOTE||'Making a PDF copy of your reading\u2026'}</span><br>
-1265        <span style="opacity:.6">Impulse · The Bridge · ${new Date().getFullYear()}</span>
-1266      </div>
-1267  
-1268      <div class="acts">
-1269        <button class="btn" onclick="shareCard()" id="shareBtn">Share your result</button>
-1270        <button class="btn" onclick="downloadReadingPDF()">Download the PDF again</button>
-1271        <button class="btn ghost" onclick="location.reload()">Begin again</button>
-1272      </div>
-1273      <div style="height:60px"></div>
-1274    </div>`;
+1254      <div class="card">
+1255        <div class="tag">The eight threads</div>
+1256        <div class="tlist">
+1257          ${THREADS.map(t=>`
+1258            <div>
+1259              <div class="trow">
+1260                <span class="tname">${t.name}</span>
+1261                <span class="tbar"><i data-w="${T[t.k]}" style="background:${tc(t)}"></i></span>
+1262                <span class="tval">${Math.round(T[t.k])}</span>
+1263              </div>
+1264              <div class="tnote" style="margin:-4px 0 8px">${NOTE[t.k](T[t.k])}</div>
+1265            </div>`).join('')}
+1266        </div>
+1267      </div>
+1268  
+1269      <div class="card">
+1270        <div class="tag">Why</div>
+1271        <p>Three threads decided this, in this order:</p>
+1272        ${drivers.map(d=>`<p><em>${d.name} — ${Math.round(d.v)}.</em> ${NOTE[d.k](d.v)}</p>`).join('')}
+1273        <p>Your runner-up is <em>${DOOR[second].n}</em>. That matters: under stress, people do not stay at their strongest door. They drift to their second.</p>
+1274      </div>
 1275  
-1276    autoPDF({r,top,f,C,ask});        // the PDF copy downloads by itself
-1277    setTimeout(()=>{
-1278      document.querySelectorAll('.dbar i, .tbar i, .wbar i').forEach(n=>{
-1279        n.style.width=Math.min(100,+n.dataset.w)+'%';
-1280      });
-1281    },260);
-1282  }
+1276      ${councilPanel(C)}
+1277  
+1278      <div class="card warn">
+1279        <div class="tag">Your failure mode</div>
+1280        <h3 style="margin-bottom:14px;color:var(--rose)">${f.n}</h3>
+1281        ${f.p.map(p=>`<p>${p}</p>`).join('')}
+1282      </div>
 1283  
-1284  /* ── 6b. THE PDF COPY─────────────────────────────────────────────
-1285     When a reading is complete, a PDF copy is made in the reader's own
-1286     browser and downloaded straight away: no button to press, nothing sent
-1287     anywhere. Each page is drawn on a canvas, so a name in any script prints
-1288     correctly, and the pages are wrapped in a small PDF written by hand. */
-1289  let PDF_URL=null, PDF_NAME='', PDF_DONE=false, PDF_NOTE='';
-1290  const PDF_W=1240, PDF_H=1754, PDF_M=110;
-1291  const PDF_COL={ink:'#2b1f2c',mut:'#574455',dim:'#6a5668',rose:'#a32d52',gold:'#8c5612',line:'#e6d6cf',track:'#efe4de',
-1292    love:'#d9496f',arranged:'#6a56a8',bridge:'#c08a3e'};
-1293  const PDF_SERIF="'Cormorant Garamond', Georgia, 'Times New Roman', serif", PDF_SANS="Inter, 'Segoe UI', Arial, sans-serif";
-1294  const plainText=s=>String(s==null?'':s).replace(/<br\s*\/?>/gi,' ').replace(/<[^>]+>/g,'')
-1295    .replace(/&nbsp;/g,' ').replace(/&lt;/g,'<').replace(/&gt;/g,'>').replace(/&quot;/g,'"').replace(/&#39;/g,"'").replace(/&amp;/g,'&')
-1296    .replace(/\s+/g,' ').trim();
+1284      <div class="card good">
+1285        <div class="tag">Your ask — what to actually look for</div>
+1286        ${ask.map(a=>`<p>${a}</p>`).join('')}
+1287      </div>
+1288  
+1289      <div class="card">
+1290        <div class="tag">The invoice</div>
+1291        <p>Every door has a price. Yours:</p>
+1292        <p><em>${INVOICE[top]}</em></p>
+1293        <p class="muted" style="font-family:var(--sans);font-size:.88rem">A reading that only lists benefits is flattery. This one isn't.</p>
+1294      </div>
+1295  
+1296      ${acceptanceCard()}
 1297  
-1298  /* the reading, laid out on A4 pages (150 dpi) */
-1299  function readingPages(res,mk){
-1300    mk=mk||((w,h)=>{ const c=document.createElement('canvas'); c.width=w; c.height=h; return c; });
-1301    const r=res.r, top=res.top, f=res.f, C=res.C, ask=res.ask||[], T=S.T, pages=[], CW=PDF_W-2*PDF_M, maxY=PDF_H-PDF_M-40;
-1302    let g=null, y=0;
-1303    function page(){
-1304      const c=mk(PDF_W,PDF_H); g=c.getContext('2d');
-1305      g.fillStyle='#fffaf6'; g.fillRect(0,0,PDF_W,PDF_H);
-1306      g.fillStyle=PDF_COL.rose; g.fillRect(0,0,PDF_W,14);
-1307      g.textAlign='left'; g.textBaseline='alphabetic'; y=PDF_M; pages.push(c);
-1308    }
-1309    const need=h=>{ if(!g||y+h>maxY) page(); };
-1310    function wrap(t,font,w){
-1311      g.font=font; const out=[];
-1312      let cur='';
-1313      for(const word of t.split(' ')){
-1314        const test=cur?cur+' '+word:word;
-1315        if(g.measureText(test).width>w&&cur){ out.push(cur); cur=word; } else cur=test;
-1316      }
-1317      if(cur) out.push(cur);
-1318      return out;
-1319    }
-1320    function text(t,o){
-1321      o=o||{}; t=plainText(t); if(!t) return;
-1322      const size=o.size||26, lh=size*(o.lh||1.45), indent=o.indent||0, color=o.color||PDF_COL.ink;
-1323      const font=((o.style||'')+' '+(o.weight||'400')+' '+size+'px '+(o.font||PDF_SERIF)).trim();
-1324      if(!g) page();
-1325      for(const ln of wrap(t,font,CW-indent)){ need(lh); g.font=font; g.fillStyle=color; g.fillText(ln,PDF_M+indent,y+size); y+=lh; }
-1326      y+=(o.after===undefined?14:o.after);
-1327    }
-1328    function kicker(t){
-1329      need(120); y+=20;
-1330      g.font='600 18px '+PDF_SANS; g.fillStyle=PDF_COL.gold; g.fillText(t.toUpperCase(),PDF_M,y+18); y+=32;
-1331      g.fillStyle=PDF_COL.line; g.fillRect(PDF_M,y,CW,2); y+=22;
-1332    }
-1333    function bar(label,val,color,right,note){
-1334      need(60);
-1335      g.font='500 21px '+PDF_SANS; g.fillStyle=PDF_COL.ink; g.fillText(label,PDF_M,y+21);
-1336      g.textAlign='right'; g.fillText(right,PDF_M+CW,y+21); g.textAlign='left';
-1337      y+=32; g.fillStyle=PDF_COL.track; g.fillRect(PDF_M,y,CW,12);
-1338      g.fillStyle=color; g.fillRect(PDF_M,y,Math.max(0,Math.min(1,(+val||0)/100))*CW,12); y+=24;
-1339      if(note) text(note,{size:19,font:PDF_SANS,color:PDF_COL.mut,after:10});
-1340    }
-1341  
-1342    page();
-1343    g.font='600 18px '+PDF_SANS; g.fillStyle=PDF_COL.gold; g.fillText('IMPULSE · THE BRIDGE — YOUR READING',PDF_M,y+18); y+=44;
-1344    text(S.name||'Your reading',{size:46,weight:'600',lh:1.2,after:2});
-1345    text(new Date().toLocaleDateString(undefined,{day:'numeric',month:'long',year:'numeric'})+' · '+
-1346         (PLAY_MODE==='3d'?'3D world':'Questions view')+' · instrument v'+INSTRUMENT_VERSION,{size:20,font:PDF_SANS,color:PDF_COL.dim,after:30});
-1347    text('Your door is',{size:30,color:PDF_COL.mut,after:0});
-1348    text(DOOR[top].n,{size:66,weight:'600',color:PDF_COL.rose,lh:1.15,after:6});
-1349    text(DOOR[top].s+' · confidence: '+r.conf,{size:21,font:PDF_SANS,color:PDF_COL.mut,after:18});
-1350    text(DOOR[top].line,{size:27,style:'italic',after:8});
-1351  
-1352    kicker('The three doors');
-1353    r.rank.forEach(k=>bar(DOOR[k].n+' — '+DOOR[k].s,r.pct[k],PDF_COL[k],Math.round(r.pct[k])+'%'));
-1354    if(r.conf==='Split') text('Your top two doors are within '+r.gap.toFixed(1)+' points. That is not a measurement failure — it is the finding: whichever door you take, the other one stays in the house with you.',{size:22,color:PDF_COL.mut});
-1355  
-1356    kicker('The eight threads');
-1357    THREADS.forEach(t=>bar(t.name,T[t.k],t.cl||t.c,String(Math.round(T[t.k])),NOTE[t.k](T[t.k])));
-1358  
-1359    kicker('Why');
-1360    THREADS.filter(t=>['AUT','KIN','AMB','REG','PRS'].includes(t.k)).map(t=>({...t,v:T[t.k],dev:Math.abs(T[t.k]-50)}))
-1361      .sort((a,b)=>b.dev-a.dev).slice(0,3).forEach(d=>text(d.name+' — '+Math.round(d.v)+'. '+NOTE[d.k](d.v)));
-1362    text('Your runner-up is '+DOOR[r.rank[1]].n+'. Under stress, people do not stay at their strongest door. They drift to their second.');
-1363  
-1364    kicker('Your failure mode');
-1365    text(f.n,{size:32,weight:'600',color:PDF_COL.rose,after:6});
-1366    (f.p||[]).forEach(p=>text(p));
-1367  
-1368    kicker('Your ask — what to actually look for');
-1369    ask.forEach(a=>text('•  '+plainText(a)));
-1370  
-1371    kicker('The invoice');
-1372    text(INVOICE[top],{style:'italic'});
-1373  
-1374    if(S.acc&&S.acc.expected!=null&&S.acc.importance!=null){
-1375      kicker('Family acceptance — recorded, not scored');
-1376      text('You expect that your family '+ACC_EXPECT[S.acc.expected]+' a partner you chose yourself, and you said their acceptance '+ACC_MATTER[S.acc.importance]+'.');
-1377    }
-1378  
-1379    kicker('Readiness — asked separately, on purpose');
-1380    text(Math.round(T.RDY)+' / 100. '+NOTE.RDY(T.RDY));
-1381  
-1382    if(S.mirrors&&S.mirrors.length){
-1383      kicker('The mirror — what you want, and what is expected of '+expectedOf());
-1384      S.mirrors.forEach(m=>{
-1385        need(150);
-1386        text(m.t,{size:22,font:PDF_SERIF,weight:'600',after:4});
-1387        bar('What you want',m.a,PDF_COL.love,String(m.a));
-1388        bar('What is expected',m.b,PDF_COL.arranged,m.b+'  ·  gap '+m.d);
-1389        y+=8;
-1390      });
+1298      <div class="card ${T.RDY<45?'warn':'good'}">
+1299        <div class="tag">Readiness — asked separately, on purpose</div>
+1300        <p><em>${Math.round(T.RDY)} / 100.</em> ${NOTE.RDY(T.RDY)}</p>
+1301        ${T.RDY<45?`<p>Readiness and path are different questions, and almost every tool in this space confuses them. You can be a textbook ${DOOR[top].n} temperament and be completely unready to marry anyone. That is where you are. It is not a flaw. It is a date on a calendar you have not reached.</p>`
+1302        :`<p>Path tells you which door. Readiness tells you whether to walk through it this year. Yours says you can.</p>`}
+1303      </div>
+1304  
+1305      ${mirrorCard()}
+1306  
+1307      ${S.external?`<div class="card warn"><div class="tag">One more thing</div>
+1308        <p>You said the choice would change if nobody were watching. Everything in this reading still holds — but read it knowing that the person who answered these questions was not entirely alone in the room.</p></div>`:''}
+1309  
+1310      <div class="foot">
+1311        The two threads behind this page met tonight because you finished.<br>
+1312        This is not a prediction. It is a structured mirror — it told you what you already told it,<br>
+1313        arranged so you could finally see the shape.<br><br>
+1314        <span class="archnote" style="opacity:.75">${archNote()}</span><br>
+1315        <span class="pdfnote" style="opacity:.75">${PDF_NOTE||'Making a PDF copy of your reading\u2026'}</span><br>
+1316        <span style="opacity:.6">Impulse · The Bridge · ${new Date().getFullYear()}</span>
+1317      </div>
+1318  
+1319      <div class="acts">
+1320        <button class="btn" onclick="shareCard()" id="shareBtn">Share your result</button>
+1321        <button class="btn" onclick="downloadReadingPDF()">Download the PDF again</button>
+1322        <button class="btn ghost" onclick="location.reload()">Begin again</button>
+1323      </div>
+1324      <div style="height:60px"></div>
+1325    </div>`;
+1326  
+1327    autoPDF({r,top,f,C,ask});        // the PDF copy downloads by itself
+1328    setTimeout(()=>{
+1329      document.querySelectorAll('.dbar i, .tbar i, .wbar i').forEach(n=>{
+1330        n.style.width=Math.min(100,+n.dataset.w)+'%';
+1331      });
+1332    },260);
+1333  }
+1334  
+1335  /* ── 6b. THE PDF COPY─────────────────────────────────────────────
+1336     When a reading is complete, a PDF copy is made in the reader's own
+1337     browser and downloaded straight away: no button to press, nothing sent
+1338     anywhere. Each page is drawn on a canvas, so a name in any script prints
+1339     correctly, and the pages are wrapped in a small PDF written by hand. */
+1340  let PDF_URL=null, PDF_NAME='', PDF_DONE=false, PDF_NOTE='';
+1341  const PDF_W=1240, PDF_H=1754, PDF_M=110;
+1342  const PDF_COL={ink:'#2b1f2c',mut:'#574455',dim:'#6a5668',rose:'#a32d52',gold:'#8c5612',line:'#e6d6cf',track:'#efe4de',
+1343    love:'#d9496f',arranged:'#6a56a8',bridge:'#c08a3e'};
+1344  const PDF_SERIF="'Cormorant Garamond', Georgia, 'Times New Roman', serif", PDF_SANS="Inter, 'Segoe UI', Arial, sans-serif";
+1345  const plainText=s=>String(s==null?'':s).replace(/<br\s*\/?>/gi,' ').replace(/<[^>]+>/g,'')
+1346    .replace(/&nbsp;/g,' ').replace(/&lt;/g,'<').replace(/&gt;/g,'>').replace(/&quot;/g,'"').replace(/&#39;/g,"'").replace(/&amp;/g,'&')
+1347    .replace(/\s+/g,' ').trim();
+1348  
+1349  /* the reading, laid out on A4 pages (150 dpi) */
+1350  function readingPages(res,mk){
+1351    mk=mk||((w,h)=>{ const c=document.createElement('canvas'); c.width=w; c.height=h; return c; });
+1352    const r=res.r, top=res.top, f=res.f, C=res.C, ask=res.ask||[], T=S.T, pages=[], CW=PDF_W-2*PDF_M, maxY=PDF_H-PDF_M-40;
+1353    let g=null, y=0;
+1354    function page(){
+1355      const c=mk(PDF_W,PDF_H); g=c.getContext('2d');
+1356      g.fillStyle='#fffaf6'; g.fillRect(0,0,PDF_W,PDF_H);
+1357      g.fillStyle=PDF_COL.rose; g.fillRect(0,0,PDF_W,14);
+1358      g.textAlign='left'; g.textBaseline='alphabetic'; y=PDF_M; pages.push(c);
+1359    }
+1360    const need=h=>{ if(!g||y+h>maxY) page(); };
+1361    function wrap(t,font,w){
+1362      g.font=font; const out=[];
+1363      let cur='';
+1364      for(const word of t.split(' ')){
+1365        const test=cur?cur+' '+word:word;
+1366        if(g.measureText(test).width>w&&cur){ out.push(cur); cur=word; } else cur=test;
+1367      }
+1368      if(cur) out.push(cur);
+1369      return out;
+1370    }
+1371    function text(t,o){
+1372      o=o||{}; t=plainText(t); if(!t) return;
+1373      const size=o.size||26, lh=size*(o.lh||1.45), indent=o.indent||0, color=o.color||PDF_COL.ink;
+1374      const font=((o.style||'')+' '+(o.weight||'400')+' '+size+'px '+(o.font||PDF_SERIF)).trim();
+1375      if(!g) page();
+1376      for(const ln of wrap(t,font,CW-indent)){ need(lh); g.font=font; g.fillStyle=color; g.fillText(ln,PDF_M+indent,y+size); y+=lh; }
+1377      y+=(o.after===undefined?14:o.after);
+1378    }
+1379    function kicker(t){
+1380      need(120); y+=20;
+1381      g.font='600 18px '+PDF_SANS; g.fillStyle=PDF_COL.gold; g.fillText(t.toUpperCase(),PDF_M,y+18); y+=32;
+1382      g.fillStyle=PDF_COL.line; g.fillRect(PDF_M,y,CW,2); y+=22;
+1383    }
+1384    function bar(label,val,color,right,note){
+1385      need(60);
+1386      g.font='500 21px '+PDF_SANS; g.fillStyle=PDF_COL.ink; g.fillText(label,PDF_M,y+21);
+1387      g.textAlign='right'; g.fillText(right,PDF_M+CW,y+21); g.textAlign='left';
+1388      y+=32; g.fillStyle=PDF_COL.track; g.fillRect(PDF_M,y,CW,12);
+1389      g.fillStyle=color; g.fillRect(PDF_M,y,Math.max(0,Math.min(1,(+val||0)/100))*CW,12); y+=24;
+1390      if(note) text(note,{size:19,font:PDF_SANS,color:PDF_COL.mut,after:10});
 1391    }
 1392  
-1393    if(C&&C.note){ kicker('The council'); text(C.note,{size:23}); }
-1394  
-1395    need(120); y+=24;
-1396    text('This is a tool for reflection. It shows a pattern in your own answers; it cannot predict how any marriage will turn out.',{size:20,font:PDF_SANS,color:PDF_COL.dim});
-1397  
-1398    pages.forEach((c,i)=>{
-1399      const x=c.getContext('2d');
-1400      x.font='400 17px '+PDF_SANS; x.fillStyle=PDF_COL.dim; x.textAlign='center';
-1401      x.fillText('Impulse · The Bridge · mohammadgousuddin.github.io/impulse · page '+(i+1)+' of '+pages.length,PDF_W/2,PDF_H-62);
-1402      x.textAlign='left';
-1403    });
-1404    return pages;
-1405  }
+1393    page();
+1394    g.font='600 18px '+PDF_SANS; g.fillStyle=PDF_COL.gold; g.fillText('IMPULSE · THE BRIDGE — YOUR READING',PDF_M,y+18); y+=44;
+1395    text(S.name||'Your reading',{size:46,weight:'600',lh:1.2,after:2});
+1396    text(new Date().toLocaleDateString(undefined,{day:'numeric',month:'long',year:'numeric'})+' · '+
+1397         (PLAY_MODE==='3d'?'3D world':'Questions view')+' · instrument v'+INSTRUMENT_VERSION,{size:20,font:PDF_SANS,color:PDF_COL.dim,after:30});
+1398    text('Your door is',{size:30,color:PDF_COL.mut,after:0});
+1399    text(DOOR[top].n,{size:66,weight:'600',color:PDF_COL.rose,lh:1.15,after:6});
+1400    text(DOOR[top].s+' · confidence: '+r.conf,{size:21,font:PDF_SANS,color:PDF_COL.mut,after:18});
+1401    text(DOOR[top].line,{size:27,style:'italic',after:8});
+1402  
+1403    kicker('The three doors');
+1404    r.rank.forEach(k=>bar(DOOR[k].n+' — '+DOOR[k].s,r.pct[k],PDF_COL[k],Math.round(r.pct[k])+'%'));
+1405    if(r.conf==='Split') text('Your top two doors are within '+r.gap.toFixed(1)+' points. That is not a measurement failure — it is the finding: whichever door you take, the other one stays in the house with you.',{size:22,color:PDF_COL.mut});
 1406  
-1407  /* a minimal PDF: one full-page JPEG per page */
-1408  function pdfFromCanvases(pages){
-1409    const enc=new TextEncoder(), parts=[], offs=[]; let len=0;
-1410    const push=x=>{ const b=typeof x==='string'?enc.encode(x):x; parts.push(b); len+=b.length; };
-1411    const obj=(n,body)=>{ offs[n]=len; push(n+' 0 obj\n'); body(); push('\nendobj\n'); };
-1412    push('%PDF-1.4\n%âãÏÓ\n');
-1413    const n=pages.length, kids=[];
-1414    for(let i=0;i<n;i++) kids.push((3+i*3)+' 0 R');
-1415    obj(1,()=>push('<< /Type /Catalog /Pages 2 0 R >>'));
-1416    obj(2,()=>push('<< /Type /Pages /Kids ['+kids.join(' ')+'] /Count '+n+' >>'));
-1417    pages.forEach((c,i)=>{
-1418      const pn=3+i*3, im=pn+1, cs=pn+2;
-1419      const bin=atob(c.toDataURL('image/jpeg',0.86).split(',')[1]), jpg=new Uint8Array(bin.length);
-1420      for(let k=0;k<bin.length;k++) jpg[k]=bin.charCodeAt(k);
-1421      const content='q 595.28 0 0 841.89 0 0 cm /Im'+i+' Do Q';
-1422      obj(pn,()=>push('<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595.28 841.89] /Resources << /XObject << /Im'+i+' '+im+' 0 R >> >> /Contents '+cs+' 0 R >>'));
-1423      obj(im,()=>{ push('<< /Type /XObject /Subtype /Image /Width '+c.width+' /Height '+c.height+' /ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /DCTDecode /Length '+jpg.length+' >>\nstream\n'); push(jpg); push('\nendstream'); });
-1424      obj(cs,()=>push('<< /Length '+content.length+' >>\nstream\n'+content+'\nendstream'));
-1425    });
-1426    const total=3+n*3, xref=len;
-1427    let x='xref\n0 '+total+'\n0000000000 65535 f \n';
-1428    for(let k=1;k<total;k++) x+=String(offs[k]).padStart(10,'0')+' 00000 n \n';
-1429    push(x+'trailer\n<< /Size '+total+' /Root 1 0 R /Info << /Title (Impulse - Your Reading) /Producer (Impulse) >> >>\nstartxref\n'+xref+'\n%%EOF\n');
-1430    return new Blob(parts,{type:'application/pdf'});
-1431  }
+1407    kicker('The eight threads');
+1408    THREADS.forEach(t=>bar(t.name,T[t.k],t.cl||t.c,String(Math.round(T[t.k])),NOTE[t.k](T[t.k])));
+1409  
+1410    kicker('Why');
+1411    THREADS.filter(t=>['AUT','KIN','AMB','REG','PRS'].includes(t.k)).map(t=>({...t,v:T[t.k],dev:Math.abs(T[t.k]-50)}))
+1412      .sort((a,b)=>b.dev-a.dev).slice(0,3).forEach(d=>text(d.name+' — '+Math.round(d.v)+'. '+NOTE[d.k](d.v)));
+1413    text('Your runner-up is '+DOOR[r.rank[1]].n+'. Under stress, people do not stay at their strongest door. They drift to their second.');
+1414  
+1415    kicker('Your failure mode');
+1416    text(f.n,{size:32,weight:'600',color:PDF_COL.rose,after:6});
+1417    (f.p||[]).forEach(p=>text(p));
+1418  
+1419    kicker('Your ask — what to actually look for');
+1420    ask.forEach(a=>text('•  '+plainText(a)));
+1421  
+1422    kicker('The invoice');
+1423    text(INVOICE[top],{style:'italic'});
+1424  
+1425    if(S.acc&&S.acc.expected!=null&&S.acc.importance!=null){
+1426      kicker('Family acceptance — recorded, not scored');
+1427      text('You expect that your family '+ACC_EXPECT[S.acc.expected]+' a partner you chose yourself, and you said their acceptance '+ACC_MATTER[S.acc.importance]+'.');
+1428    }
+1429  
+1430    kicker('Readiness — asked separately, on purpose');
+1431    text(Math.round(T.RDY)+' / 100. '+NOTE.RDY(T.RDY));
 1432  
-1433  function notePDF(t){ PDF_NOTE=t; document.querySelectorAll('.pdfnote').forEach(n=>{ n.textContent=t; }); }
-1434  function downloadReadingPDF(){
-1435    if(!PDF_URL) return;
-1436    const a=document.createElement('a'); a.href=PDF_URL; a.download=PDF_NAME; a.rel='noopener';
-1437    document.body.appendChild(a); a.click(); a.remove();
-1438  }
-1439  /* called once, when the reading is complete */
-1440  function autoPDF(res){
-1441    if(PDF_DONE) return; PDF_DONE=true;
-1442    const make=()=>{
-1443      try{
-1444        const blob=pdfFromCanvases(readingPages(res));
-1445        if(PDF_URL) URL.revokeObjectURL(PDF_URL);
-1446        PDF_URL=URL.createObjectURL(blob);
-1447        const safe=String(S.name||'').replace(/[^\p{L}\p{N}]+/gu,'-').replace(/^-+|-+$/g,'').slice(0,40)||'reading';
-1448        PDF_NAME='Impulse-reading-'+safe+'-'+new Date().toISOString().slice(0,10)+'.pdf';
-1449        downloadReadingPDF();
-1450        notePDF('A PDF copy of your reading has been saved to your downloads.');
-1451      }catch(e){
-1452        notePDF('A PDF copy could not be made on this device. You can still print this page to save it.');
-1453      }
-1454    };
-1455    const ready=document.fonts&&document.fonts.ready?document.fonts.ready:Promise.resolve();
-1456    ready.then(make,make);
-1457  }
-1458  /* ── end PDF COPY ── */
-1459  
-1460  /* ── 7. SHARE CARD ───────────────────────────────────────────── */
-1461  const DOOR_SOLID={love:'#e0577a',arranged:'#9d86e8',bridge:'#d9a860'};
-1462  
-1463  function roundRect(ctx,x,y,w,h,r){
-1464    ctx.beginPath();
-1465    ctx.moveTo(x+r,y);
-1466    ctx.arcTo(x+w,y,x+w,y+h,r);
-1467    ctx.arcTo(x+w,y+h,x,y+h,r);
-1468    ctx.arcTo(x,y+h,x,y,r);
-1469    ctx.arcTo(x,y,x+w,y,r);
-1470    ctx.closePath();
-1471  }
-1472  function drawSpaced(ctx,text,cx,y,font,color,spacing){
-1473    ctx.font=font; ctx.fillStyle=color; ctx.textAlign='left';
-1474    const chars=[...text];
-1475    const widths=chars.map(ch=>ctx.measureText(ch).width);
-1476    const total=widths.reduce((a,b)=>a+b,0)+spacing*(chars.length-1);
-1477    let x=cx-total/2;
-1478    chars.forEach((ch,i)=>{ ctx.fillText(ch,x,y); x+=widths[i]+spacing; });
-1479  }
-1480  
-1481  async function buildShareCanvas(){
-1482    const r=score(), top=r.rank[0], T=S.T;
-1483    const W=1080,H=1350;
-1484    const cv=document.createElement('canvas');
-1485    cv.width=W; cv.height=H;
-1486    const c=cv.getContext('2d');
-1487  
-1488    const bgGrad=c.createLinearGradient(0,0,0,H);
-1489    bgGrad.addColorStop(0,'#0d0716'); bgGrad.addColorStop(1,'#08040e');
-1490    c.fillStyle=bgGrad; c.fillRect(0,0,W,H);
-1491    const glow=(x,y,rad,col,a)=>{
-1492      const g=c.createRadialGradient(x,y,0,x,y,rad);
-1493      g.addColorStop(0,`rgba(${col},${a})`); g.addColorStop(1,'rgba(0,0,0,0)');
-1494      c.fillStyle=g; c.fillRect(0,0,W,H);
-1495    };
-1496    glow(W*0.12,H*0.04,700,'122,35,56',.35);
-1497    glow(W*0.92,H*0.97,650,'106,86,168',.3);
-1498  
-1499    try{ await document.fonts.ready; }catch(e){}
-1500  
-1501    const gold='#d9a860', ink='#f4ece6', mut='#cbb8c6', dim='#ad99aa';
-1502  
-1503    drawSpaced(c,'IMPULSE · THE BRIDGE',W/2,120,'500 22px Inter, sans-serif',gold,6);
-1504  
-1505    c.textAlign='center';
-1506    c.fillStyle=mut; c.font='italic 300 32px "Cormorant Garamond", serif';
-1507    c.fillText('Your door is',W/2,220);
-1508  
-1509    c.fillStyle=gold; c.font='300 118px "Cormorant Garamond", serif';
-1510    c.fillText(DOOR[top].n,W/2,340);
-1511  
-1512    c.fillStyle=mut; c.font='300 30px Inter, sans-serif';
-1513    c.fillText(DOOR[top].s+'  ·  confidence: '+r.conf,W/2,392);
-1514  
-1515    let y=490;
-1516    r.rank.forEach(k=>{
-1517      c.textAlign='left';
-1518      c.fillStyle= k===top? gold: mut;
-1519      c.font='300 36px "Cormorant Garamond", serif';
-1520      c.fillText(DOOR[k].n,90,y);
-1521      c.textAlign='right';
-1522      c.fillStyle=gold; c.font='300 36px "Cormorant Garamond", serif';
-1523      c.fillText(Math.round(r.pct[k])+'%',W-90,y);
-1524  
-1525      const barY=y+22, barW=W-180;
-1526      c.fillStyle='rgba(255,255,255,.08)';
-1527      roundRect(c,90,barY,barW,10,5); c.fill();
-1528      const frac=Math.min(1,(r.pct[k]*1.9)/100);
-1529      c.fillStyle=DOOR_SOLID[k];
-1530      roundRect(c,90,barY,barW*frac,10,5); c.fill();
-1531      y+=115;
-1532    });
-1533  
-1534    const drivers=THREADS.filter(t=>['AUT','KIN','AMB','REG','PRS'].includes(t.k))
-1535      .map(t=>({...t,v:T[t.k],dev:Math.abs(T[t.k]-50)}))
-1536      .sort((a,b)=>b.dev-a.dev).slice(0,3);
-1537  
-1538    y+=30;
-1539    c.textAlign='left';
-1540    c.fillStyle=gold; c.font='500 22px Inter, sans-serif';
-1541    c.fillText('WHY',90,y);
-1542    y+=54;
-1543    drivers.forEach(d=>{
-1544      c.fillStyle=ink; c.font='300 32px "Cormorant Garamond", serif';
-1545      c.fillText(d.name,90,y);
-1546      c.textAlign='right';
-1547      c.fillStyle=dim; c.font='300 32px "Cormorant Garamond", serif';
-1548      c.fillText(Math.round(d.v),W-90,y);
-1549      c.textAlign='left';
-1550      y+=58;
-1551    });
-1552  
-1553    c.textAlign='center';
-1554    c.fillStyle=dim; c.font='300 22px Inter, sans-serif';
-1555    c.fillText('A structured mirror for the love / arranged marriage question.',W/2,H-88);
-1556    c.fillStyle=gold; c.font='300 24px Inter, sans-serif';
-1557    c.fillText(location.hostname||'Impulse · The Bridge',W/2,H-50);
-1558  
-1559    return cv;
-1560  }
-1561  
-1562  async function shareCard(){
-1563    const btn=el('shareBtn');
-1564    const prevText=btn.textContent;
-1565    btn.disabled=true; btn.textContent='Preparing…';
-1566    try{
-1567      const cv=await buildShareCanvas();
-1568      await new Promise(resolve=>{
-1569        cv.toBlob(async blob=>{
-1570          const file=new File([blob],'impulse-the-bridge-result.png',{type:'image/png'});
-1571          if(navigator.canShare && navigator.canShare({files:[file]})){
-1572            try{ await navigator.share({files:[file],title:'Impulse — The Bridge',text:'My door: '+DOOR[score().rank[0]].n}); return resolve(); }
-1573            catch(e){ /* share cancelled or unsupported — fall through to download */ }
-1574          }
-1575          const url=URL.createObjectURL(blob);
-1576          const a=document.createElement('a');
-1577          a.href=url; a.download='impulse-the-bridge-result.png';
-1578          document.body.appendChild(a); a.click(); a.remove();
-1579          setTimeout(()=>URL.revokeObjectURL(url),4000);
-1580          resolve();
-1581        },'image/png');
-1582      });
-1583    } finally {
-1584      btn.disabled=false; btn.textContent=prevText;
-1585    }
-1586  }
-1587  
+1433    if(S.mirrors&&S.mirrors.length){
+1434      kicker('The mirror — what you want, and what is expected of '+expectedOf());
+1435      S.mirrors.forEach(m=>{
+1436        need(150);
+1437        text(m.t,{size:22,font:PDF_SERIF,weight:'600',after:4});
+1438        bar('What you want',m.a,PDF_COL.love,String(m.a));
+1439        bar('What is expected',m.b,PDF_COL.arranged,m.b+'  ·  gap '+m.d);
+1440        y+=8;
+1441      });
+1442    }
+1443  
+1444    if(C&&C.note){ kicker('The council'); text(C.note,{size:23}); }
+1445  
+1446    need(120); y+=24;
+1447    text('This is a tool for reflection. It shows a pattern in your own answers; it cannot predict how any marriage will turn out.',{size:20,font:PDF_SANS,color:PDF_COL.dim});
+1448  
+1449    pages.forEach((c,i)=>{
+1450      const x=c.getContext('2d');
+1451      x.font='400 17px '+PDF_SANS; x.fillStyle=PDF_COL.dim; x.textAlign='center';
+1452      x.fillText('Impulse · The Bridge · mohammadgousuddin.github.io/impulse · page '+(i+1)+' of '+pages.length,PDF_W/2,PDF_H-62);
+1453      x.textAlign='left';
+1454    });
+1455    return pages;
+1456  }
+1457  
+1458  /* a minimal PDF: one full-page JPEG per page */
+1459  function pdfFromCanvases(pages){
+1460    const enc=new TextEncoder(), parts=[], offs=[]; let len=0;
+1461    const push=x=>{ const b=typeof x==='string'?enc.encode(x):x; parts.push(b); len+=b.length; };
+1462    const obj=(n,body)=>{ offs[n]=len; push(n+' 0 obj\n'); body(); push('\nendobj\n'); };
+1463    push('%PDF-1.4\n%âãÏÓ\n');
+1464    const n=pages.length, kids=[];
+1465    for(let i=0;i<n;i++) kids.push((3+i*3)+' 0 R');
+1466    obj(1,()=>push('<< /Type /Catalog /Pages 2 0 R >>'));
+1467    obj(2,()=>push('<< /Type /Pages /Kids ['+kids.join(' ')+'] /Count '+n+' >>'));
+1468    pages.forEach((c,i)=>{
+1469      const pn=3+i*3, im=pn+1, cs=pn+2;
+1470      const bin=atob(c.toDataURL('image/jpeg',0.86).split(',')[1]), jpg=new Uint8Array(bin.length);
+1471      for(let k=0;k<bin.length;k++) jpg[k]=bin.charCodeAt(k);
+1472      const content='q 595.28 0 0 841.89 0 0 cm /Im'+i+' Do Q';
+1473      obj(pn,()=>push('<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595.28 841.89] /Resources << /XObject << /Im'+i+' '+im+' 0 R >> >> /Contents '+cs+' 0 R >>'));
+1474      obj(im,()=>{ push('<< /Type /XObject /Subtype /Image /Width '+c.width+' /Height '+c.height+' /ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /DCTDecode /Length '+jpg.length+' >>\nstream\n'); push(jpg); push('\nendstream'); });
+1475      obj(cs,()=>push('<< /Length '+content.length+' >>\nstream\n'+content+'\nendstream'));
+1476    });
+1477    const total=3+n*3, xref=len;
+1478    let x='xref\n0 '+total+'\n0000000000 65535 f \n';
+1479    for(let k=1;k<total;k++) x+=String(offs[k]).padStart(10,'0')+' 00000 n \n';
+1480    push(x+'trailer\n<< /Size '+total+' /Root 1 0 R /Info << /Title (Impulse - Your Reading) /Producer (Impulse) >> >>\nstartxref\n'+xref+'\n%%EOF\n');
+1481    return new Blob(parts,{type:'application/pdf'});
+1482  }
+1483  
+1484  function notePDF(t){ PDF_NOTE=t; document.querySelectorAll('.pdfnote').forEach(n=>{ n.textContent=t; }); }
+1485  function downloadReadingPDF(){
+1486    if(!PDF_URL) return;
+1487    const a=document.createElement('a'); a.href=PDF_URL; a.download=PDF_NAME; a.rel='noopener';
+1488    document.body.appendChild(a); a.click(); a.remove();
+1489  }
+1490  /* called once, when the reading is complete */
+1491  function autoPDF(res){
+1492    if(PDF_DONE) return; PDF_DONE=true;
+1493    const make=()=>{
+1494      try{
+1495        const blob=pdfFromCanvases(readingPages(res));
+1496        if(PDF_URL) URL.revokeObjectURL(PDF_URL);
+1497        PDF_URL=URL.createObjectURL(blob);
+1498        const safe=String(S.name||'').replace(/[^\p{L}\p{N}]+/gu,'-').replace(/^-+|-+$/g,'').slice(0,40)||'reading';
+1499        PDF_NAME='Impulse-reading-'+safe+'-'+new Date().toISOString().slice(0,10)+'.pdf';
+1500        downloadReadingPDF();
+1501        notePDF('A PDF copy of your reading has been saved to your downloads.');
+1502      }catch(e){
+1503        notePDF('A PDF copy could not be made on this device. You can still print this page to save it.');
+1504      }
+1505    };
+1506    const ready=document.fonts&&document.fonts.ready?document.fonts.ready:Promise.resolve();
+1507    ready.then(make,make);
+1508  }
+1509  /* ── end PDF COPY ── */
+1510  
+1511  /* ── 7. SHARE CARD ───────────────────────────────────────────── */
+1512  const DOOR_SOLID={love:'#e0577a',arranged:'#9d86e8',bridge:'#d9a860'};
+1513  
+1514  function roundRect(ctx,x,y,w,h,r){
+1515    ctx.beginPath();
+1516    ctx.moveTo(x+r,y);
+1517    ctx.arcTo(x+w,y,x+w,y+h,r);
+1518    ctx.arcTo(x+w,y+h,x,y+h,r);
+1519    ctx.arcTo(x,y+h,x,y,r);
+1520    ctx.arcTo(x,y,x+w,y,r);
+1521    ctx.closePath();
+1522  }
+1523  function drawSpaced(ctx,text,cx,y,font,color,spacing){
+1524    ctx.font=font; ctx.fillStyle=color; ctx.textAlign='left';
+1525    const chars=[...text];
+1526    const widths=chars.map(ch=>ctx.measureText(ch).width);
+1527    const total=widths.reduce((a,b)=>a+b,0)+spacing*(chars.length-1);
+1528    let x=cx-total/2;
+1529    chars.forEach((ch,i)=>{ ctx.fillText(ch,x,y); x+=widths[i]+spacing; });
+1530  }
+1531  
+1532  async function buildShareCanvas(){
+1533    const r=score(), top=r.rank[0], T=S.T;
+1534    const W=1080,H=1350;
+1535    const cv=document.createElement('canvas');
+1536    cv.width=W; cv.height=H;
+1537    const c=cv.getContext('2d');
+1538  
+1539    const bgGrad=c.createLinearGradient(0,0,0,H);
+1540    bgGrad.addColorStop(0,'#0d0716'); bgGrad.addColorStop(1,'#08040e');
+1541    c.fillStyle=bgGrad; c.fillRect(0,0,W,H);
+1542    const glow=(x,y,rad,col,a)=>{
+1543      const g=c.createRadialGradient(x,y,0,x,y,rad);
+1544      g.addColorStop(0,`rgba(${col},${a})`); g.addColorStop(1,'rgba(0,0,0,0)');
+1545      c.fillStyle=g; c.fillRect(0,0,W,H);
+1546    };
+1547    glow(W*0.12,H*0.04,700,'122,35,56',.35);
+1548    glow(W*0.92,H*0.97,650,'106,86,168',.3);
+1549  
+1550    try{ await document.fonts.ready; }catch(e){}
+1551  
+1552    const gold='#d9a860', ink='#f4ece6', mut='#cbb8c6', dim='#ad99aa';
+1553  
+1554    drawSpaced(c,'IMPULSE · THE BRIDGE',W/2,120,'500 22px Inter, sans-serif',gold,6);
+1555  
+1556    c.textAlign='center';
+1557    c.fillStyle=mut; c.font='italic 300 32px "Cormorant Garamond", serif';
+1558    c.fillText('Your door is',W/2,220);
+1559  
+1560    c.fillStyle=gold; c.font='300 118px "Cormorant Garamond", serif';
+1561    c.fillText(DOOR[top].n,W/2,340);
+1562  
+1563    c.fillStyle=mut; c.font='300 30px Inter, sans-serif';
+1564    c.fillText(DOOR[top].s+'  ·  confidence: '+r.conf,W/2,392);
+1565  
+1566    let y=490;
+1567    r.rank.forEach(k=>{
+1568      c.textAlign='left';
+1569      c.fillStyle= k===top? gold: mut;
+1570      c.font='300 36px "Cormorant Garamond", serif';
+1571      c.fillText(DOOR[k].n,90,y);
+1572      c.textAlign='right';
+1573      c.fillStyle=gold; c.font='300 36px "Cormorant Garamond", serif';
+1574      c.fillText(Math.round(r.pct[k])+'%',W-90,y);
+1575  
+1576      const barY=y+22, barW=W-180;
+1577      c.fillStyle='rgba(255,255,255,.08)';
+1578      roundRect(c,90,barY,barW,10,5); c.fill();
+1579      const frac=Math.min(1,(r.pct[k]*1.9)/100);
+1580      c.fillStyle=DOOR_SOLID[k];
+1581      roundRect(c,90,barY,barW*frac,10,5); c.fill();
+1582      y+=115;
+1583    });
+1584  
+1585    const drivers=THREADS.filter(t=>['AUT','KIN','AMB','REG','PRS'].includes(t.k))
+1586      .map(t=>({...t,v:T[t.k],dev:Math.abs(T[t.k]-50)}))
+1587      .sort((a,b)=>b.dev-a.dev).slice(0,3);
 1588  
+1589    y+=30;
+1590    c.textAlign='left';
+1591    c.fillStyle=gold; c.font='500 22px Inter, sans-serif';
+1592    c.fillText('WHY',90,y);
+1593    y+=54;
+1594    drivers.forEach(d=>{
+1595      c.fillStyle=ink; c.font='300 32px "Cormorant Garamond", serif';
+1596      c.fillText(d.name,90,y);
+1597      c.textAlign='right';
+1598      c.fillStyle=dim; c.font='300 32px "Cormorant Garamond", serif';
+1599      c.fillText(Math.round(d.v),W-90,y);
+1600      c.textAlign='left';
+1601      y+=58;
+1602    });
+1603  
+1604    c.textAlign='center';
+1605    c.fillStyle=dim; c.font='300 22px Inter, sans-serif';
+1606    c.fillText('A structured mirror for the love / arranged marriage question.',W/2,H-88);
+1607    c.fillStyle=gold; c.font='300 24px Inter, sans-serif';
+1608    c.fillText(location.hostname||'Impulse · The Bridge',W/2,H-50);
+1609  
+1610    return cv;
+1611  }
+1612  
+1613  async function shareCard(){
+1614    const btn=el('shareBtn');
+1615    const prevText=btn.textContent;
+1616    btn.disabled=true; btn.textContent='Preparing…';
+1617    try{
+1618      const cv=await buildShareCanvas();
+1619      await new Promise(resolve=>{
+1620        cv.toBlob(async blob=>{
+1621          const file=new File([blob],'impulse-the-bridge-result.png',{type:'image/png'});
+1622          if(navigator.canShare && navigator.canShare({files:[file]})){
+1623            try{ await navigator.share({files:[file],title:'Impulse — The Bridge',text:'My door: '+DOOR[score().rank[0]].n}); return resolve(); }
+1624            catch(e){ /* share cancelled or unsupported — fall through to download */ }
+1625          }
+1626          const url=URL.createObjectURL(blob);
+1627          const a=document.createElement('a');
+1628          a.href=url; a.download='impulse-the-bridge-result.png';
+1629          document.body.appendChild(a); a.click(); a.remove();
+1630          setTimeout(()=>URL.revokeObjectURL(url),4000);
+1631          resolve();
+1632        },'image/png');
+1633      });
+1634    } finally {
+1635      btn.disabled=false; btn.textContent=prevText;
+1636    }
+1637  }
+1638  
+1639  
 ```
 
 ---
@@ -3137,7 +3188,7 @@ Line numbers are for reference in discussion and are not part of the files. `ven
  737    el('b1').onclick=()=>{ tone(523.25,0,1,.05); scrThreshold(); };
  738  }
  739  function scrThreshold(){
- 740    S.name=''; S.gender=''; S.age=''; S.familyVolume=50;
+ 740    S.name=''; S.gender=''; S.age=''; S.familyVolume=50; S.hist={rel:'',len:'',love:''};
  741    showStage(`<div class="wrap">
  742      <div class="kicker">Chapter Zero — The Threshold</div>
  743      <h2 class="big">Before anything else.</h2>
@@ -3152,520 +3203,522 @@ Line numbers are for reference in discussion and are not part of the files. `ven
  752      <div class="field"><label for="fv">How loudly does your family's opinion live in your head</label>
  753        <input type="range" id="fv" min="0" max="100" value="50" aria-label="How loudly does your family's opinion live in your head, from a distant radio to a voice in the room">
  754        <div class="ends"><span>a distant radio</span><span>a voice in the room</span></div></div>
- 755      <p class="tnote">A note before you begin: this reading — including whatever you type above — is saved to this browser, and, if cloud sync is enabled, to a shared archive only the admin can read. Nobody, including you, can edit or delete it afterwards. If you'd rather not be remembered, answer as anything but yourself.</p>
- 756      <div class="acts"><button class="btn" id="goB" type="button" disabled>Begin the walk</button><button class="btn ghost" id="backB" type="button">Back</button></div>
- 757    </div>`);
- 758    const check=()=>{ el('goB').disabled = !(S.name && S.gender && S.age); };
- 759    el('nm').oninput=e=>{ S.name=e.target.value.trim(); check(); };
- 760    ['gd','ag'].forEach(id=>{
- 761      el(id).querySelectorAll('.chip').forEach(c=>{
- 762        const select=()=>{
- 763          el(id).querySelectorAll('.chip').forEach(x=>{ x.classList.remove('sel'); x.setAttribute('aria-pressed','false'); });
- 764          c.classList.add('sel'); c.setAttribute('aria-pressed','true');
- 765          if(id==='gd') S.gender=c.dataset.v; else S.age=c.dataset.v;
- 766          tone(659.25,0,.5,.025,'triangle'); check();
- 767        };
- 768        c.onclick=select;
- 769        c.onkeydown=e=>{ if(e.key==='Enter'||e.key===' '){ e.preventDefault(); select(); } };
- 770      });
- 771    });
- 772    el('fv').oninput=e=>{ S.familyVolume=+e.target.value; };
- 773    el('backB').onclick=scrIntro;
- 774    el('goB').onclick=startWalk;
- 775    el('nm').focus();
- 776  }
- 777  function startWalk(){
- 778    S.T.KIN = clamp(S.T.KIN + (S.familyVolume-50)*0.20);   // same as index.html startPlay()
- 779    STARTED=true; rail3d(); sfxDoor(); mode='busy';
- 780    fadeThrough(()=>{ hideStage(); goChapter(0); });
- 781  }
- 782  
- 783  /* ── chapters ────────────────────────────────────────────────── */
- 784  function goChapter(n,from){
- 785    ci=n; si=from||0; atDoors=false;
- 786    loadRoom(ROOMS[n]);
- 787    queue = n===3 ? MIRROR : Q.filter(q=>q.ch===n);
- 788    while(room.stations.length<queue.length){                       // safety: one heart per question, always
- 789      const lst=room.stations[room.stations.length-1]||room.spawn;
- 790      room.stations.push({x:-lst.x*.5,z:mix(lst.z,room.exit.z,.5)});
- 791    }
- 792    if(si>0){                                 // resuming after a switch: stand by the last heart answered
- 793      const p=room.stations[si-1]; P.x=p.x; P.z=p.z+1.4; collide();
- 794      for(let j=0;j<si;j++) bloom(room.stations[j].x,room.stations[j].z,[0xff6f91,0xffd08a,0xc9a4ff,0xff9db8][j%4]);
- 795    }
- 796    const c=CHAPTERS[n];
- 797    el('chapmark').textContent='Chapter '+c.n+' · '+c.t;
- 798    hud.classList.add('on'); mode='card'; hideGo();
- 799    showStage(`<div class="wrap" style="padding-top:14vh">
- 800      <div class="chnum">${c.n}</div><div class="kicker">Chapter ${c.n}</div>
- 801      <h2 class="big">${c.t}</h2><div class="rule"></div><p class="lead">${c.b}</p>
- 802      <p class="muted" style="margin-top:16px">${n===3
- 803        ?'Six mirrors line this hall. At each one you answer twice: once for what you want, and once for what is expected of '+expectedOf()+'.'
- 804        :(queue.length-si)+(si?' hearts are still waiting in this room.':' hearts are waiting in this room.')}</p>
- 805      <div class="acts"><button class="btn" id="enterB" type="button">Enter the room</button></div></div>`);
- 806    el('enterB').onclick=()=>{
- 807      hideStage(); mode='walk'; nextStation();
- 808      setHint(IS_TOUCH?'Walk with the circle, or tap the heart to glide to it.':'Walk to the glowing heart — or press <b>Space</b> to glide there.',6500);
- 809    };
- 810    el('enterB').focus();
- 811  }
- 812  function nextStation(){
- 813    if(si<queue.length){
- 814      const s=room.stations[si]; placeBeacon(s.x,s.z);
- 815      showGo('Go to the heart ➜',goTarget);
- 816    }else{
- 817      if(ci===5&&!RES) finalizeReading();          // the last item is answered: the reading is complete and saved now
- 818      placePortal(room.exit.x,room.exit.z,room.exit.yaw); sfxDoor();
- 819      showGo(ci<5?'Next room ➜':'To the doors ➜',goTarget);
- 820      setHint(ci<5?'The way on is open. Walk into the light.':'Your reading is saved, and a PDF copy is in your downloads. Walk into the light to open your door.',6000);
- 821    }
- 822  }
- 823  function goTarget(){
- 824    if(mode!=='walk') return;
- 825    if(beacon.on) glideTo(beacon.x,beacon.z,Math.max(.4,room.trig-.6));
- 826    else if(portal.on) glideTo(portal.x,portal.z,.3);
- 827  }
- 828  function openStation(){
- 829    glide=null; hideBeacon(); hideGo(); setHint(''); sfxOpen();
- 830    if(atDoors) return openDoor();
- 831    if(ci===3) return openMirror();
- 832    mode='ask'; curQ=queue[si]; answering=false;
- 833    const s=room.stations[si];
- 834    presentQuestion(Math.atan2(-(s.x-P.x),-(s.z-P.z)),true);
- 835  }
- 836  function presentQuestion(yaw,animate){
- 837    const q=curQ, s=room.stations[si];
- 838    el('capK').textContent='Chapter '+CHAPTERS[ci].n+' · '+(si+1)+' of '+queue.length;
- 839    el('capS').innerHTML=q.s||''; el('capT').innerHTML=q.t;
- 840    const L=el('capList');
- 841    if(listMode){
- 842      L.innerHTML=q.o.map((o,i)=>`<button class="opt" type="button" data-i="${i}"><b>${i+1}</b><span>${o.t}</span></button>`).join('');
- 843      L.classList.add('on'); L.querySelectorAll('.opt').forEach(b=>b.onclick=()=>answer(+b.dataset.i));
- 844      el('capHow').textContent='';
- 845      clearCards(); capEl.classList.add('on');
- 846      turnTo(yaw,-.12,.6);
- 847      setTimeout(()=>{ const f=L.querySelector('.opt'); if(f) f.focus({preventScroll:true}); },80);
- 848    }else{
- 849      L.innerHTML=''; L.classList.remove('on');
- 850      el('capHow').textContent=IS_TOUCH?'Tap the card that is most true.':'Click the card that is most true, or press 1, 2, 3 or 4.';
- 851      capEl.classList.add('on');
- 852      const topFrac=(capEl.getBoundingClientRect().height+66)/innerHeight;
- 853      const fit=spawnCards(q.o,topFrac,yaw,s,animate);
- 854      turnTo(yaw,fit.pitch,animate?.6:.01);
- 855    }
- 856  }
- 857  function answer(i){
- 858    if(mode!=='ask'||answering||!curQ||i<0||i>=curQ.o.length) return;
- 859    answering=true;
- 860    const q=curQ, o=q.o[i], s=room.stations[si];
- 861    /* identical to pick() in index.html, so a 3D reading and a classic one are scored the same way */
- 862    apply(o.w);
- 863    if(q.acc) S.acc[q.acc]=o.v;
- 864    S.answers.push({q:q.t, a:o.t});
- 865    answered++; progress();
- 866  
- 867    sfxPick(i);
- 868    el('capList').querySelectorAll('.opt').forEach((b,j)=>{ b.disabled=true; if(j===i) b.classList.add('sel'); });
- 869    const c=cards[i];
- 870    if(c){
- 871      const wp=new THREE.Vector3(); c.m.getWorldPosition(wp); burst(wp.x,wp.y,wp.z,0xff8fab,44);
- 872      cards.forEach((cc,j)=>{ cc.live=false; const y0=cc.m.position.y;
- 873        tween(j===i?.85:.45,k=>{ if(j===i){ cc.m.position.y=y0+k*.5; cc.m.scale.setScalar(1.07+k*.12); cc.gl.material.opacity=(1-k)*.8; } else cc.m.scale.setScalar(Math.max(.01,1-k)); cc.m.material.opacity=1-k; }); });
- 874    }else burst(s.x,1.6,s.z,0xff8fab,44);
- 875    bloom(s.x,s.z,[0xff6f91,0xffd08a,0xc9a4ff,0xff9db8][i%4]);
- 876    setTimeout(()=>{
- 877      capEl.classList.remove('on'); clearCards(); curQ=null; answering=false; si++;
- 878      mode='walk'; turnTo(P.yaw,0,.5); nextStation();
- 879    }, CALM?300:950);
- 880  }
- 881  
- 882  /* ── the mirror ──────────────────────────────────────────────── */
- 883  const mirZ=(m,v,span)=>m.z+(v/100-.5)*span*m.side;
- 884  function openMirror(){
- 885    mode='mirror'; answering=false;
- 886    const m=room.mirrors[si], q=MIRROR[si], x0=P.x, z0=P.z;
- 887    tween(.8,k=>{ P.x=mix(x0,m.stand.x,k); P.z=mix(z0,m.stand.z,k); });
- 888    turnTo(m.yaw,-.02,.8);
- 889    focus={x:m.wx-m.side*.6,y:3.1,z:m.z};
- 890    el('capK').textContent='Chapter IV · The Mirror · '+(si+1)+' of '+MIRROR.length;
- 891    el('capS').innerHTML=q.s; el('capT').innerHTML=q.t;
- 892    el('capList').innerHTML=''; el('capList').classList.remove('on'); el('capHow').textContent='';
- 893    capEl.classList.add('on');
- 894    mirEl.innerHTML=`
- 895      <div class="mrow a"><div class="mlab"><span class="who">What I actually want</span><span class="val" id="va"></span></div>
- 896        <input type="range" id="sa" min="0" max="100" value="50" aria-label="What I actually want, from ${q.L} to ${q.R}">
- 897        <div class="ends"><span>${q.L}</span><span>${q.R}</span></div></div>
- 898      <div class="mrow b"><div class="mlab"><span class="who">What's expected of ${expectedOf()}</span><span class="val" id="vb"></span></div>
- 899        <input type="range" id="sb" min="0" max="100" value="50" aria-label="What's expected of ${expectedOf()}, from ${q.L} to ${q.R}">
- 900        <div class="ends"><span>${q.L}</span><span>${q.R}</span></div></div>
- 901      <p id="dtxt"></p>
- 902      <div class="mfoot"><span class="tnote">Move both. The light between the two figures is the measurement: <b id="dval">0</b></span>
- 903        <button class="btn" id="setB" type="button">Set</button></div>`;
- 904    mirEl.classList.add('on');
- 905    [m.silA,m.silB].forEach(sl=>tween(.8,k=>sl.material.opacity=k*.88));
- 906    [m.orbA,m.orbB,m.gA,m.gB,m.beam].forEach(o=>o.visible=true);
- 907    el('sa').oninput=updMirror; el('sb').oninput=updMirror; el('setB').onclick=mirrorSet;
- 908    updMirror();
- 909    setTimeout(()=>{ const a=el('sa'); if(a) a.focus({preventScroll:true}); },120);
- 910  }
- 911  function updMirror(){
- 912    const m=room.mirrors[si]; if(!m||!el('sa')) return;
- 913    const a=+el('sa').value, b=+el('sb').value, d=Math.abs(a-b);
- 914    const za=mirZ(m,a,1.2), zb=mirZ(m,b,1.2);
- 915    m.silA.position.z=za; m.silB.position.z=zb;
- 916    m.orbA.position.z=m.gA.position.z=za; m.orbB.position.z=m.gB.position.z=zb;
- 917    m.beam.position.z=(za+zb)/2; m.beam.scale.z=Math.max(.01,Math.abs(za-zb)); m.beam.material.opacity=d<6?.15:.9;
- 918    el('va').textContent=word(a); el('vb').textContent=word(b); el('dval').textContent=d;
- 919    el('dtxt').textContent = d<8 ? 'Aligned. You want what you were taught to want — that is low friction, and it is a strength.'
- 920      : d<25 ? 'A small gap. Manageable, but it will show up in the small decisions.'
- 921      : d<45 ? 'A real gap. You are carrying a script that is not yours.'
- 922      : 'A wide gap. Every decision here will be a negotiation with a room that is not present.';
- 923  }
- 924  function mirrorSet(){
- 925    if(mode!=='mirror'||answering) return; answering=true;
- 926    const m=room.mirrors[si], q=MIRROR[si], a=+el('sa').value, b=+el('sb').value;
- 927    /* identical to mirrorNext() in index.html */
- 928    S.mirrors.push({t:q.t,a,b,d:Math.abs(a-b)});
- 929    answered++; progress();
- 930    if(S.mirrors.length===MIRROR.length){
- 931      const avg=S.mirrors.reduce((s,x)=>s+x.d,0)/S.mirrors.length;
- 932      S.T.PRS=clamp(avg*1.55);
- 933      S.coh=clamp(S.coh-S.T.PRS*0.28);
- 934      paintRail();
- 935    }
- 936    sfxPick(2); burst(m.wx-m.side*.4,2.4,m.z,0xffd08a,44);
- 937    tween(.9,k=>{ m.silA.material.opacity=.88*(1-k); m.silB.material.opacity=.88*(1-k); m.done.material.opacity=k*.9; },
- 938      ()=>[m.orbA,m.orbB,m.gA,m.gB,m.beam].forEach(o=>o.visible=false));
- 939    bloom(m.side*2.7,m.z,[0xff6f91,0xc9a4ff][si%2]);
- 940    setTimeout(()=>{ mirEl.classList.remove('on'); capEl.classList.remove('on'); answering=false; si++; mode='walk'; turnTo(0,0,.6); nextStation(); }, CALM?300:950);
- 941  }
- 942  
- 943  /* ── between rooms ───────────────────────────────────────────── */
- 944  function enterPortal(){
- 945    if(mode!=='walk') return;
- 946    mode='busy'; glide=null; hideGo(); setHint(''); sfxDoor();
- 947    fadeThrough(()=>{ hidePortal(); if(ci<5) goChapter(ci+1); else enterDoors(); });
- 948  }
- 949  
- 950  /* ── the doors ───────────────────────────────────────────────── */
- 951  function finalizeReading(){
- 952    const r=score(), top=r.rank[0], f=failure(top), C=convene(r);
- 953    FINISHED=true;
- 954    const archived=saveRecord(r,f,C);
- 955    RES={r,top,f,C,archived,ask:theAsk(top)};
- 956    setTimeout(()=>autoPDF(RES),400);   // the PDF copy downloads by itself, as soon as the reading is complete
- 957  }
- 958  function enterDoors(){
- 959    if(!RES) finalizeReading();
- 960    const {r,top,C}=RES;
- 961    el('prog').firstElementChild.style.width='100%'; braid=1;
- 962    ci=6; atDoors=true; queue=[]; si=0;
- 963    loadRoom(()=>roomVerdict(r,C.vetoed));
- 964    hideStage(); hud.classList.add('on');
- 965    el('chapmark').textContent='The Doors';
- 966    const w=room.win; room.stations=[{x:w.x*.74,z:w.z*.74}];
- 967    mode='walk'; placeBeacon(room.stations[0].x,room.stations[0].z);
- 968    showGo('Open my door ➜',goTarget);
- 969    setHint('Your door is lit: <b>'+DOOR[top].n+'</b>. Walk to it to open your reading.',7000);
- 970  }
- 971  function openDoor(){
- 972    mode='busy';
- 973    const w=room.win;
- 974    turnTo(Math.atan2(-(w.x-P.x),-(w.z-P.z)),.12,.7);
- 975    const open=RES.C.vetoed?-.32:-1.35;
- 976    tween(1.5,k=>{ w.piv.rotation.y=open*k; });
- 977    sfxDoor(); burst(w.x,2.2,w.z,DOOR_HEX[RES.top],70);
- 978    if(RES.C.vetoed) setHint('Not yet. Readiness holds this door for now — it is still yours.',3600);
- 979    setTimeout(()=>fadeThrough(showReading),RES.C.vetoed?2700:1800);
- 980  }
- 981  
- 982  /* ── the reading ─────────────────────────────────────────────── */
- 983  function showReading(){
- 984    mode='reading'; hud.classList.remove('on'); hideGo(); setHint('');
- 985    const {r,top,f,C,archived,ask}=RES, T=S.T, second=r.rank[1];
- 986    const drivers=THREADS.filter(t=>['AUT','KIN','AMB','REG','PRS'].includes(t.k))
- 987      .map(t=>({...t,v:T[t.k],dev:Math.abs(T[t.k]-50)})).sort((a,b)=>b.dev-a.dev).slice(0,3);
- 988    const e=S.acc.expected, mt=S.acc.importance, tension=e!==null&&mt!==null&&e<=1&&mt>=2;
- 989    const agent=a=>`<div class="agent" style="border-left-color:${a.seated?a.c:'rgba(255,255,255,.22)'}">
- 990        <div class="ahead" style="color:${a.c}">${a.name}<span>${a.veto?'holds the door shut':a.lean?'leans '+DOOR[a.lean].n:'abstains'} · ${a.seated?'seated':'consulted, not seated'} · relevance ${a.rel}</span></div>
- 991        <p>${a.finding}</p><p class="tnote" style="margin-top:6px">Watching for: ${a.concern}</p></div>`;
- 992    showStage(`<div class="wrap">
- 993      <div class="kicker">The Reading · ${S.name.replace(/</g,'&lt;')}</div>
- 994      <h2 class="big">Your door is<br><span>${DOOR[top].n}</span></h2>
- 995      <p class="muted" style="margin-top:10px">${DOOR[top].s} · confidence: <em>${r.conf}</em></p>
- 996      <div class="rule"></div>
- 997      <p class="lead">${DOOR[top].line}</p>
- 998  
- 999      <div class="card"><div class="tag">The three doors</div>
-1000        ${r.rank.map(k=>`<div class="door ${k===top?'win':''}"><div class="dhead"><span class="dname">${DOOR[k].n}</span><span>${Math.round(r.pct[k])}%</span></div>
-1001          <div class="dbar"><i data-w="${r.pct[k]*1.9}" style="background:${DOOR_CSS[k]}"></i></div><div class="dsub">${DOOR[k].s}</div></div>`).join('')}</div>
-1002      ${r.conf==='Split'?`<div class="card warn"><div class="tag">Split result</div><p>Your top two doors are within ${r.gap.toFixed(1)} points. That is not a measurement failure — it is the finding. You are genuinely two people on this question, and whichever door you take, the other one stays in the house with you.</p></div>`:''}
-1003  
-1004      <div class="card"><div class="tag">The eight threads</div>
-1005        ${THREADS.map(t=>`<div class="trow"><span>${t.name}</span><span class="tbar"><i data-w="${T[t.k]}" style="background:${t.c}"></i></span><span class="tval">${Math.round(T[t.k])}</span></div>
-1006          <div class="tnote" style="margin:2px 0 6px">${NOTE[t.k](T[t.k])}</div>`).join('')}</div>
-1007  
-1008      <div class="card"><div class="tag">Why</div>
-1009        <p>Three threads decided this, in this order:</p>
-1010        ${drivers.map(d=>`<p><em>${d.name} — ${Math.round(d.v)}.</em> ${NOTE[d.k](d.v)}</p>`).join('')}
-1011        <p>Your runner-up is <em>${DOOR[second].n}</em>. Under stress, people do not stay at their strongest door. They drift to their second.</p></div>
-1012  
-1013      <div class="card"><div class="tag">The council · how the reading was decided</div>
-1014        <p class="tnote">${C.routerNote}</p>
-1015        ${C.reports.map(agent).join('')}
-1016        <div class="tag" style="margin-top:16px">The synthesiser</div>
-1017        ${C.councilTop?`<p class="tnote">Weighted vote of the seated agents: ${DOOR[C.councilTop].n} ${C.councilShare}% · arithmetic engine: ${DOOR[C.engineTop].n} · ${C.dissent?'they disagree':'they agree'}</p>`:''}
-1018        <p>${C.note}</p></div>
-1019  
-1020      <div class="card warn"><div class="tag">Your failure mode</div><h3>${f.n}</h3>${f.p.map(p=>`<p>${p}</p>`).join('')}</div>
-1021      <div class="card good"><div class="tag">Your ask — what to actually look for</div>${ask.map(a=>`<p>${a}</p>`).join('')}</div>
-1022      <div class="card"><div class="tag">The invoice</div><p>Every door has a price. Yours:</p><p><em>${INVOICE[top]}</em></p></div>
-1023  
-1024      ${e!==null&&mt!==null?`<div class="card ${tension?'warn':''}"><div class="tag">Family acceptance — recorded, not scored</div>
-1025        <p>You expect that your family <em>${ACC_EXPECT[e]}</em> a partner you chose yourself, and you said their acceptance <em>${ACC_MATTER[mt]}</em>.</p>
-1026        ${tension?'<p>That is the pairing to talk through before any door: you expect little acceptance, and you need a lot of it.</p>':''}
-1027        <p class="tnote">These two answers do not change your door. They are kept because some research suggests that whether a family accepts a chosen partner matters to how the marriage feels afterwards.</p></div>`:''}
-1028  
-1029      <div class="card ${T.RDY<45?'warn':'good'}"><div class="tag">Readiness — asked separately, on purpose</div>
-1030        <p><em>${Math.round(T.RDY)} / 100.</em> ${NOTE.RDY(T.RDY)}</p>
-1031        ${T.RDY<45?`<p>Readiness and path are different questions. You can be a textbook ${DOOR[top].n} temperament and still not be ready to marry anyone yet. It is not a flaw. It is a date on a calendar you have not reached.</p>`
-1032        :`<p>Path tells you which door. Readiness tells you whether to walk through it this year. Yours says you can.</p>`}</div>
-1033  
-1034      ${mirrorCard()}
-1035      ${S.external?`<div class="card warn"><div class="tag">One more thing</div><p>You said the choice would change if nobody were watching. Everything in this reading still holds — but read it knowing that the person who answered was not entirely alone in the room.</p></div>`:''}
-1036  
-1037      <div class="foot">This is not a prediction. It is a structured mirror: it told you what you already told it, arranged so you could see the shape.<br>
-1038        <span class="archnote">${archNote()}</span><br>
-1039        <span class="pdfnote">${PDF_NOTE||'Making a PDF copy of your reading\u2026'}</span><br>
-1040        Impulse · The Bridge in 3D · ${new Date().getFullYear()}</div>
-1041      <div class="acts">
-1042        <button class="btn" id="againB" type="button">Walk among the doors</button>
-1043        <button class="btn ghost" type="button" onclick="downloadReadingPDF()">Download the PDF again</button>
-1044        <button class="btn ghost" type="button" onclick="location.reload()">Begin again</button>
-1045      </div>
-1046    </div>`, true);
-1047    setTimeout(()=>stage.querySelectorAll('.dbar i,.tbar i').forEach(n=>n.style.width=Math.min(100,+n.dataset.w)+'%'),260);
-1048    el('againB').onclick=()=>{ hideStage(); mode='walk'; hud.classList.add('on'); showGo('My reading ➜',showReading); setHint('Wander as long as you like. The reading is one tap away.',5000); };
-1049  }
-1050  
-1051  /* ── 8. MOVING AND TOUCHING ──────────────────────────────────── */
-1052  const keys={}, mouse={x:0,y:0,has:false}, ndc=new THREE.Vector2();
-1053  const look={id:null,x:0,y:0,moved:0};
-1054  const joy={on:false,x:0,y:0,id:null};
-1055  let glide=null;
-1056  function glideTo(x,z,stop){ glide={x,z,stop:stop===undefined?1.2:stop}; }
-1057  
-1058  function stepPlayer(dt){
-1059    if(mode!=='walk') return;
-1060    let f=0, s=0, turn=0;
-1061    if(keys.w||keys.arrowup) f+=1;   if(keys.s||keys.arrowdown) f-=1;
-1062    if(keys.a) s-=1;                  if(keys.d) s+=1;
-1063    if(keys.arrowleft||keys.q) turn+=1; if(keys.arrowright||keys.e) turn-=1;
-1064    if(joy.on){ f-=joy.y; turn-=joy.x*.9; }
-1065    if(f||s||turn) glide=null;
-1066    P.yaw+=turn*dt*1.9;
-1067    let dx=0, dz=0;
-1068    if(glide){
-1069      const gx=glide.x-P.x, gz=glide.z-P.z, d=Math.hypot(gx,gz);
-1070      if(d<=glide.stop+.02) glide=null;
-1071      else{
-1072        P.yaw+=angDiff(Math.atan2(-gx,-gz),P.yaw)*Math.min(1,dt*4);
-1073        P.pitch+=(0-P.pitch)*Math.min(1,dt*3);
-1074        const st=Math.min(d-glide.stop,3.8*dt); dx=gx/d*st; dz=gz/d*st;
-1075      }
-1076    }else if(f||s){
-1077      const n=Math.max(1,Math.hypot(f,s)), sp=(keys.shift?5.2:3.2)*dt;
-1078      f/=n; s/=n;
-1079      const fx=-Math.sin(P.yaw), fz=-Math.cos(P.yaw), rx=Math.cos(P.yaw), rz=-Math.sin(P.yaw);
-1080      dx=(fx*f+rx*s)*sp; dz=(fz*f+rz*s)*sp;
-1081    }
-1082    if(dx||dz){
-1083      const ox=P.x, oz=P.z;
-1084      P.x+=dx; P.z+=dz; collide();
-1085      const moved=Math.hypot(P.x-ox,P.z-oz);
-1086      P.bob+=moved*3.2;
-1087      if(glide && moved<dt*.2) glide=null;           // stuck against something: stop gliding
-1088    }
-1089  }
-1090  function collide(){
-1091    const b=room.bounds;
-1092    if(room.round){ const d=Math.hypot(P.x,P.z), m=room.round-.6; if(d>m){ P.x*=m/d; P.z*=m/d; } }
-1093    else{ P.x=clamp(P.x,b.x0+.4,b.x1-.4); P.z=clamp(P.z,b.z0+.4,b.z1-.4); }
-1094    for(const s of room.solids){ const dx=P.x-s.x, dz=P.z-s.z, d=Math.hypot(dx,dz), m=s.r+.3; if(d<m&&d>1e-4){ P.x=s.x+dx/d*m; P.z=s.z+dz/d*m; } }
-1095  }
-1096  function castFrom(cx,cy){ ndc.set(cx/innerWidth*2-1,-(cy/innerHeight)*2+1); raycaster.setFromCamera(ndc,camera); }
-1097  function pickCurio(){
-1098    if(!room||!room.curios.length) return null;
-1099    const h=raycaster.intersectObjects(room.curios.map(c=>c.o),false);
-1100    return h.length&&h[0].distance<12 ? room.curios.find(c=>c.o===h[0].object) : null;
-1101  }
-1102  function poke(c){
-1103    const o=c.o; if(o.userData.poking) return; o.userData.poking=true;
-1104    const s0=o.scale.clone();
-1105    tween(.55,k=>{ const f=1+Math.sin(k*Math.PI)*.25; o.scale.set(s0.x*f,s0.y*f,s0.z*f); },()=>{ o.scale.copy(s0); o.userData.poking=false; });
-1106    const wp=new THREE.Vector3(); o.getWorldPosition(wp); burst(wp.x,wp.y,wp.z,c.color,24); sfxTouch();
-1107    const w=WHISPER[Math.min(ci<0?0:ci,WHISPER.length-1)]; setHint('<i>'+w[Math.floor(Math.random()*w.length)]+'</i>',3200);
-1108  }
-1109  function ripple(x,z){
-1110    if(!room) return;
-1111    const m=new THREE.Mesh(new THREE.RingGeometry(.25,.32,32),addv(0xffd08a,.9)); m.rotation.x=-Math.PI/2; m.position.set(x,.05,z); room.g.add(m);
-1112    tween(.7,k=>{ m.scale.setScalar(1+k*2); m.material.opacity=.9*(1-k); },()=>{ if(room) room.g.remove(m); m.geometry.dispose(); m.material.dispose(); });
-1113  }
-1114  function clickAt(cx,cy){
-1115    castFrom(cx,cy);
-1116    if(mode==='ask'){
-1117      const h=raycaster.intersectObjects(cards.map(c=>c.m));
-1118      if(h.length) answer(cards.findIndex(c=>c.m===h[0].object));
-1119      return;
-1120    }
-1121    if(mode!=='walk') return;
-1122    const objs=[]; if(beacon.on) objs.push(beacon.hit); if(portal.on) objs.push(portal.hit);
-1123    if(objs.length && raycaster.intersectObjects(objs).length){ goTarget(); return; }
-1124    const cur=pickCurio(); if(cur){ poke(cur); return; }
-1125    const h=raycaster.intersectObject(room.g,true).filter(x=>x.object.isMesh);
-1126    if(h.length && h[0].point.y<.4 && h[0].distance<32){ glideTo(h[0].point.x,h[0].point.z,.1); ripple(h[0].point.x,h[0].point.z); }
-1127  }
-1128  function hoverCheck(){
-1129    if(!mouse.has||!room) return;
-1130    if(look.id!==null&&look.moved>8){ gl.classList.remove('point'); return; }
-1131    castFrom(mouse.x,mouse.y);
-1132    let pointer=false; hoverGlow.visible=false;
-1133    if(mode==='ask'){
-1134      const live=cards.filter(c=>c.live), h=raycaster.intersectObjects(live.map(c=>c.m));
-1135      hoverCard=h.length?cards.findIndex(c=>c.m===h[0].object):-1; pointer=hoverCard>=0;
-1136    }else if(mode==='walk'){
-1137      const objs=[]; if(beacon.on) objs.push(beacon.hit); if(portal.on) objs.push(portal.hit);
-1138      if(objs.length&&raycaster.intersectObjects(objs).length) pointer=true;
-1139      else{ const c=pickCurio(); if(c){ pointer=true; c.o.getWorldPosition(hoverGlow.position); hoverGlow.material.color.setHex(c.color); hoverGlow.visible=true; } }
-1140    }
-1141    gl.classList.toggle('point',pointer);
-1142  }
-1143  
-1144  function bindInput(){
-1145    gl.addEventListener('pointerdown',e=>{
-1146      if(look.id!==null) return;
-1147      look.id=e.pointerId; look.x=e.clientX; look.y=e.clientY; look.moved=0;
-1148      try{ gl.setPointerCapture(e.pointerId); }catch(_){}
-1149      if(AC&&AC.state==='suspended') AC.resume();
-1150    });
-1151    gl.addEventListener('pointermove',e=>{
-1152      if(e.pointerType==='mouse'){ mouse.x=e.clientX; mouse.y=e.clientY; mouse.has=true; }
-1153      if(e.pointerId!==look.id) return;
-1154      const dx=e.clientX-look.x, dy=e.clientY-look.y; look.x=e.clientX; look.y=e.clientY; look.moved+=Math.abs(dx)+Math.abs(dy);
-1155      if((mode==='walk'||mode==='menu') && look.moved>6){ P.yaw-=dx*.0042; P.pitch=clamp(P.pitch-dy*.0036,-1.1,1.1); glide=null; }
-1156    });
-1157    const up=e=>{ if(e.pointerId!==look.id) return; look.id=null; if(e.type==='pointerup'&&look.moved<8) clickAt(e.clientX,e.clientY); };
-1158    gl.addEventListener('pointerup',up); gl.addEventListener('pointercancel',up);
-1159    gl.addEventListener('pointerleave',()=>{ mouse.has=false; gl.classList.remove('point'); if(hoverGlow) hoverGlow.visible=false; });
-1160  
-1161    const joyK=joyEl.querySelector('i');
-1162    const moveJoy=e=>{ const r=joyEl.getBoundingClientRect(); let x=(e.clientX-(r.left+r.width/2))/(r.width/2), y=(e.clientY-(r.top+r.height/2))/(r.height/2); const n=Math.hypot(x,y); if(n>1){x/=n;y/=n;} joy.x=Math.abs(x)<.12?0:x; joy.y=Math.abs(y)<.12?0:y; joyK.style.transform=`translate(${x*34}px,${y*34}px)`; };
-1163    joyEl.addEventListener('pointerdown',e=>{ joy.id=e.pointerId; try{ joyEl.setPointerCapture(e.pointerId); }catch(_){} joy.on=true; moveJoy(e); e.preventDefault(); });
-1164    joyEl.addEventListener('pointermove',e=>{ if(e.pointerId===joy.id) moveJoy(e); });
-1165    const endJoy=e=>{ if(e.pointerId!==joy.id) return; joy.on=false; joy.x=joy.y=0; joy.id=null; joyK.style.transform=''; };
-1166    joyEl.addEventListener('pointerup',endJoy); joyEl.addEventListener('pointercancel',endJoy);
-1167  
-1168    addEventListener('keydown',e=>{
-1169      if(PLAY_MODE!=='3d') return;
-1170      const t=e.target, tag=(t.tagName||'').toLowerCase(), k=(e.key||'').toLowerCase();
-1171      if(tag==='input'&&t.type==='text') return;
-1172      if(el('help').classList.contains('on')){ if(k==='escape') closeHelp(); return; }
-1173      if(mode==='ask'&&/^[1-4]$/.test(k)){ e.preventDefault(); answer(+k-1); return; }
-1174      if(mode==='mirror'&&k==='enter'&&tag!=='button'){ e.preventDefault(); mirrorSet(); return; }
-1175      if(mode==='walk'&&(k===' '||k==='enter')&&tag!=='button'&&tag!=='a'){ e.preventDefault(); if(goAction) goAction(); return; }
-1176      if(tag==='input') return;                                    // sliders keep their arrow keys
-1177      if(['w','a','s','d','q','e','arrowup','arrowdown','arrowleft','arrowright','shift'].includes(k)){ keys[k]=true; if(k.startsWith('arrow')) e.preventDefault(); }
-1178    });
-1179    addEventListener('keyup',e=>{ keys[(e.key||'').toLowerCase()]=false; });
-1180    addEventListener('blur',()=>{ for(const k in keys) keys[k]=false; });
-1181  
-1182    goBtn.onclick=()=>{ if(goAction) goAction(); };
-1183    el('sndBtn').setAttribute('aria-pressed',soundOn?'true':'false');
-1184    el('sndBtn').onclick=()=>{ soundOn=!soundOn; el('sndBtn').setAttribute('aria-pressed',soundOn?'true':'false'); try{ localStorage.setItem('bridge3d_sound',soundOn?'on':'off'); }catch(_){} if(soundOn) sfxTouch(); };
-1185    el('listBtn').setAttribute('aria-pressed',listMode?'true':'false');
-1186    el('listBtn').onclick=()=>{ listMode=!listMode; el('listBtn').setAttribute('aria-pressed',listMode?'true':'false'); try{ localStorage.setItem('bridge3d_list',listMode?'on':'off'); }catch(_){}
-1187      if(mode==='ask'&&curQ&&!answering) presentQuestion(P.yaw,false); };
-1188    el('helpKeys').innerHTML=KEYS_HTML;
-1189    el('helpBtn').onclick=()=>{ el('help').classList.add('on'); el('helpClose').focus(); };
-1190    el('helpClose').onclick=closeHelp;
-1191  }
-1192  function closeHelp(){ el('help').classList.remove('on'); }
-1193  
-1194  /* ── 9. THE LOOP ─────────────────────────────────────────────── */
-1195  function onResize(){
-1196    const w=innerWidth, h=innerHeight;
-1197    renderer.setSize(w,h);
-1198    camera.aspect=w/h; camera.fov=w/h<1?76:64; camera.updateProjectionMatrix();
-1199    if(mode==='ask'&&curQ&&!answering&&!listMode) presentQuestion(P.yaw,false);
-1200  }
-1201  let lastT=performance.now(), frameN=0;
-1202  function loop(now){
-1203    if(PLAY_MODE!=='3d'){ running=false; return; }   // asleep while the classic view is showing
-1204    requestAnimationFrame(loop);
-1205    const dt=Math.min(.05,Math.max(0,(now-lastT)/1000)); lastT=now; tNow+=dt; frameN++;
-1206    if(mode==='menu'||mode==='card') P.yaw+=dt*(mode==='menu'?.05:.02);
-1207    stepPlayer(dt);
-1208    tickTweens(dt);
-1209    if(mode==='walk'&&room){
-1210      if(beacon.on&&dist(beacon)<room.trig) openStation();
-1211      else if(portal.on&&dist(portal)<1.9) enterPortal();
-1212    }
-1213    if(room) room.ticks.forEach(f=>f(tNow,dt));
-1214    tickBeacon(tNow); tickPetals(tNow,dt); tickWisps(tNow,dt); tickCards(tNow,dt); tickBursts(dt);
-1215    if(!IS_TOUCH&&frameN%3===0) hoverCheck();
-1216    joyEl.classList.toggle('on',IS_TOUCH&&mode==='walk');
-1217    camera.position.set(P.x,EYE+(CALM?0:Math.sin(P.bob)*.035),P.z);
-1218    camera.rotation.x=P.pitch; camera.rotation.y=P.yaw;
-1219    if(sky) sky.position.copy(camera.position);
-1220    renderer.render(scene,camera);
-1221  }
-1222  
-1223  /* ── 10. START AND STOP ──────────────────────────────────────── */
-1224  let running=false, inited=null;
-1225  function run(){ if(running) return; running=true; lastT=performance.now(); requestAnimationFrame(loop); }
-1226  function ensure(){ if(inited===null){ try{ inited=init()===true; }catch(e){ inited=false; } } return inited; }
-1227  function rail3d(){ const l=LIGHT; LIGHT=false; buildRail(); LIGHT=l; }   // bright thread colours on the dark HUD
-1228  function init(){
-1229    if(typeof THREE==='undefined') return false;
-1230    try{ renderer=new THREE.WebGLRenderer({canvas:gl,antialias:!(IS_TOUCH&&devicePixelRatio>2),powerPreference:'high-performance'}); }
-1231    catch(e){ return false; }
-1232    if(!renderer.getContext()) return false;
-1233    renderer.setPixelRatio(Math.min(devicePixelRatio,IS_TOUCH?1.5:1.75));
-1234    scene=new THREE.Scene();
-1235    camera=new THREE.PerspectiveCamera(64,innerWidth/innerHeight,.05,800); camera.rotation.order='YXZ';
-1236    raycaster=new THREE.Raycaster();
-1237    GLOW=cTex(128,128,(g,w,h)=>{ const gr=g.createRadialGradient(w/2,h/2,0,w/2,h/2,w/2); gr.addColorStop(0,'rgba(255,255,255,1)'); gr.addColorStop(.25,'rgba(255,255,255,.75)'); gr.addColorStop(.6,'rgba(255,255,255,.18)'); gr.addColorStop(1,'rgba(255,255,255,0)'); g.fillStyle=gr; g.fillRect(0,0,w,h); });
-1238    PETAL=cTex(64,64,(g,w,h)=>{ g.translate(w/2,h/2); g.rotate(.6); const gr=g.createRadialGradient(-4,-6,2,0,0,26); gr.addColorStop(0,'rgba(255,255,255,1)'); gr.addColorStop(1,'rgba(255,225,235,.85)'); g.fillStyle=gr; g.beginPath(); g.moveTo(0,-26); g.bezierCurveTo(20,-16,18,14,0,26); g.bezierCurveTo(-18,14,-20,-16,0,-26); g.fill(); });
-1239    GLOW._keep=PETAL._keep=true;
-1240    HEART_GEO=heartGeo();
-1241    scene.add(cardGroup);
-1242    makeBeacon(); makeWisps();
-1243    hoverGlow=glowSprite(0xffd9e4,1.8,.9,false); hoverGlow.visible=false; hoverGlow.renderOrder=50; scene.add(hoverGlow);
-1244    onResize(); addEventListener('resize',onResize);
-1245    bindInput();
-1246    return true;
-1247  }
-1248  
-1249  /* enter the 3D world at a point in the reading: null = the opening page,
-1250     {ch,idx} = the first unanswered item, ch 6 = every item answered */
-1251  function enter(pos){
-1252    run(); el('fade').classList.remove('on'); hideGo(); setHint('');
-1253    if(!pos){ hud.classList.remove('on'); loadRoom(roomIntro); P.pitch=.1; scrIntro(); return; }
-1254    rail3d(); hud.classList.add('on'); progress();
-1255    if(pos.ch>=6){ enterDoors(); return; }
-1256    goChapter(pos.ch,pos.idx);
-1257  }
-1258  function leave(){
-1259    mode='off'; glide=null; answering=false; curQ=null; for(const k in keys) keys[k]=false;
-1260    hideGo(); setHint(''); capEl.classList.remove('on'); mirEl.classList.remove('on'); mirEl.innerHTML='';
-1261    el('capList').innerHTML=''; clearCards(); hud.classList.remove('on'); el('help').classList.remove('on');
-1262    stage.classList.remove('on','solid'); stage.innerHTML=''; el('fade').classList.remove('on');
-1263  }
-1264  return { ensure, enter, leave };
-1265  
-1266  })();
+ 755      ${histHTML(true)}
+ 756      <p class="tnote">A note before you begin: this reading — including whatever you type above — is saved to this browser, and, if cloud sync is enabled, to a shared archive only the admin can read. Nobody, including you, can edit or delete it afterwards. If you'd rather not be remembered, answer as anything but yourself.</p>
+ 757      <div class="acts"><button class="btn" id="goB" type="button" disabled>Begin the walk</button><button class="btn ghost" id="backB" type="button">Back</button></div>
+ 758    </div>`);
+ 759    const check=()=>{ el('goB').disabled = !(S.name && S.gender && S.age); };
+ 760    el('nm').oninput=e=>{ S.name=e.target.value.trim(); check(); };
+ 761    ['gd','ag'].forEach(id=>{
+ 762      el(id).querySelectorAll('.chip').forEach(c=>{
+ 763        const select=()=>{
+ 764          el(id).querySelectorAll('.chip').forEach(x=>{ x.classList.remove('sel'); x.setAttribute('aria-pressed','false'); });
+ 765          c.classList.add('sel'); c.setAttribute('aria-pressed','true');
+ 766          if(id==='gd') S.gender=c.dataset.v; else S.age=c.dataset.v;
+ 767          tone(659.25,0,.5,.025,'triangle'); check();
+ 768        };
+ 769        c.onclick=select;
+ 770        c.onkeydown=e=>{ if(e.key==='Enter'||e.key===' '){ e.preventDefault(); select(); } };
+ 771      });
+ 772    });
+ 773    el('fv').oninput=e=>{ S.familyVolume=+e.target.value; };
+ 774    histWire(()=>tone(659.25,0,.5,.025,'triangle'));
+ 775    el('backB').onclick=scrIntro;
+ 776    el('goB').onclick=startWalk;
+ 777    el('nm').focus();
+ 778  }
+ 779  function startWalk(){
+ 780    S.T.KIN = clamp(S.T.KIN + (S.familyVolume-50)*0.20);   // same as index.html startPlay()
+ 781    STARTED=true; rail3d(); sfxDoor(); mode='busy';
+ 782    fadeThrough(()=>{ hideStage(); goChapter(0); });
+ 783  }
+ 784  
+ 785  /* ── chapters ────────────────────────────────────────────────── */
+ 786  function goChapter(n,from){
+ 787    ci=n; si=from||0; atDoors=false;
+ 788    loadRoom(ROOMS[n]);
+ 789    queue = n===3 ? MIRROR : Q.filter(q=>q.ch===n);
+ 790    while(room.stations.length<queue.length){                       // safety: one heart per question, always
+ 791      const lst=room.stations[room.stations.length-1]||room.spawn;
+ 792      room.stations.push({x:-lst.x*.5,z:mix(lst.z,room.exit.z,.5)});
+ 793    }
+ 794    if(si>0){                                 // resuming after a switch: stand by the last heart answered
+ 795      const p=room.stations[si-1]; P.x=p.x; P.z=p.z+1.4; collide();
+ 796      for(let j=0;j<si;j++) bloom(room.stations[j].x,room.stations[j].z,[0xff6f91,0xffd08a,0xc9a4ff,0xff9db8][j%4]);
+ 797    }
+ 798    const c=CHAPTERS[n];
+ 799    el('chapmark').textContent='Chapter '+c.n+' · '+c.t;
+ 800    hud.classList.add('on'); mode='card'; hideGo();
+ 801    showStage(`<div class="wrap" style="padding-top:14vh">
+ 802      <div class="chnum">${c.n}</div><div class="kicker">Chapter ${c.n}</div>
+ 803      <h2 class="big">${c.t}</h2><div class="rule"></div><p class="lead">${c.b}</p>
+ 804      <p class="muted" style="margin-top:16px">${n===3
+ 805        ?'Six mirrors line this hall. At each one you answer twice: once for what you want, and once for what is expected of '+expectedOf()+'.'
+ 806        :(queue.length-si)+(si?' hearts are still waiting in this room.':' hearts are waiting in this room.')}</p>
+ 807      <div class="acts"><button class="btn" id="enterB" type="button">Enter the room</button></div></div>`);
+ 808    el('enterB').onclick=()=>{
+ 809      hideStage(); mode='walk'; nextStation();
+ 810      setHint(IS_TOUCH?'Walk with the circle, or tap the heart to glide to it.':'Walk to the glowing heart — or press <b>Space</b> to glide there.',6500);
+ 811    };
+ 812    el('enterB').focus();
+ 813  }
+ 814  function nextStation(){
+ 815    if(si<queue.length){
+ 816      const s=room.stations[si]; placeBeacon(s.x,s.z);
+ 817      showGo('Go to the heart ➜',goTarget);
+ 818    }else{
+ 819      if(ci===5&&!RES) finalizeReading();          // the last item is answered: the reading is complete and saved now
+ 820      placePortal(room.exit.x,room.exit.z,room.exit.yaw); sfxDoor();
+ 821      showGo(ci<5?'Next room ➜':'To the doors ➜',goTarget);
+ 822      setHint(ci<5?'The way on is open. Walk into the light.':'Your reading is saved, and a PDF copy is in your downloads. Walk into the light to open your door.',6000);
+ 823    }
+ 824  }
+ 825  function goTarget(){
+ 826    if(mode!=='walk') return;
+ 827    if(beacon.on) glideTo(beacon.x,beacon.z,Math.max(.4,room.trig-.6));
+ 828    else if(portal.on) glideTo(portal.x,portal.z,.3);
+ 829  }
+ 830  function openStation(){
+ 831    glide=null; hideBeacon(); hideGo(); setHint(''); sfxOpen();
+ 832    if(atDoors) return openDoor();
+ 833    if(ci===3) return openMirror();
+ 834    mode='ask'; curQ=queue[si]; answering=false;
+ 835    const s=room.stations[si];
+ 836    presentQuestion(Math.atan2(-(s.x-P.x),-(s.z-P.z)),true);
+ 837  }
+ 838  function presentQuestion(yaw,animate){
+ 839    const q=curQ, s=room.stations[si];
+ 840    el('capK').textContent='Chapter '+CHAPTERS[ci].n+' · '+(si+1)+' of '+queue.length;
+ 841    el('capS').innerHTML=q.s||''; el('capT').innerHTML=q.t;
+ 842    const L=el('capList');
+ 843    if(listMode){
+ 844      L.innerHTML=q.o.map((o,i)=>`<button class="opt" type="button" data-i="${i}"><b>${i+1}</b><span>${o.t}</span></button>`).join('');
+ 845      L.classList.add('on'); L.querySelectorAll('.opt').forEach(b=>b.onclick=()=>answer(+b.dataset.i));
+ 846      el('capHow').textContent='';
+ 847      clearCards(); capEl.classList.add('on');
+ 848      turnTo(yaw,-.12,.6);
+ 849      setTimeout(()=>{ const f=L.querySelector('.opt'); if(f) f.focus({preventScroll:true}); },80);
+ 850    }else{
+ 851      L.innerHTML=''; L.classList.remove('on');
+ 852      el('capHow').textContent=IS_TOUCH?'Tap the card that is most true.':'Click the card that is most true, or press 1, 2, 3 or 4.';
+ 853      capEl.classList.add('on');
+ 854      const topFrac=(capEl.getBoundingClientRect().height+66)/innerHeight;
+ 855      const fit=spawnCards(q.o,topFrac,yaw,s,animate);
+ 856      turnTo(yaw,fit.pitch,animate?.6:.01);
+ 857    }
+ 858  }
+ 859  function answer(i){
+ 860    if(mode!=='ask'||answering||!curQ||i<0||i>=curQ.o.length) return;
+ 861    answering=true;
+ 862    const q=curQ, o=q.o[i], s=room.stations[si];
+ 863    /* identical to pick() in index.html, so a 3D reading and a classic one are scored the same way */
+ 864    apply(o.w);
+ 865    if(q.acc) S.acc[q.acc]=o.v;
+ 866    S.answers.push({q:q.t, a:o.t});
+ 867    answered++; progress();
+ 868  
+ 869    sfxPick(i);
+ 870    el('capList').querySelectorAll('.opt').forEach((b,j)=>{ b.disabled=true; if(j===i) b.classList.add('sel'); });
+ 871    const c=cards[i];
+ 872    if(c){
+ 873      const wp=new THREE.Vector3(); c.m.getWorldPosition(wp); burst(wp.x,wp.y,wp.z,0xff8fab,44);
+ 874      cards.forEach((cc,j)=>{ cc.live=false; const y0=cc.m.position.y;
+ 875        tween(j===i?.85:.45,k=>{ if(j===i){ cc.m.position.y=y0+k*.5; cc.m.scale.setScalar(1.07+k*.12); cc.gl.material.opacity=(1-k)*.8; } else cc.m.scale.setScalar(Math.max(.01,1-k)); cc.m.material.opacity=1-k; }); });
+ 876    }else burst(s.x,1.6,s.z,0xff8fab,44);
+ 877    bloom(s.x,s.z,[0xff6f91,0xffd08a,0xc9a4ff,0xff9db8][i%4]);
+ 878    setTimeout(()=>{
+ 879      capEl.classList.remove('on'); clearCards(); curQ=null; answering=false; si++;
+ 880      mode='walk'; turnTo(P.yaw,0,.5); nextStation();
+ 881    }, CALM?300:950);
+ 882  }
+ 883  
+ 884  /* ── the mirror ──────────────────────────────────────────────── */
+ 885  const mirZ=(m,v,span)=>m.z+(v/100-.5)*span*m.side;
+ 886  function openMirror(){
+ 887    mode='mirror'; answering=false;
+ 888    const m=room.mirrors[si], q=MIRROR[si], x0=P.x, z0=P.z;
+ 889    tween(.8,k=>{ P.x=mix(x0,m.stand.x,k); P.z=mix(z0,m.stand.z,k); });
+ 890    turnTo(m.yaw,-.02,.8);
+ 891    focus={x:m.wx-m.side*.6,y:3.1,z:m.z};
+ 892    el('capK').textContent='Chapter IV · The Mirror · '+(si+1)+' of '+MIRROR.length;
+ 893    el('capS').innerHTML=q.s; el('capT').innerHTML=q.t;
+ 894    el('capList').innerHTML=''; el('capList').classList.remove('on'); el('capHow').textContent='';
+ 895    capEl.classList.add('on');
+ 896    mirEl.innerHTML=`
+ 897      <div class="mrow a"><div class="mlab"><span class="who">What I actually want</span><span class="val" id="va"></span></div>
+ 898        <input type="range" id="sa" min="0" max="100" value="50" aria-label="What I actually want, from ${q.L} to ${q.R}">
+ 899        <div class="ends"><span>${q.L}</span><span>${q.R}</span></div></div>
+ 900      <div class="mrow b"><div class="mlab"><span class="who">What's expected of ${expectedOf()}</span><span class="val" id="vb"></span></div>
+ 901        <input type="range" id="sb" min="0" max="100" value="50" aria-label="What's expected of ${expectedOf()}, from ${q.L} to ${q.R}">
+ 902        <div class="ends"><span>${q.L}</span><span>${q.R}</span></div></div>
+ 903      <p id="dtxt"></p>
+ 904      <div class="mfoot"><span class="tnote">Move both. The light between the two figures is the measurement: <b id="dval">0</b></span>
+ 905        <button class="btn" id="setB" type="button">Set</button></div>`;
+ 906    mirEl.classList.add('on');
+ 907    [m.silA,m.silB].forEach(sl=>tween(.8,k=>sl.material.opacity=k*.88));
+ 908    [m.orbA,m.orbB,m.gA,m.gB,m.beam].forEach(o=>o.visible=true);
+ 909    el('sa').oninput=updMirror; el('sb').oninput=updMirror; el('setB').onclick=mirrorSet;
+ 910    updMirror();
+ 911    setTimeout(()=>{ const a=el('sa'); if(a) a.focus({preventScroll:true}); },120);
+ 912  }
+ 913  function updMirror(){
+ 914    const m=room.mirrors[si]; if(!m||!el('sa')) return;
+ 915    const a=+el('sa').value, b=+el('sb').value, d=Math.abs(a-b);
+ 916    const za=mirZ(m,a,1.2), zb=mirZ(m,b,1.2);
+ 917    m.silA.position.z=za; m.silB.position.z=zb;
+ 918    m.orbA.position.z=m.gA.position.z=za; m.orbB.position.z=m.gB.position.z=zb;
+ 919    m.beam.position.z=(za+zb)/2; m.beam.scale.z=Math.max(.01,Math.abs(za-zb)); m.beam.material.opacity=d<6?.15:.9;
+ 920    el('va').textContent=word(a); el('vb').textContent=word(b); el('dval').textContent=d;
+ 921    el('dtxt').textContent = d<8 ? 'Aligned. You want what you were taught to want — that is low friction, and it is a strength.'
+ 922      : d<25 ? 'A small gap. Manageable, but it will show up in the small decisions.'
+ 923      : d<45 ? 'A real gap. You are carrying a script that is not yours.'
+ 924      : 'A wide gap. Every decision here will be a negotiation with a room that is not present.';
+ 925  }
+ 926  function mirrorSet(){
+ 927    if(mode!=='mirror'||answering) return; answering=true;
+ 928    const m=room.mirrors[si], q=MIRROR[si], a=+el('sa').value, b=+el('sb').value;
+ 929    /* identical to mirrorNext() in index.html */
+ 930    S.mirrors.push({t:q.t,a,b,d:Math.abs(a-b)});
+ 931    answered++; progress();
+ 932    if(S.mirrors.length===MIRROR.length){
+ 933      const avg=S.mirrors.reduce((s,x)=>s+x.d,0)/S.mirrors.length;
+ 934      S.T.PRS=clamp(avg*1.55);
+ 935      S.coh=clamp(S.coh-S.T.PRS*0.28);
+ 936      paintRail();
+ 937    }
+ 938    sfxPick(2); burst(m.wx-m.side*.4,2.4,m.z,0xffd08a,44);
+ 939    tween(.9,k=>{ m.silA.material.opacity=.88*(1-k); m.silB.material.opacity=.88*(1-k); m.done.material.opacity=k*.9; },
+ 940      ()=>[m.orbA,m.orbB,m.gA,m.gB,m.beam].forEach(o=>o.visible=false));
+ 941    bloom(m.side*2.7,m.z,[0xff6f91,0xc9a4ff][si%2]);
+ 942    setTimeout(()=>{ mirEl.classList.remove('on'); capEl.classList.remove('on'); answering=false; si++; mode='walk'; turnTo(0,0,.6); nextStation(); }, CALM?300:950);
+ 943  }
+ 944  
+ 945  /* ── between rooms ───────────────────────────────────────────── */
+ 946  function enterPortal(){
+ 947    if(mode!=='walk') return;
+ 948    mode='busy'; glide=null; hideGo(); setHint(''); sfxDoor();
+ 949    fadeThrough(()=>{ hidePortal(); if(ci<5) goChapter(ci+1); else enterDoors(); });
+ 950  }
+ 951  
+ 952  /* ── the doors ───────────────────────────────────────────────── */
+ 953  function finalizeReading(){
+ 954    const r=score(), top=r.rank[0], f=failure(top), C=convene(r);
+ 955    FINISHED=true;
+ 956    const archived=saveRecord(r,f,C);
+ 957    RES={r,top,f,C,archived,ask:theAsk(top)};
+ 958    setTimeout(()=>autoPDF(RES),400);   // the PDF copy downloads by itself, as soon as the reading is complete
+ 959  }
+ 960  function enterDoors(){
+ 961    if(!RES) finalizeReading();
+ 962    const {r,top,C}=RES;
+ 963    el('prog').firstElementChild.style.width='100%'; braid=1;
+ 964    ci=6; atDoors=true; queue=[]; si=0;
+ 965    loadRoom(()=>roomVerdict(r,C.vetoed));
+ 966    hideStage(); hud.classList.add('on');
+ 967    el('chapmark').textContent='The Doors';
+ 968    const w=room.win; room.stations=[{x:w.x*.74,z:w.z*.74}];
+ 969    mode='walk'; placeBeacon(room.stations[0].x,room.stations[0].z);
+ 970    showGo('Open my door ➜',goTarget);
+ 971    setHint('Your door is lit: <b>'+DOOR[top].n+'</b>. Walk to it to open your reading.',7000);
+ 972  }
+ 973  function openDoor(){
+ 974    mode='busy';
+ 975    const w=room.win;
+ 976    turnTo(Math.atan2(-(w.x-P.x),-(w.z-P.z)),.12,.7);
+ 977    const open=RES.C.vetoed?-.32:-1.35;
+ 978    tween(1.5,k=>{ w.piv.rotation.y=open*k; });
+ 979    sfxDoor(); burst(w.x,2.2,w.z,DOOR_HEX[RES.top],70);
+ 980    if(RES.C.vetoed) setHint('Not yet. Readiness holds this door for now — it is still yours.',3600);
+ 981    setTimeout(()=>fadeThrough(showReading),RES.C.vetoed?2700:1800);
+ 982  }
+ 983  
+ 984  /* ── the reading ─────────────────────────────────────────────── */
+ 985  function showReading(){
+ 986    mode='reading'; hud.classList.remove('on'); hideGo(); setHint('');
+ 987    const {r,top,f,C,archived,ask}=RES, T=S.T, second=r.rank[1];
+ 988    const drivers=THREADS.filter(t=>['AUT','KIN','AMB','REG','PRS'].includes(t.k))
+ 989      .map(t=>({...t,v:T[t.k],dev:Math.abs(T[t.k]-50)})).sort((a,b)=>b.dev-a.dev).slice(0,3);
+ 990    const e=S.acc.expected, mt=S.acc.importance, tension=e!==null&&mt!==null&&e<=1&&mt>=2;
+ 991    const agent=a=>`<div class="agent" style="border-left-color:${a.seated?a.c:'rgba(255,255,255,.22)'}">
+ 992        <div class="ahead" style="color:${a.c}">${a.name}<span>${a.veto?'holds the door shut':a.lean?'leans '+DOOR[a.lean].n:'abstains'} · ${a.seated?'seated':'consulted, not seated'} · relevance ${a.rel}</span></div>
+ 993        <p>${a.finding}</p><p class="tnote" style="margin-top:6px">Watching for: ${a.concern}</p></div>`;
+ 994    showStage(`<div class="wrap">
+ 995      <div class="kicker">The Reading · ${S.name.replace(/</g,'&lt;')}</div>
+ 996      <h2 class="big">Your door is<br><span>${DOOR[top].n}</span></h2>
+ 997      <p class="muted" style="margin-top:10px">${DOOR[top].s} · confidence: <em>${r.conf}</em></p>
+ 998      <div class="rule"></div>
+ 999      <p class="lead">${DOOR[top].line}</p>
+1000  
+1001      <div class="card"><div class="tag">The three doors</div>
+1002        ${r.rank.map(k=>`<div class="door ${k===top?'win':''}"><div class="dhead"><span class="dname">${DOOR[k].n}</span><span>${Math.round(r.pct[k])}%</span></div>
+1003          <div class="dbar"><i data-w="${r.pct[k]*1.9}" style="background:${DOOR_CSS[k]}"></i></div><div class="dsub">${DOOR[k].s}</div></div>`).join('')}</div>
+1004      ${r.conf==='Split'?`<div class="card warn"><div class="tag">Split result</div><p>Your top two doors are within ${r.gap.toFixed(1)} points. That is not a measurement failure — it is the finding. You are genuinely two people on this question, and whichever door you take, the other one stays in the house with you.</p></div>`:''}
+1005  
+1006      <div class="card"><div class="tag">The eight threads</div>
+1007        ${THREADS.map(t=>`<div class="trow"><span>${t.name}</span><span class="tbar"><i data-w="${T[t.k]}" style="background:${t.c}"></i></span><span class="tval">${Math.round(T[t.k])}</span></div>
+1008          <div class="tnote" style="margin:2px 0 6px">${NOTE[t.k](T[t.k])}</div>`).join('')}</div>
+1009  
+1010      <div class="card"><div class="tag">Why</div>
+1011        <p>Three threads decided this, in this order:</p>
+1012        ${drivers.map(d=>`<p><em>${d.name} — ${Math.round(d.v)}.</em> ${NOTE[d.k](d.v)}</p>`).join('')}
+1013        <p>Your runner-up is <em>${DOOR[second].n}</em>. Under stress, people do not stay at their strongest door. They drift to their second.</p></div>
+1014  
+1015      <div class="card"><div class="tag">The council · how the reading was decided</div>
+1016        <p class="tnote">${C.routerNote}</p>
+1017        ${C.reports.map(agent).join('')}
+1018        <div class="tag" style="margin-top:16px">The synthesiser</div>
+1019        ${C.councilTop?`<p class="tnote">Weighted vote of the seated agents: ${DOOR[C.councilTop].n} ${C.councilShare}% · arithmetic engine: ${DOOR[C.engineTop].n} · ${C.dissent?'they disagree':'they agree'}</p>`:''}
+1020        <p>${C.note}</p></div>
+1021  
+1022      <div class="card warn"><div class="tag">Your failure mode</div><h3>${f.n}</h3>${f.p.map(p=>`<p>${p}</p>`).join('')}</div>
+1023      <div class="card good"><div class="tag">Your ask — what to actually look for</div>${ask.map(a=>`<p>${a}</p>`).join('')}</div>
+1024      <div class="card"><div class="tag">The invoice</div><p>Every door has a price. Yours:</p><p><em>${INVOICE[top]}</em></p></div>
+1025  
+1026      ${e!==null&&mt!==null?`<div class="card ${tension?'warn':''}"><div class="tag">Family acceptance — recorded, not scored</div>
+1027        <p>You expect that your family <em>${ACC_EXPECT[e]}</em> a partner you chose yourself, and you said their acceptance <em>${ACC_MATTER[mt]}</em>.</p>
+1028        ${tension?'<p>That is the pairing to talk through before any door: you expect little acceptance, and you need a lot of it.</p>':''}
+1029        <p class="tnote">These two answers do not change your door. They are kept because some research suggests that whether a family accepts a chosen partner matters to how the marriage feels afterwards.</p></div>`:''}
+1030  
+1031      <div class="card ${T.RDY<45?'warn':'good'}"><div class="tag">Readiness — asked separately, on purpose</div>
+1032        <p><em>${Math.round(T.RDY)} / 100.</em> ${NOTE.RDY(T.RDY)}</p>
+1033        ${T.RDY<45?`<p>Readiness and path are different questions. You can be a textbook ${DOOR[top].n} temperament and still not be ready to marry anyone yet. It is not a flaw. It is a date on a calendar you have not reached.</p>`
+1034        :`<p>Path tells you which door. Readiness tells you whether to walk through it this year. Yours says you can.</p>`}</div>
+1035  
+1036      ${mirrorCard()}
+1037      ${S.external?`<div class="card warn"><div class="tag">One more thing</div><p>You said the choice would change if nobody were watching. Everything in this reading still holds — but read it knowing that the person who answered was not entirely alone in the room.</p></div>`:''}
+1038  
+1039      <div class="foot">This is not a prediction. It is a structured mirror: it told you what you already told it, arranged so you could see the shape.<br>
+1040        <span class="archnote">${archNote()}</span><br>
+1041        <span class="pdfnote">${PDF_NOTE||'Making a PDF copy of your reading\u2026'}</span><br>
+1042        Impulse · The Bridge in 3D · ${new Date().getFullYear()}</div>
+1043      <div class="acts">
+1044        <button class="btn" id="againB" type="button">Walk among the doors</button>
+1045        <button class="btn ghost" type="button" onclick="downloadReadingPDF()">Download the PDF again</button>
+1046        <button class="btn ghost" type="button" onclick="location.reload()">Begin again</button>
+1047      </div>
+1048    </div>`, true);
+1049    setTimeout(()=>stage.querySelectorAll('.dbar i,.tbar i').forEach(n=>n.style.width=Math.min(100,+n.dataset.w)+'%'),260);
+1050    el('againB').onclick=()=>{ hideStage(); mode='walk'; hud.classList.add('on'); showGo('My reading ➜',showReading); setHint('Wander as long as you like. The reading is one tap away.',5000); };
+1051  }
+1052  
+1053  /* ── 8. MOVING AND TOUCHING ──────────────────────────────────── */
+1054  const keys={}, mouse={x:0,y:0,has:false}, ndc=new THREE.Vector2();
+1055  const look={id:null,x:0,y:0,moved:0};
+1056  const joy={on:false,x:0,y:0,id:null};
+1057  let glide=null;
+1058  function glideTo(x,z,stop){ glide={x,z,stop:stop===undefined?1.2:stop}; }
+1059  
+1060  function stepPlayer(dt){
+1061    if(mode!=='walk') return;
+1062    let f=0, s=0, turn=0;
+1063    if(keys.w||keys.arrowup) f+=1;   if(keys.s||keys.arrowdown) f-=1;
+1064    if(keys.a) s-=1;                  if(keys.d) s+=1;
+1065    if(keys.arrowleft||keys.q) turn+=1; if(keys.arrowright||keys.e) turn-=1;
+1066    if(joy.on){ f-=joy.y; turn-=joy.x*.9; }
+1067    if(f||s||turn) glide=null;
+1068    P.yaw+=turn*dt*1.9;
+1069    let dx=0, dz=0;
+1070    if(glide){
+1071      const gx=glide.x-P.x, gz=glide.z-P.z, d=Math.hypot(gx,gz);
+1072      if(d<=glide.stop+.02) glide=null;
+1073      else{
+1074        P.yaw+=angDiff(Math.atan2(-gx,-gz),P.yaw)*Math.min(1,dt*4);
+1075        P.pitch+=(0-P.pitch)*Math.min(1,dt*3);
+1076        const st=Math.min(d-glide.stop,3.8*dt); dx=gx/d*st; dz=gz/d*st;
+1077      }
+1078    }else if(f||s){
+1079      const n=Math.max(1,Math.hypot(f,s)), sp=(keys.shift?5.2:3.2)*dt;
+1080      f/=n; s/=n;
+1081      const fx=-Math.sin(P.yaw), fz=-Math.cos(P.yaw), rx=Math.cos(P.yaw), rz=-Math.sin(P.yaw);
+1082      dx=(fx*f+rx*s)*sp; dz=(fz*f+rz*s)*sp;
+1083    }
+1084    if(dx||dz){
+1085      const ox=P.x, oz=P.z;
+1086      P.x+=dx; P.z+=dz; collide();
+1087      const moved=Math.hypot(P.x-ox,P.z-oz);
+1088      P.bob+=moved*3.2;
+1089      if(glide && moved<dt*.2) glide=null;           // stuck against something: stop gliding
+1090    }
+1091  }
+1092  function collide(){
+1093    const b=room.bounds;
+1094    if(room.round){ const d=Math.hypot(P.x,P.z), m=room.round-.6; if(d>m){ P.x*=m/d; P.z*=m/d; } }
+1095    else{ P.x=clamp(P.x,b.x0+.4,b.x1-.4); P.z=clamp(P.z,b.z0+.4,b.z1-.4); }
+1096    for(const s of room.solids){ const dx=P.x-s.x, dz=P.z-s.z, d=Math.hypot(dx,dz), m=s.r+.3; if(d<m&&d>1e-4){ P.x=s.x+dx/d*m; P.z=s.z+dz/d*m; } }
+1097  }
+1098  function castFrom(cx,cy){ ndc.set(cx/innerWidth*2-1,-(cy/innerHeight)*2+1); raycaster.setFromCamera(ndc,camera); }
+1099  function pickCurio(){
+1100    if(!room||!room.curios.length) return null;
+1101    const h=raycaster.intersectObjects(room.curios.map(c=>c.o),false);
+1102    return h.length&&h[0].distance<12 ? room.curios.find(c=>c.o===h[0].object) : null;
+1103  }
+1104  function poke(c){
+1105    const o=c.o; if(o.userData.poking) return; o.userData.poking=true;
+1106    const s0=o.scale.clone();
+1107    tween(.55,k=>{ const f=1+Math.sin(k*Math.PI)*.25; o.scale.set(s0.x*f,s0.y*f,s0.z*f); },()=>{ o.scale.copy(s0); o.userData.poking=false; });
+1108    const wp=new THREE.Vector3(); o.getWorldPosition(wp); burst(wp.x,wp.y,wp.z,c.color,24); sfxTouch();
+1109    const w=WHISPER[Math.min(ci<0?0:ci,WHISPER.length-1)]; setHint('<i>'+w[Math.floor(Math.random()*w.length)]+'</i>',3200);
+1110  }
+1111  function ripple(x,z){
+1112    if(!room) return;
+1113    const m=new THREE.Mesh(new THREE.RingGeometry(.25,.32,32),addv(0xffd08a,.9)); m.rotation.x=-Math.PI/2; m.position.set(x,.05,z); room.g.add(m);
+1114    tween(.7,k=>{ m.scale.setScalar(1+k*2); m.material.opacity=.9*(1-k); },()=>{ if(room) room.g.remove(m); m.geometry.dispose(); m.material.dispose(); });
+1115  }
+1116  function clickAt(cx,cy){
+1117    castFrom(cx,cy);
+1118    if(mode==='ask'){
+1119      const h=raycaster.intersectObjects(cards.map(c=>c.m));
+1120      if(h.length) answer(cards.findIndex(c=>c.m===h[0].object));
+1121      return;
+1122    }
+1123    if(mode!=='walk') return;
+1124    const objs=[]; if(beacon.on) objs.push(beacon.hit); if(portal.on) objs.push(portal.hit);
+1125    if(objs.length && raycaster.intersectObjects(objs).length){ goTarget(); return; }
+1126    const cur=pickCurio(); if(cur){ poke(cur); return; }
+1127    const h=raycaster.intersectObject(room.g,true).filter(x=>x.object.isMesh);
+1128    if(h.length && h[0].point.y<.4 && h[0].distance<32){ glideTo(h[0].point.x,h[0].point.z,.1); ripple(h[0].point.x,h[0].point.z); }
+1129  }
+1130  function hoverCheck(){
+1131    if(!mouse.has||!room) return;
+1132    if(look.id!==null&&look.moved>8){ gl.classList.remove('point'); return; }
+1133    castFrom(mouse.x,mouse.y);
+1134    let pointer=false; hoverGlow.visible=false;
+1135    if(mode==='ask'){
+1136      const live=cards.filter(c=>c.live), h=raycaster.intersectObjects(live.map(c=>c.m));
+1137      hoverCard=h.length?cards.findIndex(c=>c.m===h[0].object):-1; pointer=hoverCard>=0;
+1138    }else if(mode==='walk'){
+1139      const objs=[]; if(beacon.on) objs.push(beacon.hit); if(portal.on) objs.push(portal.hit);
+1140      if(objs.length&&raycaster.intersectObjects(objs).length) pointer=true;
+1141      else{ const c=pickCurio(); if(c){ pointer=true; c.o.getWorldPosition(hoverGlow.position); hoverGlow.material.color.setHex(c.color); hoverGlow.visible=true; } }
+1142    }
+1143    gl.classList.toggle('point',pointer);
+1144  }
+1145  
+1146  function bindInput(){
+1147    gl.addEventListener('pointerdown',e=>{
+1148      if(look.id!==null) return;
+1149      look.id=e.pointerId; look.x=e.clientX; look.y=e.clientY; look.moved=0;
+1150      try{ gl.setPointerCapture(e.pointerId); }catch(_){}
+1151      if(AC&&AC.state==='suspended') AC.resume();
+1152    });
+1153    gl.addEventListener('pointermove',e=>{
+1154      if(e.pointerType==='mouse'){ mouse.x=e.clientX; mouse.y=e.clientY; mouse.has=true; }
+1155      if(e.pointerId!==look.id) return;
+1156      const dx=e.clientX-look.x, dy=e.clientY-look.y; look.x=e.clientX; look.y=e.clientY; look.moved+=Math.abs(dx)+Math.abs(dy);
+1157      if((mode==='walk'||mode==='menu') && look.moved>6){ P.yaw-=dx*.0042; P.pitch=clamp(P.pitch-dy*.0036,-1.1,1.1); glide=null; }
+1158    });
+1159    const up=e=>{ if(e.pointerId!==look.id) return; look.id=null; if(e.type==='pointerup'&&look.moved<8) clickAt(e.clientX,e.clientY); };
+1160    gl.addEventListener('pointerup',up); gl.addEventListener('pointercancel',up);
+1161    gl.addEventListener('pointerleave',()=>{ mouse.has=false; gl.classList.remove('point'); if(hoverGlow) hoverGlow.visible=false; });
+1162  
+1163    const joyK=joyEl.querySelector('i');
+1164    const moveJoy=e=>{ const r=joyEl.getBoundingClientRect(); let x=(e.clientX-(r.left+r.width/2))/(r.width/2), y=(e.clientY-(r.top+r.height/2))/(r.height/2); const n=Math.hypot(x,y); if(n>1){x/=n;y/=n;} joy.x=Math.abs(x)<.12?0:x; joy.y=Math.abs(y)<.12?0:y; joyK.style.transform=`translate(${x*34}px,${y*34}px)`; };
+1165    joyEl.addEventListener('pointerdown',e=>{ joy.id=e.pointerId; try{ joyEl.setPointerCapture(e.pointerId); }catch(_){} joy.on=true; moveJoy(e); e.preventDefault(); });
+1166    joyEl.addEventListener('pointermove',e=>{ if(e.pointerId===joy.id) moveJoy(e); });
+1167    const endJoy=e=>{ if(e.pointerId!==joy.id) return; joy.on=false; joy.x=joy.y=0; joy.id=null; joyK.style.transform=''; };
+1168    joyEl.addEventListener('pointerup',endJoy); joyEl.addEventListener('pointercancel',endJoy);
+1169  
+1170    addEventListener('keydown',e=>{
+1171      if(PLAY_MODE!=='3d') return;
+1172      const t=e.target, tag=(t.tagName||'').toLowerCase(), k=(e.key||'').toLowerCase();
+1173      if(tag==='input'&&t.type==='text') return;
+1174      if(el('help').classList.contains('on')){ if(k==='escape') closeHelp(); return; }
+1175      if(mode==='ask'&&/^[1-4]$/.test(k)){ e.preventDefault(); answer(+k-1); return; }
+1176      if(mode==='mirror'&&k==='enter'&&tag!=='button'){ e.preventDefault(); mirrorSet(); return; }
+1177      if(mode==='walk'&&(k===' '||k==='enter')&&tag!=='button'&&tag!=='a'){ e.preventDefault(); if(goAction) goAction(); return; }
+1178      if(tag==='input') return;                                    // sliders keep their arrow keys
+1179      if(['w','a','s','d','q','e','arrowup','arrowdown','arrowleft','arrowright','shift'].includes(k)){ keys[k]=true; if(k.startsWith('arrow')) e.preventDefault(); }
+1180    });
+1181    addEventListener('keyup',e=>{ keys[(e.key||'').toLowerCase()]=false; });
+1182    addEventListener('blur',()=>{ for(const k in keys) keys[k]=false; });
+1183  
+1184    goBtn.onclick=()=>{ if(goAction) goAction(); };
+1185    el('sndBtn').setAttribute('aria-pressed',soundOn?'true':'false');
+1186    el('sndBtn').onclick=()=>{ soundOn=!soundOn; el('sndBtn').setAttribute('aria-pressed',soundOn?'true':'false'); try{ localStorage.setItem('bridge3d_sound',soundOn?'on':'off'); }catch(_){} if(soundOn) sfxTouch(); };
+1187    el('listBtn').setAttribute('aria-pressed',listMode?'true':'false');
+1188    el('listBtn').onclick=()=>{ listMode=!listMode; el('listBtn').setAttribute('aria-pressed',listMode?'true':'false'); try{ localStorage.setItem('bridge3d_list',listMode?'on':'off'); }catch(_){}
+1189      if(mode==='ask'&&curQ&&!answering) presentQuestion(P.yaw,false); };
+1190    el('helpKeys').innerHTML=KEYS_HTML;
+1191    el('helpBtn').onclick=()=>{ el('help').classList.add('on'); el('helpClose').focus(); };
+1192    el('helpClose').onclick=closeHelp;
+1193  }
+1194  function closeHelp(){ el('help').classList.remove('on'); }
+1195  
+1196  /* ── 9. THE LOOP ─────────────────────────────────────────────── */
+1197  function onResize(){
+1198    const w=innerWidth, h=innerHeight;
+1199    renderer.setSize(w,h);
+1200    camera.aspect=w/h; camera.fov=w/h<1?76:64; camera.updateProjectionMatrix();
+1201    if(mode==='ask'&&curQ&&!answering&&!listMode) presentQuestion(P.yaw,false);
+1202  }
+1203  let lastT=performance.now(), frameN=0;
+1204  function loop(now){
+1205    if(PLAY_MODE!=='3d'){ running=false; return; }   // asleep while the classic view is showing
+1206    requestAnimationFrame(loop);
+1207    const dt=Math.min(.05,Math.max(0,(now-lastT)/1000)); lastT=now; tNow+=dt; frameN++;
+1208    if(mode==='menu'||mode==='card') P.yaw+=dt*(mode==='menu'?.05:.02);
+1209    stepPlayer(dt);
+1210    tickTweens(dt);
+1211    if(mode==='walk'&&room){
+1212      if(beacon.on&&dist(beacon)<room.trig) openStation();
+1213      else if(portal.on&&dist(portal)<1.9) enterPortal();
+1214    }
+1215    if(room) room.ticks.forEach(f=>f(tNow,dt));
+1216    tickBeacon(tNow); tickPetals(tNow,dt); tickWisps(tNow,dt); tickCards(tNow,dt); tickBursts(dt);
+1217    if(!IS_TOUCH&&frameN%3===0) hoverCheck();
+1218    joyEl.classList.toggle('on',IS_TOUCH&&mode==='walk');
+1219    camera.position.set(P.x,EYE+(CALM?0:Math.sin(P.bob)*.035),P.z);
+1220    camera.rotation.x=P.pitch; camera.rotation.y=P.yaw;
+1221    if(sky) sky.position.copy(camera.position);
+1222    renderer.render(scene,camera);
+1223  }
+1224  
+1225  /* ── 10. START AND STOP ──────────────────────────────────────── */
+1226  let running=false, inited=null;
+1227  function run(){ if(running) return; running=true; lastT=performance.now(); requestAnimationFrame(loop); }
+1228  function ensure(){ if(inited===null){ try{ inited=init()===true; }catch(e){ inited=false; } } return inited; }
+1229  function rail3d(){ const l=LIGHT; LIGHT=false; buildRail(); LIGHT=l; }   // bright thread colours on the dark HUD
+1230  function init(){
+1231    if(typeof THREE==='undefined') return false;
+1232    try{ renderer=new THREE.WebGLRenderer({canvas:gl,antialias:!(IS_TOUCH&&devicePixelRatio>2),powerPreference:'high-performance'}); }
+1233    catch(e){ return false; }
+1234    if(!renderer.getContext()) return false;
+1235    renderer.setPixelRatio(Math.min(devicePixelRatio,IS_TOUCH?1.5:1.75));
+1236    scene=new THREE.Scene();
+1237    camera=new THREE.PerspectiveCamera(64,innerWidth/innerHeight,.05,800); camera.rotation.order='YXZ';
+1238    raycaster=new THREE.Raycaster();
+1239    GLOW=cTex(128,128,(g,w,h)=>{ const gr=g.createRadialGradient(w/2,h/2,0,w/2,h/2,w/2); gr.addColorStop(0,'rgba(255,255,255,1)'); gr.addColorStop(.25,'rgba(255,255,255,.75)'); gr.addColorStop(.6,'rgba(255,255,255,.18)'); gr.addColorStop(1,'rgba(255,255,255,0)'); g.fillStyle=gr; g.fillRect(0,0,w,h); });
+1240    PETAL=cTex(64,64,(g,w,h)=>{ g.translate(w/2,h/2); g.rotate(.6); const gr=g.createRadialGradient(-4,-6,2,0,0,26); gr.addColorStop(0,'rgba(255,255,255,1)'); gr.addColorStop(1,'rgba(255,225,235,.85)'); g.fillStyle=gr; g.beginPath(); g.moveTo(0,-26); g.bezierCurveTo(20,-16,18,14,0,26); g.bezierCurveTo(-18,14,-20,-16,0,-26); g.fill(); });
+1241    GLOW._keep=PETAL._keep=true;
+1242    HEART_GEO=heartGeo();
+1243    scene.add(cardGroup);
+1244    makeBeacon(); makeWisps();
+1245    hoverGlow=glowSprite(0xffd9e4,1.8,.9,false); hoverGlow.visible=false; hoverGlow.renderOrder=50; scene.add(hoverGlow);
+1246    onResize(); addEventListener('resize',onResize);
+1247    bindInput();
+1248    return true;
+1249  }
+1250  
+1251  /* enter the 3D world at a point in the reading: null = the opening page,
+1252     {ch,idx} = the first unanswered item, ch 6 = every item answered */
+1253  function enter(pos){
+1254    run(); el('fade').classList.remove('on'); hideGo(); setHint('');
+1255    if(!pos){ hud.classList.remove('on'); loadRoom(roomIntro); P.pitch=.1; scrIntro(); return; }
+1256    rail3d(); hud.classList.add('on'); progress();
+1257    if(pos.ch>=6){ enterDoors(); return; }
+1258    goChapter(pos.ch,pos.idx);
+1259  }
+1260  function leave(){
+1261    mode='off'; glide=null; answering=false; curQ=null; for(const k in keys) keys[k]=false;
+1262    hideGo(); setHint(''); capEl.classList.remove('on'); mirEl.classList.remove('on'); mirEl.innerHTML='';
+1263    el('capList').innerHTML=''; clearCards(); hud.classList.remove('on'); el('help').classList.remove('on');
+1264    stage.classList.remove('on','solid'); stage.innerHTML=''; el('fade').classList.remove('on');
+1265  }
+1266  return { ensure, enter, leave };
 1267  
-1268  
+1268  })();
+1269  
+1270  
 ```
 
 ---
@@ -4312,200 +4365,208 @@ Line numbers are for reference in discussion and are not part of the files. `ven
 398    </div>`;
 399  }
 400  
-401  function drawer(rec){
-402    const win=rec.rank[0];
-403    const worst=(Array.isArray(rec.mirrors)?rec.mirrors:[]).filter(m=>m&&num(m.d)).slice().sort((a,b)=>b.d-a.d)[0];
-404    return `<tr><td colspan="9" style="padding:0"><div class="drawer">
-405      <h4>${esc(rec.name)} — <span style="color:${DOORC[win]}">${DOORN[win]}</span> (${rec.pct[win].toFixed(1)}%, ${rec.conf})</h4>
-406      <div class="meta">${esc(rec.gender)} · ${esc(rec.age)} · played ${fmtD(rec.ts)} · ${viewOf(rec)} · instrument v${esc(rec.v||'1')}${N(rec.switched)?' · switched views '+N(rec.switched)+'×':''} · family volume ${esc(rec.familyVolume)}/100 ·
-407        coherence ${esc(rec.coh)}${rec.external?' · <span style="color:var(--rose)">flagged: choice changes if unobserved</span>':''}</div>
-408      <div class="dgrid">
-409        <div>
-410          <div class="dsec" style="margin-bottom:16px">
-411            <div class="tg">The eight threads</div>
-412            ${THREADS.map(t=>hbar(t.name,rec.T[t.k],100,t.c)).join('')}
-413          </div>
-414          <div class="dsec" style="margin-bottom:16px">
-415            <div class="tg">Doors</div>
-416            ${rec.rank.map(d=>hbar(DOORN[d],rec.pct[d],100,DOORC[d],rec.pct[d].toFixed(1)+'%')).join('')}
-417            <div style="font-size:.74rem;color:var(--mut);margin-top:10px">Failure mode: <span style="color:var(--rose)">${esc(rec.fail)}</span> · gap to runner-up ${esc(rec.gap)} pts</div>
-418          </div>
-419          <div style="margin-bottom:16px">${councilBlock(rec)}</div>
-420          <div class="dsec">
-421            <div class="tg">Mirror gaps (want vs expected)</div>
-422            ${(Array.isArray(rec.mirrors)?rec.mirrors:[]).map(m=>`<div class="mrow"><span>${esc(m&&m.t)}</span><b>Δ ${esc(m&&m.d)}</b></div>`).join('')}
-423            ${worst?`<div style="font-size:.7rem;color:var(--dim);margin-top:10px">Widest gap: "${esc(worst.t)}" — the loudest inherited script this user carries.</div>`:''}
-424          </div>
-425        </div>
-426        <div>
-427          <div class="dsec" style="margin-bottom:16px">
-428            <div class="tg">How the engine scored it — full arithmetic</div>
-429            ${explainTable(rec)}
-430          </div>
-431          <div class="dsec">
-432            <div class="tg">Answers given (${Array.isArray(rec.answers)?rec.answers.length:0})</div>
-433            <div style="max-height:260px;overflow:auto">
-434            ${(Array.isArray(rec.answers)?rec.answers:[]).map(a=>`<div class="ansrow"><div class="q">${esc(a&&a.q)}</div><div class="a">→ ${esc(a&&a.a)}</div></div>`).join('')}
-435            </div>
-436          </div>
-437        </div>
-438      </div>
-439    </div></td></tr>`;
-440  }
-441  
-442  function tableCard(recs){
-443    let rows=recs.filter(r=>{
-444      if(filterDoor!=='all'&&r.rank[0]!==filterDoor)return false;
-445      if(search&&!(r.name||'').toLowerCase().includes(search.toLowerCase()))return false;
-446      return true;
-447    });
-448    const val=r=>{
-449      switch(sortKey){
-450        case 'name':return (r.name||'').toLowerCase();
-451        case 'door':return r.rank[0];
-452        case 'score':return r.pct[r.rank[0]];
-453        case 'rdy':return r.T.RDY;
-454        case 'prs':return r.T.PRS;
-455        default:return r.ts;
-456      }};
-457    rows.sort((a,b)=>val(a)>val(b)?sortDir:-sortDir);
-458  
-459    const th=(k,l)=>`<th onclick="setSort('${k}')">${l}${sortKey===k?(sortDir>0?' ↑':' ↓'):''}</th>`;
-460    return `<div class="card tablecard">
-461      <div class="tablehead">
-462        <h3>Users · ${rows.length} shown</h3>
-463        <div style="display:flex;gap:10px;flex-wrap:wrap">
-464          <input class="search" placeholder="search name…" value="${esc(search)}" oninput="search=this.value;render()">
-465          <select onchange="filterDoor=this.value;render()">
-466            <option value="all" ${filterDoor==='all'?'selected':''}>All doors</option>
-467            <option value="love" ${filterDoor==='love'?'selected':''}>The Chosen</option>
-468            <option value="arranged" ${filterDoor==='arranged'?'selected':''}>The Given</option>
-469            <option value="bridge" ${filterDoor==='bridge'?'selected':''}>The Bridge</option>
-470          </select>
-471        </div>
-472      </div>
-473      <div style="overflow:auto">
-474      <table>
-475        <tr>${th('name','User')}${th('ts','Date')}<th style="cursor:default">Profile</th><th style="cursor:default">View</th>${th('door','Predicted door')}${th('score','Score')}<th style="cursor:default">Confidence</th>${th('rdy','RDY')}${th('prs','PRS')}</tr>
-476        ${rows.map(r=>{
-477          const win=r.rank[0];
-478          return `<tr class="datarow" onclick="toggle('${r.id}')">
-479            <td><b style="font-weight:500">${esc(r.name)||'—'}</b>${isDemo(r)?' <span class="pill p-warn" style="font-size:.55rem">demo</span>':''}<div style="font-size:.68rem;color:var(--dim)">${esc(r.gender)} · ${esc(r.age)}</div></td>
-480            <td style="color:var(--mut)">${fmtD(r.ts)}</td>
-481            <td>${miniThreads(r.T)}</td>
-482            <td style="color:var(--mut);font-size:.72rem">${viewOf(r)}</td>
-483            <td><span class="pill p-${win}">${DOORN[win]}</span></td>
-484            <td class="num">${r.pct[win].toFixed(1)}%</td>
-485            <td><span class="pill ${r.conf==='Split'?'p-warn':'p-conf'}">${r.conf}</span></td>
-486            <td class="num" style="color:${r.T.RDY<45?'var(--rose)':'var(--teal)'}">${Math.round(r.T.RDY)}</td>
-487            <td class="num" style="color:${r.T.PRS>45?'var(--rose)':'var(--mut)'}">${Math.round(r.T.PRS)}</td>
-488          </tr>${openId===r.id?drawer(r):''}`;
-489        }).join('')}
-490      </table></div>
-491    </div>`;
-492  }
-493  
-494  function setSort(k){ if(sortKey===k)sortDir*=-1; else{sortKey=k;sortDir=-1;} render(); }
-495  function toggle(id){ openId=openId===id?null:id; render(); }
-496  
-497  function render(){
-498    const every=allRecords(true), demoN=every.filter(isDemo).length;
-499    const recs=showDemo?every:every.filter(r=>!isDemo(r));
-500    document.getElementById('subline').textContent =
-501      (recs.length? `${recs.length} reading${recs.length===1?'':'s'} shown · newest ${fmtD(recs[recs.length-1].ts)}` : 'no readings to show')
-502      + (!showDemo&&demoN?` · ${demoN} demo hidden`:'')
-503      + (skipped?` · ${skipped} malformed document${skipped===1?'':'s'} skipped`:'')
-504      + (cloudStatus?` · cloud: ${cloudStatus}`:'');
-505    const db=document.getElementById('demoBtn');
-506    if(db){ db.textContent=showDemo?'Hide demo data':`Show demo data (${demoN})`; db.style.display=demoN?'':'none'; }
-507    const app=document.getElementById('app');
-508    if(!recs.length){
-509      app.innerHTML=`<div class="card empty">
-510        <h3>${demoN&&!showDemo?'No real readings yet':'The archive is empty'}</h3>
-511        <p>Play <em>index.html</em> (the main site) in this same browser and every completed reading appears here automatically.<br>
-512        Or press <b>Seed demo data</b> above to explore the dashboard with 14 generated profiles.</p></div>`;
-513      return;
-514    }
-515    app.innerHTML = kpis(recs) + `
-516      <div class="grid row3">
-517        <div class="card"><h3>Verdicts</h3><div class="hint">which door the engine predicted, across all users</div>${donut(recs)}</div>
-518        <div class="card"><h3>Thread averages</h3><div class="hint">population mean per thread — split by gender when both present</div>${threadChart(recs)}</div>
-519        <div class="card"><h3>Gender lens</h3><div class="hint">which door each gender reached, and on every Mirror item what they want against what they say is expected of them</div>${genderLens(recs)}</div>
-520        <div class="card"><h3>Readiness distribution</h3><div class="hint">the gate sits at 45 — below it, path advice is overridden</div>${readinessHist(recs)}</div>
-521      </div>` + tableCard(recs);
-522  }
-523  /* ── login ────────────────────────────────────────────────────
-524     The password is verified by Google's Identity Toolkit, not by this
-525     page. Nothing here can be bypassed by editing the JavaScript: the
-526     Firestore rules only release data to a request carrying a valid ID
-527     token for the admin account. The friendly "Impulse" user id is
-528     mapped to the account's email address. */
-529  const ADMIN_EMAIL='ghousuddin.d@gmail.com';
-530  const ADMIN_USER='impulse';                 // typed user id, compared lowercase
-531  const TOKEN_KEY='bridge_admin_token';
-532  
-533  function openDashboard(){
-534    document.getElementById('gate').style.display='none';
-535    document.querySelector('.wrap').classList.add('on');
-536    render();
-537    fetchCloud().then(render);
-538  }
-539  async function signIn(email,password){
-540    const r=await fetch('https://identitytoolkit.googleapis.com/v1/accounts:signInWithPassword?key='+CLOUD.apiKey,{
-541      method:'POST',headers:{'Content-Type':'application/json'},
-542      body:JSON.stringify({email,password,returnSecureToken:true})
-543    });
-544    const j=await r.json();
-545    if(j.error) throw j.error;
-546    return j;
-547  }
-548  function showGate(msg){
-549    session=null;
-550    try{ sessionStorage.removeItem(SESSION_KEY); sessionStorage.removeItem(TOKEN_KEY); }catch(e){}
-551    document.querySelector('.wrap').classList.remove('on');
-552    document.getElementById('gate').style.display='';
-553    const err=document.getElementById('gerr'); if(err) err.textContent=msg||'';
-554    const u=document.getElementById('uid'); if(u) u.focus();
+401  // v3.1: optional relationship history, recorded for research and never scored.
+402  function histLine(rec){
+403    const h=rec&&rec.hist; if(!h||typeof h!=='object') return '';
+404    const part=(t,v)=>v?t+' '+esc(v):'';
+405    const bits=[part('serious relationships:',h.rel),part('longest:',h.len),part('been in love before:',h.love)].filter(Boolean);
+406    return `<div class="meta">Story so far (optional, not scored) · ${bits.length?bits.join(' · '):'skipped'}</div>`;
+407  }
+408  function drawer(rec){
+409    const win=rec.rank[0];
+410    const worst=(Array.isArray(rec.mirrors)?rec.mirrors:[]).filter(m=>m&&num(m.d)).slice().sort((a,b)=>b.d-a.d)[0];
+411    return `<tr><td colspan="9" style="padding:0"><div class="drawer">
+412      <h4>${esc(rec.name)} — <span style="color:${DOORC[win]}">${DOORN[win]}</span> (${rec.pct[win].toFixed(1)}%, ${rec.conf})</h4>
+413      <div class="meta">${esc(rec.gender)} · ${esc(rec.age)} · played ${fmtD(rec.ts)} · ${viewOf(rec)} · instrument v${esc(rec.v||'1')}${N(rec.switched)?' · switched views '+N(rec.switched)+'×':''} · family volume ${esc(rec.familyVolume)}/100 ·
+414        coherence ${esc(rec.coh)}${rec.external?' · <span style="color:var(--rose)">flagged: choice changes if unobserved</span>':''}</div>
+415      ${histLine(rec)}
+416      <div class="dgrid">
+417        <div>
+418          <div class="dsec" style="margin-bottom:16px">
+419            <div class="tg">The eight threads</div>
+420            ${THREADS.map(t=>hbar(t.name,rec.T[t.k],100,t.c)).join('')}
+421          </div>
+422          <div class="dsec" style="margin-bottom:16px">
+423            <div class="tg">Doors</div>
+424            ${rec.rank.map(d=>hbar(DOORN[d],rec.pct[d],100,DOORC[d],rec.pct[d].toFixed(1)+'%')).join('')}
+425            <div style="font-size:.74rem;color:var(--mut);margin-top:10px">Failure mode: <span style="color:var(--rose)">${esc(rec.fail)}</span> · gap to runner-up ${esc(rec.gap)} pts</div>
+426          </div>
+427          <div style="margin-bottom:16px">${councilBlock(rec)}</div>
+428          <div class="dsec">
+429            <div class="tg">Mirror gaps (want vs expected)</div>
+430            ${(Array.isArray(rec.mirrors)?rec.mirrors:[]).map(m=>`<div class="mrow"><span>${esc(m&&m.t)}</span><b>Δ ${esc(m&&m.d)}</b></div>`).join('')}
+431            ${worst?`<div style="font-size:.7rem;color:var(--dim);margin-top:10px">Widest gap: "${esc(worst.t)}" — the loudest inherited script this user carries.</div>`:''}
+432          </div>
+433        </div>
+434        <div>
+435          <div class="dsec" style="margin-bottom:16px">
+436            <div class="tg">How the engine scored it — full arithmetic</div>
+437            ${explainTable(rec)}
+438          </div>
+439          <div class="dsec">
+440            <div class="tg">Answers given (${Array.isArray(rec.answers)?rec.answers.length:0})</div>
+441            <div style="max-height:260px;overflow:auto">
+442            ${(Array.isArray(rec.answers)?rec.answers:[]).map(a=>`<div class="ansrow"><div class="q">${esc(a&&a.q)}</div><div class="a">→ ${esc(a&&a.a)}</div></div>`).join('')}
+443            </div>
+444          </div>
+445        </div>
+446      </div>
+447    </div></td></tr>`;
+448  }
+449  
+450  function tableCard(recs){
+451    let rows=recs.filter(r=>{
+452      if(filterDoor!=='all'&&r.rank[0]!==filterDoor)return false;
+453      if(search&&!(r.name||'').toLowerCase().includes(search.toLowerCase()))return false;
+454      return true;
+455    });
+456    const val=r=>{
+457      switch(sortKey){
+458        case 'name':return (r.name||'').toLowerCase();
+459        case 'door':return r.rank[0];
+460        case 'score':return r.pct[r.rank[0]];
+461        case 'rdy':return r.T.RDY;
+462        case 'prs':return r.T.PRS;
+463        default:return r.ts;
+464      }};
+465    rows.sort((a,b)=>val(a)>val(b)?sortDir:-sortDir);
+466  
+467    const th=(k,l)=>`<th onclick="setSort('${k}')">${l}${sortKey===k?(sortDir>0?' ↑':' ↓'):''}</th>`;
+468    return `<div class="card tablecard">
+469      <div class="tablehead">
+470        <h3>Users · ${rows.length} shown</h3>
+471        <div style="display:flex;gap:10px;flex-wrap:wrap">
+472          <input class="search" placeholder="search name…" value="${esc(search)}" oninput="search=this.value;render()">
+473          <select onchange="filterDoor=this.value;render()">
+474            <option value="all" ${filterDoor==='all'?'selected':''}>All doors</option>
+475            <option value="love" ${filterDoor==='love'?'selected':''}>The Chosen</option>
+476            <option value="arranged" ${filterDoor==='arranged'?'selected':''}>The Given</option>
+477            <option value="bridge" ${filterDoor==='bridge'?'selected':''}>The Bridge</option>
+478          </select>
+479        </div>
+480      </div>
+481      <div style="overflow:auto">
+482      <table>
+483        <tr>${th('name','User')}${th('ts','Date')}<th style="cursor:default">Profile</th><th style="cursor:default">View</th>${th('door','Predicted door')}${th('score','Score')}<th style="cursor:default">Confidence</th>${th('rdy','RDY')}${th('prs','PRS')}</tr>
+484        ${rows.map(r=>{
+485          const win=r.rank[0];
+486          return `<tr class="datarow" onclick="toggle('${r.id}')">
+487            <td><b style="font-weight:500">${esc(r.name)||'—'}</b>${isDemo(r)?' <span class="pill p-warn" style="font-size:.55rem">demo</span>':''}<div style="font-size:.68rem;color:var(--dim)">${esc(r.gender)} · ${esc(r.age)}</div></td>
+488            <td style="color:var(--mut)">${fmtD(r.ts)}</td>
+489            <td>${miniThreads(r.T)}</td>
+490            <td style="color:var(--mut);font-size:.72rem">${viewOf(r)}</td>
+491            <td><span class="pill p-${win}">${DOORN[win]}</span></td>
+492            <td class="num">${r.pct[win].toFixed(1)}%</td>
+493            <td><span class="pill ${r.conf==='Split'?'p-warn':'p-conf'}">${r.conf}</span></td>
+494            <td class="num" style="color:${r.T.RDY<45?'var(--rose)':'var(--teal)'}">${Math.round(r.T.RDY)}</td>
+495            <td class="num" style="color:${r.T.PRS>45?'var(--rose)':'var(--mut)'}">${Math.round(r.T.PRS)}</td>
+496          </tr>${openId===r.id?drawer(r):''}`;
+497        }).join('')}
+498      </table></div>
+499    </div>`;
+500  }
+501  
+502  function setSort(k){ if(sortKey===k)sortDir*=-1; else{sortKey=k;sortDir=-1;} render(); }
+503  function toggle(id){ openId=openId===id?null:id; render(); }
+504  
+505  function render(){
+506    const every=allRecords(true), demoN=every.filter(isDemo).length;
+507    const recs=showDemo?every:every.filter(r=>!isDemo(r));
+508    document.getElementById('subline').textContent =
+509      (recs.length? `${recs.length} reading${recs.length===1?'':'s'} shown · newest ${fmtD(recs[recs.length-1].ts)}` : 'no readings to show')
+510      + (!showDemo&&demoN?` · ${demoN} demo hidden`:'')
+511      + (skipped?` · ${skipped} malformed document${skipped===1?'':'s'} skipped`:'')
+512      + (cloudStatus?` · cloud: ${cloudStatus}`:'');
+513    const db=document.getElementById('demoBtn');
+514    if(db){ db.textContent=showDemo?'Hide demo data':`Show demo data (${demoN})`; db.style.display=demoN?'':'none'; }
+515    const app=document.getElementById('app');
+516    if(!recs.length){
+517      app.innerHTML=`<div class="card empty">
+518        <h3>${demoN&&!showDemo?'No real readings yet':'The archive is empty'}</h3>
+519        <p>Play <em>index.html</em> (the main site) in this same browser and every completed reading appears here automatically.<br>
+520        Or press <b>Seed demo data</b> above to explore the dashboard with 14 generated profiles.</p></div>`;
+521      return;
+522    }
+523    app.innerHTML = kpis(recs) + `
+524      <div class="grid row3">
+525        <div class="card"><h3>Verdicts</h3><div class="hint">which door the engine predicted, across all users</div>${donut(recs)}</div>
+526        <div class="card"><h3>Thread averages</h3><div class="hint">population mean per thread — split by gender when both present</div>${threadChart(recs)}</div>
+527        <div class="card"><h3>Gender lens</h3><div class="hint">which door each gender reached, and on every Mirror item what they want against what they say is expected of them</div>${genderLens(recs)}</div>
+528        <div class="card"><h3>Readiness distribution</h3><div class="hint">the gate sits at 45 — below it, path advice is overridden</div>${readinessHist(recs)}</div>
+529      </div>` + tableCard(recs);
+530  }
+531  /* ── login ────────────────────────────────────────────────────
+532     The password is verified by Google's Identity Toolkit, not by this
+533     page. Nothing here can be bypassed by editing the JavaScript: the
+534     Firestore rules only release data to a request carrying a valid ID
+535     token for the admin account. The friendly "Impulse" user id is
+536     mapped to the account's email address. */
+537  const ADMIN_EMAIL='ghousuddin.d@gmail.com';
+538  const ADMIN_USER='impulse';                 // typed user id, compared lowercase
+539  const TOKEN_KEY='bridge_admin_token';
+540  
+541  function openDashboard(){
+542    document.getElementById('gate').style.display='none';
+543    document.querySelector('.wrap').classList.add('on');
+544    render();
+545    fetchCloud().then(render);
+546  }
+547  async function signIn(email,password){
+548    const r=await fetch('https://identitytoolkit.googleapis.com/v1/accounts:signInWithPassword?key='+CLOUD.apiKey,{
+549      method:'POST',headers:{'Content-Type':'application/json'},
+550      body:JSON.stringify({email,password,returnSecureToken:true})
+551    });
+552    const j=await r.json();
+553    if(j.error) throw j.error;
+554    return j;
 555  }
-556  async function tryLogin(ev){
-557    ev.preventDefault();
-558    const u=document.getElementById('uid').value.trim().toLowerCase();
-559    const p=document.getElementById('pwd').value;
-560    const err=document.getElementById('gerr');
-561    const btn=document.getElementById('gbtn');
-562    err.textContent=''; btn.disabled=true; btn.textContent='Checking\u2026';
-563    try{
-564      if(u!==ADMIN_USER) throw {message:'INVALID_LOGIN_CREDENTIALS'};
-565      const j=await signIn(ADMIN_EMAIL,p);
-566      keepSession({idToken:j.idToken,refreshToken:j.refreshToken,exp:Date.now()+N(j.expiresIn,3600)*1000});
-567      openDashboard();
-568    }catch(e){
-569      const m=(e&&e.message)||'';
-570      err.textContent = /INVALID_LOGIN_CREDENTIALS|INVALID_PASSWORD|EMAIL_NOT_FOUND/.test(m)
-571        ? 'That user ID and password do not match.'
-572        : /TOO_MANY_ATTEMPTS/.test(m)
-573        ? 'Too many attempts. Wait a few minutes and try again.'
-574        : 'Could not reach the sign-in service. Check your connection.';
-575      document.getElementById('pwd').value='';
-576      document.getElementById('pwd').focus();
-577    }finally{ btn.disabled=false; btn.textContent='Enter'; }
-578    return false;
-579  }
-580  function logout(){
-581    session=null;
-582    try{ sessionStorage.removeItem(SESSION_KEY); sessionStorage.removeItem(TOKEN_KEY); }catch(e){}
-583    location.reload();
-584  }
-585  /* resume a session in this tab — the token is re-validated by the
-586     database on the first read, so a forged one gets nothing */
-587  (function(){
-588    let x=null;
-589    try{ x=JSON.parse(sessionStorage.getItem(SESSION_KEY)||'null'); }catch(e){}
-590    if(!x){ let t=null; try{ t=sessionStorage.getItem(TOKEN_KEY); }catch(e){} if(t) x={idToken:t,refreshToken:null,exp:Date.now()+60000}; }
-591    if(x&&x.idToken){ session=x; openDashboard(); }
-592    else { const u=document.getElementById('uid'); if(u) u.focus(); }
-593  })();
-594  
+556  function showGate(msg){
+557    session=null;
+558    try{ sessionStorage.removeItem(SESSION_KEY); sessionStorage.removeItem(TOKEN_KEY); }catch(e){}
+559    document.querySelector('.wrap').classList.remove('on');
+560    document.getElementById('gate').style.display='';
+561    const err=document.getElementById('gerr'); if(err) err.textContent=msg||'';
+562    const u=document.getElementById('uid'); if(u) u.focus();
+563  }
+564  async function tryLogin(ev){
+565    ev.preventDefault();
+566    const u=document.getElementById('uid').value.trim().toLowerCase();
+567    const p=document.getElementById('pwd').value;
+568    const err=document.getElementById('gerr');
+569    const btn=document.getElementById('gbtn');
+570    err.textContent=''; btn.disabled=true; btn.textContent='Checking\u2026';
+571    try{
+572      if(u!==ADMIN_USER) throw {message:'INVALID_LOGIN_CREDENTIALS'};
+573      const j=await signIn(ADMIN_EMAIL,p);
+574      keepSession({idToken:j.idToken,refreshToken:j.refreshToken,exp:Date.now()+N(j.expiresIn,3600)*1000});
+575      openDashboard();
+576    }catch(e){
+577      const m=(e&&e.message)||'';
+578      err.textContent = /INVALID_LOGIN_CREDENTIALS|INVALID_PASSWORD|EMAIL_NOT_FOUND/.test(m)
+579        ? 'That user ID and password do not match.'
+580        : /TOO_MANY_ATTEMPTS/.test(m)
+581        ? 'Too many attempts. Wait a few minutes and try again.'
+582        : 'Could not reach the sign-in service. Check your connection.';
+583      document.getElementById('pwd').value='';
+584      document.getElementById('pwd').focus();
+585    }finally{ btn.disabled=false; btn.textContent='Enter'; }
+586    return false;
+587  }
+588  function logout(){
+589    session=null;
+590    try{ sessionStorage.removeItem(SESSION_KEY); sessionStorage.removeItem(TOKEN_KEY); }catch(e){}
+591    location.reload();
+592  }
+593  /* resume a session in this tab — the token is re-validated by the
+594     database on the first read, so a forged one gets nothing */
+595  (function(){
+596    let x=null;
+597    try{ x=JSON.parse(sessionStorage.getItem(SESSION_KEY)||'null'); }catch(e){}
+598    if(!x){ let t=null; try{ t=sessionStorage.getItem(TOKEN_KEY); }catch(e){} if(t) x={idToken:t,refreshToken:null,exp:Date.now()+60000}; }
+599    if(x&&x.idToken){ session=x; openDashboard(); }
+600    else { const u=document.getElementById('uid'); if(u) u.focus(); }
+601  })();
+602  
 ```
 
 ---
@@ -4548,7 +4609,7 @@ Line numbers are for reference in discussion and are not part of the files. `ven
  33    const sandbox = { document: { getElementById: () => null }, console };
  34    vm.createContext(sandbox);
  35    vm.runInContext(
- 36      chunk + '\nvar __exp = { score, convene, S, clamp, DOOR, THREADS, failure, theAsk, Q, MIRROR, INSTRUMENT_VERSION };',
+ 36      chunk + '\nvar __exp = { score, convene, S, clamp, DOOR, THREADS, failure, theAsk, Q, MIRROR, INSTRUMENT_VERSION, HIST_Q, HIST_SKIP, histClean };',
  37      sandbox,
  38      { filename: 'index.html (extracted engine)' }
  39    );
@@ -4733,7 +4794,7 @@ Line numbers are for reference in discussion and are not part of the files. `ven
 218  
 219  test('calibration: the Mirror measures the gap only, and acceptance items carry no weights', () => {
 220    const { Q, MIRROR, INSTRUMENT_VERSION } = loadGameEngine();
-221    assert.equal(INSTRUMENT_VERSION, '3.0');
+221    assert.equal(INSTRUMENT_VERSION, '3.1');
 222    assert.equal(MIRROR.length, 6);
 223    for (const m of MIRROR) assert.equal(m.w, undefined, 'a Mirror item should not move any trait directly');
 224    const acc = Q.filter(q => q.acc);
@@ -4906,6 +4967,42 @@ Line numbers are for reference in discussion and are not part of the files. `ven
 391      assert.equal(rows.length, 3 + 3 * 3 - 1);
 392    });
 393  });
+394  
+395  
+396  // ── v3.1: optional relationship history (17 December 2026) ──────────────
+397  // Three optional questions on the Threshold, recorded for research only.
+398  // They must never move a trait or a door, must always offer a way out,
+399  // and must not ask anything about sexual history.
+400  
+401  test('history: optional questions are recorded, never scored, and always skippable', () => {
+402    const { score, S, HIST_Q, HIST_SKIP, histClean } = loadGameEngine();
+403    assert.equal(HIST_Q.length, 3);
+404    for (const x of HIST_Q) assert.ok(x.o.includes(HIST_SKIP), x.k + ' must offer "Prefer not to say"');
+405    const words = JSON.stringify(HIST_Q).toLowerCase();
+406    for (const w of ['sex', 'sexual', 'partner count', 'virgin', 'physical']) assert.ok(!words.includes(w), 'history must not ask about: ' + w);
+407    // the reading is identical whatever is (or is not) answered
+408    S.T = freshTraits({ AUT: 66, KIN: 41, PRS: 22 });
+409    S.hist = { rel: '', len: '', love: '' };
+410    const a = JSON.stringify(score(S.T));
+411    S.hist = { rel: 'Four or more', len: 'Over 2 years', love: 'Yes' };
+412    const b = JSON.stringify(score(S.T));
+413    assert.equal(a, b, 'relationship history must not change any door');
+414    // only listed answers are kept
+415    assert.deepEqual({ ...histClean({ rel: 'One', len: '<b>x</b>', love: 'Yes', extra: 1 }) }, { rel: 'One', len: '', love: 'Yes' });
+416    assert.deepEqual({ ...histClean(null) }, { rel: '', len: '', love: '' });
+417  });
+418  
+419  test('history: both views ask it on the Threshold and the reading saves it', () => {
+420    const h = html();
+421    const world = slice(h, 'const W3D = (()=>{', '/* ═══════════════════════════════════════════════════════════════\n   THE SWITCH');
+422    assert.ok(world.includes('${histHTML(true)}') && world.includes('histWire('), 'the 3D Threshold must ask it');
+423    const classic = h.replace(world, '');
+424    assert.ok(classic.includes('${histHTML(false)}') && classic.includes('histWire();'), 'the classic Threshold must ask it');
+425    assert.ok(h.includes('hist:histClean(S.hist),'), 'saveRecord must store the cleaned answers');
+426    assert.equal((h.match(/S\.hist=\{rel:'',len:'',love:''\};/g) || []).length, 2, 'both Thresholds reset it');
+427    const admin = readFileSync(path.join(root, 'admin.html'), 'utf8');
+428    assert.ok(admin.includes('function histLine(rec)') && admin.includes('${histLine(rec)}'), 'the dashboard shows it');
+429  });
 ```
 
 ---
@@ -4925,4 +5022,4 @@ ID and API key into both pages, publish the rules with your own admin UID).
 
 ---
 
-*Impulse · The Bridge · instrument calibration v2.0 · listing generated 8 December 2026 · MIT Licence*
+*Impulse · The Bridge · calibration v3.0 · instrument v3.1 · listing generated 17 December 2026 · MIT Licence*

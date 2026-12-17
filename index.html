@@ -704,11 +704,59 @@ const S = {
   name:'', gender:'', age:'', familyVolume:50,
   T:{AUT:50,KIN:50,ANX:40,AVO:40,AMB:50,REG:50,PRS:0,RDY:50},
   coh:100, mirrors:[], answers:[], external:false,
-  acc:{expected:null, importance:null}   // family acceptance: recorded, never scored
+  acc:{expected:null, importance:null},  // family acceptance: recorded, never scored
+  hist:{rel:'',len:'',love:''}           // optional relationship history (v3.1): recorded, never scored
 };
 // Stamped on every saved reading so that data collected under different
 // calibrations is never mixed by accident. Readings with no "v" are v1.
-const INSTRUMENT_VERSION='3.0';
+const INSTRUMENT_VERSION='3.1';
+
+/* ── 1b. YOUR STORY SO FAR (optional, v3.1) ─────────────────────
+   Three optional questions about past relationships, asked on the
+   Threshold in both views. They are saved with the reading for research
+   only (Dussault, Hojjat & Boone, 2013, found that relationship history
+   changed how gender related to courtship behaviour). They are never
+   scored and never change the reading. Nothing about sexual history is
+   asked. Every question can be skipped or answered "Prefer not to say",
+   and tapping a chosen answer again clears it. */
+const HIST_SKIP='Prefer not to say';
+const HIST_Q=[
+  {k:'rel',  q:'Serious relationships before now', o:['None','One','Two or three','Four or more',HIST_SKIP]},
+  {k:'len',  q:'The longest one lasted',           o:['Not applicable','Under 6 months','6 months to 2 years','Over 2 years',HIST_SKIP]},
+  {k:'love', q:'Have you been in love before',     o:['Yes','Not sure','No',HIST_SKIP]}
+];
+function histClean(h){
+  const out={rel:'',len:'',love:''};
+  HIST_Q.forEach(x=>{ const v=h&&h[x.k]; out[x.k]=x.o.includes(v)?v:''; });
+  return out;
+}
+function histHTML(is3d){
+  const lab=(id,t)=>is3d?`<span class="flabel" id="${id}">${t}</span>`:`<label id="${id}">${t}</label>`;
+  return `<div class="field histbox">
+      ${lab('lbl-hist','Your story so far <span style="font-weight:400;opacity:.75">(optional)</span>')}
+      <p class="tnote" style="margin:0 0 12px">These three are optional and are not scored. They do not change your reading. They help the research see whether past experience changes which path fits. Skip any of them, or tap a chosen answer again to clear it.</p>
+      ${HIST_Q.map(x=>`<div style="margin:0 0 12px">
+        <div class="tnote" id="lbl-h${x.k}" style="margin:0 0 6px;color:inherit">${x.q}</div>
+        <div class="chips" id="h${x.k}" role="group" aria-labelledby="lbl-h${x.k}">${x.o.map(v=>`<div class="chip" data-v="${v}" role="button" tabindex="0" aria-pressed="false">${v}</div>`).join('')}</div>
+      </div>`).join('')}
+    </div>`;
+}
+function histWire(onPick){
+  HIST_Q.forEach(x=>{
+    const box=document.getElementById('h'+x.k); if(!box) return;
+    box.querySelectorAll('.chip').forEach(c=>{
+      const pick=()=>{
+        const was=c.classList.contains('sel');
+        box.querySelectorAll('.chip').forEach(y=>{ y.classList.remove('sel'); y.setAttribute('aria-pressed','false'); });
+        if(!was){ c.classList.add('sel'); c.setAttribute('aria-pressed','true'); }
+        S.hist[x.k]=was?'':c.dataset.v;
+        if(onPick) onPick();
+      };
+      c.onclick=pick;
+      c.onkeydown=e=>{ if(e.key==='Enter'||e.key===' '){ e.preventDefault(); pick(); } };
+    });
+  });
+}
 
 /* ── 2. THE SCENARIOS ────────────────────────────────────────── */
 const CHAPTERS = [
@@ -1308,7 +1356,7 @@ function scrIntro(){
 }
 
 function scrThreshold(){
-  S.name=''; S.gender=''; S.age=''; S.familyVolume=50;
+  S.name=''; S.gender=''; S.age=''; S.familyVolume=50; S.hist={rel:'',len:'',love:''};
   stage.innerHTML=`
   <div class="fade">
     <div class="kicker">Chapter Zero — The Threshold</div>
@@ -1336,6 +1384,7 @@ function scrThreshold(){
       <input type="range" id="fv" min="0" max="100" value="50" aria-label="How loudly does your family's opinion live in your head, from a distant radio to a voice in the room">
       <div class="ends"><span>a distant radio</span><span>a voice in the room</span></div>
     </div>
+    ${histHTML(false)}
     <p class="tnote">A note before you begin: this reading — including whatever you type above — is saved to this browser, and, if cloud sync is enabled, to a shared archive only the admin can read. Nobody, including you, can edit or delete it afterwards. If you'd rather not be remembered, answer as anything but yourself.</p>
     <div style="height:26px"></div>
     <button class="btn" id="goB" disabled onclick="startPlay()">Begin</button>
@@ -1355,6 +1404,7 @@ function scrThreshold(){
     });
   });
   el('fv').oninput = e=>{ S.familyVolume=+e.target.value; };
+  histWire();
 }
 
 function startPlay(){
@@ -1608,6 +1658,7 @@ function saveRecord(r,f,C){
       v:INSTRUMENT_VERSION, src:PLAY_MODE, switched:SWITCHES,
       ts:new Date().toISOString(),
       name:String(S.name||'').slice(0,60), gender:S.gender, age:S.age, familyVolume:S.familyVolume,   // capped: the database accepts readings under 20,000 characters
+      hist:histClean(S.hist),   // optional, never scored (v3.1)
       T:{...S.T}, coh:Math.round(S.coh), external:S.external,
       pct:{love:+r.pct.love.toFixed(2),arranged:+r.pct.arranged.toFixed(2),bridge:+r.pct.bridge.toFixed(2)},
       rank:r.rank, gap:+r.gap.toFixed(2), conf:r.conf, fail:f.n,
@@ -2859,7 +2910,7 @@ function scrIntro(){
   el('b1').onclick=()=>{ tone(523.25,0,1,.05); scrThreshold(); };
 }
 function scrThreshold(){
-  S.name=''; S.gender=''; S.age=''; S.familyVolume=50;
+  S.name=''; S.gender=''; S.age=''; S.familyVolume=50; S.hist={rel:'',len:'',love:''};
   showStage(`<div class="wrap">
     <div class="kicker">Chapter Zero — The Threshold</div>
     <h2 class="big">Before anything else.</h2>
@@ -2874,6 +2925,7 @@ function scrThreshold(){
     <div class="field"><label for="fv">How loudly does your family's opinion live in your head</label>
       <input type="range" id="fv" min="0" max="100" value="50" aria-label="How loudly does your family's opinion live in your head, from a distant radio to a voice in the room">
       <div class="ends"><span>a distant radio</span><span>a voice in the room</span></div></div>
+    ${histHTML(true)}
     <p class="tnote">A note before you begin: this reading — including whatever you type above — is saved to this browser, and, if cloud sync is enabled, to a shared archive only the admin can read. Nobody, including you, can edit or delete it afterwards. If you'd rather not be remembered, answer as anything but yourself.</p>
     <div class="acts"><button class="btn" id="goB" type="button" disabled>Begin the walk</button><button class="btn ghost" id="backB" type="button">Back</button></div>
   </div>`);
@@ -2892,6 +2944,7 @@ function scrThreshold(){
     });
   });
   el('fv').oninput=e=>{ S.familyVolume=+e.target.value; };
+  histWire(()=>tone(659.25,0,.5,.025,'triangle'));
   el('backB').onclick=scrIntro;
   el('goB').onclick=startWalk;
   el('nm').focus();
